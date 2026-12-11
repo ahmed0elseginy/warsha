@@ -231,12 +231,9 @@ describe('the client store', () => {
 
     expect(store.getState().node).toEqual(NodeState.parse(node.core.nodeState()));
     expect(store.getState().node?.projects).toMatchObject([{ name: 'Workshop', status: 'ready' }]);
-    expect(store.getState().health?.services.map((s) => `${s.service}:${s.state}`)).toEqual([
-      'api:ok',
-      'config:ok',
-      'node-store:ok',
-      'outbox:ok',
-    ]);
+    const health = store.getState().health?.services.map((s) => `${s.service}:${s.state}`) ?? [];
+    expect(health.filter((line) => !line.startsWith('outbox:'))).toEqual(['api:ok', 'config:ok', 'node-store:ok']);
+    expect(health.every((line) => line.endsWith(':ok'))).toBe(true);
 
     watchProject(projectId);
     await waitFor(() => store.getState().projects[projectId] !== undefined, 'the project snapshot');

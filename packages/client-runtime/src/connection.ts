@@ -8,7 +8,11 @@ import {
   type ClientMessage,
   type ClientScope,
   type Command,
+  type CommandInput,
   type CommandResult,
+  type QueryPayload,
+  type QueryResult,
+  type QueryType,
   type CommandType,
   type Receipt,
   type Topic,
@@ -50,6 +54,11 @@ interface Pending {
   reject(error: Error): void;
 }
 
+interface PendingQuery {
+  resolve(data: unknown): void;
+  reject(error: Error): void;
+}
+
 interface Subscription {
   lastSeq: number | null;
   handlers: Set<TopicHandlers>;
@@ -78,6 +87,7 @@ export class NodeClient {
   private readonly minDelay: number;
   private readonly maxDelay: number;
   private readonly pending = new Map<string, Pending>();
+  private readonly queries = new Map<string, PendingQuery>();
   private readonly subscriptions = new Map<Topic, Subscription>();
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
 
@@ -129,7 +139,7 @@ export class NodeClient {
    * Sends a command and resolves with its result. Rejects with `CommandRejectedError` when
    * the node says no. While offline the command waits and is sent on reconnect.
    */
-  async command<K extends CommandType>(command: Command<K>, id: string = crypto.randomUUID()): Promise<CommandResult<K>> {
+  async command<K extends CommandType>(command: CommandInput<K>, id: string = crypto.randomUUID()): Promise<CommandResult<K>> {
     const receipt = await this.send(command as Command, id);
     if (receipt.status === 'rejected') throw new CommandRejectedError(receipt.error.code, receipt.error.message);
     return receipt.result as CommandResult<K>;
@@ -144,6 +154,19 @@ export class NodeClient {
       const message = { t: 'command', id, command } as const;
       this.pending.set(id, { message, resolve, reject });
       if (this.status === 'ready') this.write(message);
+    });
+  }
+
+  /**
+   * A one-off read, such as a diff. Unlike a command it is not kept across a lost
+   * connection: it fails, and the caller asks again.
+   */
+  query<K extends QueryType>(type: K, payload: QueryPayload<K>): Promise<QueryResult<K>> {
+    if (this.status !== 'ready') return Promise.reject(new Error('The node cannot be reached.'));
+    return new Promise((resolve, reject) => {
+      const id = crypto.randomUUID();
+      this.queries.set(id, { resolve: resolve, reject });
+      this.write({ t: 'query', id, query: { type, payload } });
     });
   }
 
@@ -176,17 +199,23 @@ export class NodeClient {
     ws.onmessage = (event) => {
       if (this.ws === ws) this.receive(ws, event.data);
     };
-    ws.onclose = () => {
+    // A refused connection reports an error and, in some runtimes, never a close. Both
+    // end here, once.
+    const lost = (): void => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.failQueries();
       if (this.closedByUser || this.status === 'rejected') return;
       this.lastError ??= 'The node cannot be reached.';
       this.setStatus('offline');
       this.retryTimer = setTimeout(() => this.open(), this.retryDelay);
       this.retryDelay = Math.min(this.retryDelay * 2, this.maxDelay);
     };
-    // A failed socket always closes too, and `onclose` is where the retry is scheduled.
-    ws.onerror = () => undefined;
+    ws.onclose = lost;
+    ws.onerror = () => {
+      lost();
+      ws.close();
+    };
   }
 
   private receive(ws: WebSocket, data: unknown): void {
@@ -264,6 +293,14 @@ export class NodeClient {
         if (message.fatal) this.refuse(ws, message.message);
         else this.lastError = message.message;
         return;
+      case 'result': {
+        const query = this.queries.get(message.id);
+        if (!query) return;
+        this.queries.delete(message.id);
+        if (message.ok) query.resolve(message.data);
+        else query.reject(new Error(message.error.message));
+        return;
+      }
       case 'paired':
         return;
       default:
@@ -276,6 +313,12 @@ export class NodeClient {
     this.setStatus('rejected');
     this.failPending(new Error(reason));
     ws.close();
+  }
+
+  private failQueries(): void {
+    const waiting = [...this.queries.values()];
+    this.queries.clear();
+    for (const query of waiting) query.reject(new Error('The connection was lost before the node answered.'));
   }
 
   private failPending(error: Error): void {
@@ -351,6 +394,6 @@ export async function pairWithNode(options: PairOptions): Promise<Identity & { s
       }
     };
     ws.onclose = () => finish(() => reject(new Error('The node closed the connection before pairing finished.')));
-    ws.onerror = () => undefined;
+    ws.onerror = () => finish(() => reject(new Error('The node cannot be reached.')));
   });
 }

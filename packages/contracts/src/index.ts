@@ -1,3 +1,4 @@
+export * from './domain.js';
 export * from './scopes.js';
 export * from './events.js';
 export * from './commands.js';

@@ -1,0 +1,205 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BACKLOG,
+  SHIPPED,
+  type Actor,
+  type AgentPatch,
+  type CommandPayload,
+  type CommandResult,
+  type CommandType,
+  type commandDefs,
+  type ProjectState,
+} from '@warsha/contracts';
+import { gateStage, stageIndex } from '@warsha/model';
+import type { z } from 'zod';
+import type { EngineRegistry } from './engines/registry.js';
+import { ensureThread, findAgent, findTask, moveTask, Rejected, type ProjectRuntime, type ProjectTx } from './runtime.js';
+
+export type ProjectCommandType = {
+  [K in CommandType]: (typeof commandDefs)[K]['target'] extends 'project' ? K : never;
+}[CommandType];
+
+export interface ProjectCtx {
+  tx: ProjectTx;
+  actor: Actor;
+  commandId: string;
+  runtime: ProjectRuntime;
+  engines: EngineRegistry;
+  /** Things to do once the transaction has committed, such as stopping a process. */
+  after: (() => void)[];
+}
+
+export type ProjectHandlers = {
+  [K in ProjectCommandType]: (ctx: ProjectCtx, payload: CommandPayload<K>) => CommandResult<K>;
+};
+
+const HUMAN = { kind: 'human' } as const;
+
+function checkAgentFields(state: ProjectState, engines: EngineRegistry, fields: z.infer<typeof AgentPatch>, selfId: string | null): void {
+  if (fields.engine !== undefined && !engines.get(fields.engine)) {
+    throw new Rejected('unknown_engine', `This node has no engine "${fields.engine}".`);
+  }
+  if (fields.name !== undefined) {
+    const name = fields.name.toLowerCase();
+    if (['owner', 'human', 'user'].includes(name)) throw new Rejected('name_reserved', 'That name is reserved for you.');
+    if (state.agents.some((a) => !a.removed && a.id !== selfId && a.name.toLowerCase() === name)) {
+      throw new Rejected('name_in_use', `There is already an agent named "${fields.name}".`);
+    }
+  }
+  if (fields.stageKey !== undefined && fields.stageKey !== null) {
+    if (!state.stages.some((s) => s.key === fields.stageKey)) {
+      throw new Rejected('unknown_stage', `There is no stage "${fields.stageKey}" in this project.`);
+    }
+    if (fields.stageKey === gateStage(state)) {
+      throw new Rejected('gate_is_yours', 'The last stage is your review. No agent can staff it.');
+    }
+  }
+}
+
+export const projectHandlers: ProjectHandlers = {
+  'project.setStages': ({ tx, actor, commandId }, payload) => {
+    const keys = new Set(payload.stages.map((s) => s.key));
+    const task = tx.state.tasks.find((t) => t.stage !== BACKLOG && t.stage !== SHIPPED && !keys.has(t.stage));
+    if (task) throw new Rejected('stage_in_use', `${task.key} is at the stage "${task.stage}". Move it first.`);
+    const gate = payload.stages.at(-1)?.key;
+    const agent = tx.state.agents.find((a) => !a.removed && a.stageKey !== null && (!keys.has(a.stageKey) || a.stageKey === gate));
+    if (agent) throw new Rejected('stage_in_use', `${agent.name} staffs the stage "${agent.stageKey}". Change that first.`);
+    tx.append('project.stages_set', payload, { actor, commandId });
+    return {};
+  },
+
+  'agent.add': ({ tx, actor, commandId, engines }, { agent }) => {
+    const fields = { ...agent, stageKey: agent.role === 'lead' ? null : agent.stageKey };
+    checkAgentFields(tx.state, engines, fields, null);
+    const agentId = randomUUID();
+    tx.append('agent.added', { agent: { id: agentId, ...fields } }, { actor, commandId });
+    return { agentId };
+  },
+
+  'agent.update': ({ tx, actor, commandId, engines }, { agentId, patch }) => {
+    const current = findAgent(tx.state, agentId);
+    const role = patch.role ?? current.role;
+    const next = role === 'lead' ? { ...patch, stageKey: null } : patch;
+    checkAgentFields(tx.state, engines, next, agentId);
+    tx.append('agent.updated', { agentId, patch: next }, { actor, commandId });
+    return {};
+  },
+
+  'agent.remove': ({ tx, actor, commandId }, { agentId }) => {
+    findAgent(tx.state, agentId);
+    tx.append('agent.removed', { agentId }, { actor, commandId });
+    return {};
+  },
+
+  'task.create': ({ tx, actor, commandId }, payload) => {
+    const taskId = randomUUID();
+    const key = `T-${tx.state.nextTaskNumber}`;
+    tx.append('task.created', { taskId, key, title: payload.title, description: payload.description, by: HUMAN }, { actor, commandId });
+    const first = tx.state.stages[0];
+    if (payload.start && first) moveTask(tx, findTask(tx.state, taskId), first.key, null, HUMAN, actor, commandId);
+    return { taskId, key };
+  },
+
+  'task.start': ({ tx, actor, commandId }, { taskId }) => {
+    const task = findTask(tx.state, taskId);
+    if (task.stage !== BACKLOG) throw new Rejected('already_started', `${task.key} has already left the backlog.`);
+    const first = tx.state.stages[0];
+    if (!first) throw new Rejected('no_stages', 'This project has no stages.');
+    moveTask(tx, task, first.key, null, HUMAN, actor, commandId);
+    return {};
+  },
+
+  'task.move': ({ tx, actor, commandId, runtime, after }, { taskId, to, reason }) => {
+    const task = findTask(tx.state, taskId);
+    const assignee = task.assigneeId;
+    moveTask(tx, task, to, reason, HUMAN, actor, commandId);
+    // Whoever was working on it at the old stage stops.
+    if (assignee) after.push(() => runtime.interrupt(assignee));
+    return {};
+  },
+
+  'task.approve': ({ tx, actor, commandId }, { taskId }) => {
+    const task = findTask(tx.state, taskId);
+    if (task.stage !== gateStage(tx.state)) throw new Rejected('not_at_gate', `${task.key} is not at the review gate.`);
+    if (task.publish.state === 'publishing') throw new Rejected('already_publishing', `${task.key} is being published.`);
+    if (task.publish.state === 'published') throw new Rejected('already_published', `${task.key} is already published.`);
+    tx.append('task.review_approved', { taskId }, { actor, commandId });
+    tx.enqueue('task.publish', { taskId });
+    return {};
+  },
+
+  'task.sendBack': ({ tx, actor, commandId }, { taskId, to, reason }) => {
+    const task = findTask(tx.state, taskId);
+    if (task.stage !== gateStage(tx.state)) throw new Rejected('not_at_gate', `${task.key} is not at the review gate.`);
+    if (to === BACKLOG || stageIndex(tx.state, to) < 0 || stageIndex(tx.state, to) >= stageIndex(tx.state, task.stage)) {
+      throw new Rejected('not_earlier', 'Choose an earlier stage of the line.');
+    }
+    moveTask(tx, task, to, reason, HUMAN, actor, commandId);
+    return {};
+  },
+
+  'task.ship': ({ tx, actor, commandId }, { taskId, how }) => {
+    const task = findTask(tx.state, taskId);
+    if (task.stage !== gateStage(tx.state) || task.publish.state !== 'published') {
+      throw new Rejected('not_published', `${task.key} must be approved at the gate first.`);
+    }
+    tx.append('task.ship_requested', { taskId, how }, { actor, commandId });
+    tx.enqueue('task.ship', { taskId, how });
+    return {};
+  },
+
+  'task.restoreCheckpoint': ({ tx, actor, commandId }, { taskId, ref }) => {
+    const task = findTask(tx.state, taskId);
+    if (!task.checkpoints.some((c) => c.ref === ref)) throw new Rejected('checkpoint_not_found', 'There is no such checkpoint.');
+    if (tx.state.threads.some((t) => t.taskId === taskId && t.runningTurnId !== null)) {
+      throw new Rejected('task_busy', 'An agent is working on this task. Stop it first.');
+    }
+    tx.append('checkpoint.restore_requested', { taskId, ref }, { actor, commandId });
+    tx.enqueue('task.restore', { taskId, ref });
+    return {};
+  },
+
+  'message.send': ({ tx, actor, commandId }, { agentId, body, taskId }) => {
+    findAgent(tx.state, agentId);
+    if (taskId !== null) findTask(tx.state, taskId);
+    const threadId = ensureThread(tx, agentId, taskId, actor);
+    const messageId = randomUUID();
+    tx.append('message.sent', { messageId, from: HUMAN, to: { kind: 'agent', agentId }, body, taskId, threadId }, { actor, commandId });
+    return { messageId };
+  },
+
+  'turn.interrupt': ({ runtime, after }, { agentId }) => {
+    if (!runtime.isRunning(agentId)) throw new Rejected('not_running', 'That agent is not running anything.');
+    after.push(() => runtime.interrupt(agentId));
+    return {};
+  },
+
+  'question.answer': ({ tx, actor, commandId }, { questionId, answer }) => {
+    const question = tx.state.questions.find((q) => q.id === questionId);
+    if (!question) throw new Rejected('question_not_found', 'There is no such question.');
+    if (question.answer !== null) throw new Rejected('already_answered', 'That question was already answered.');
+    tx.append('question.answered', { questionId, answer }, { actor, commandId });
+    // The answer reaches the agent as a message, which starts its next turn.
+    tx.append(
+      'message.sent',
+      {
+        messageId: randomUUID(),
+        from: HUMAN,
+        to: { kind: 'agent', agentId: question.agentId },
+        body: `Answer to your question "${question.text}":\n${answer}`,
+        taskId: question.taskId,
+        threadId: question.threadId,
+      },
+      { actor, commandId },
+    );
+    return {};
+  },
+
+  'permission.resolve': ({ tx, actor, commandId }, { requestId, decision, reason }) => {
+    const request = tx.state.permissions.find((r) => r.id === requestId);
+    if (!request) throw new Rejected('request_not_found', 'There is no such request.');
+    if (request.decision !== null) throw new Rejected('already_decided', 'That request was already decided.');
+    tx.append('permission.resolved', { requestId, decision, reason, by: 'human' }, { actor, commandId });
+    return {};
+  },
+};

@@ -1,0 +1,160 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { PermissionMode } from '@warsha/contracts';
+import { runLineProcess, versionOf } from './process.js';
+import { clip, type EngineAdapter, type EngineEvent, type TurnOptions, type TurnResult } from './types.js';
+
+/** The versions this adapter was written and run against. */
+const TESTED_MAJOR_MINOR = '2.1';
+const MCP_SERVER = 'warsha';
+
+const MODES: Record<PermissionMode, string> = {
+  supervised: 'manual',
+  'accept-edits': 'acceptEdits',
+  auto: 'acceptEdits',
+  'full-access': 'bypassPermissions',
+};
+
+interface Block {
+  type?: string;
+  text?: string;
+  thinking?: string;
+  id?: string;
+  name?: string;
+  input?: unknown;
+  tool_use_id?: string;
+  is_error?: boolean;
+  content?: unknown;
+}
+
+function blocksOf(line: Record<string, unknown>): Block[] {
+  const message = line.message as { content?: unknown } | undefined;
+  return Array.isArray(message?.content) ? (message.content as Block[]) : [];
+}
+
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return (content as Block[]).map((part) => (typeof part.text === 'string' ? part.text : `[${part.type ?? 'data'}]`)).join('\n');
+}
+
+/** Reads one line of Claude Code's `stream-json` output. */
+export function readClaudeLine(raw: unknown, emit: (event: EngineEvent) => void): TurnResult | void {
+  const line = raw as Record<string, unknown>;
+  if (line.type === 'system' && line.subtype === 'init' && typeof line.session_id === 'string') {
+    emit({ type: 'session', ref: line.session_id });
+    return;
+  }
+  if (line.type === 'assistant') {
+    for (const block of blocksOf(line)) {
+      if (block.type === 'text' && block.text) emit({ type: 'item', item: { kind: 'text', text: block.text } });
+      else if (block.type === 'thinking' && block.thinking) {
+        emit({ type: 'item', item: { kind: 'thinking', text: clip(block.thinking, 4000) } });
+      } else if (block.type === 'tool_use') {
+        emit({
+          type: 'item',
+          item: { kind: 'tool_call', callId: block.id ?? '', tool: block.name ?? 'tool', input: clip(JSON.stringify(block.input ?? {}), 2000) },
+        });
+      }
+    }
+    return;
+  }
+  if (line.type === 'user') {
+    for (const block of blocksOf(line)) {
+      if (block.type !== 'tool_result') continue;
+      emit({
+        type: 'item',
+        item: { kind: 'tool_result', callId: block.tool_use_id ?? '', ok: block.is_error !== true, output: clip(resultText(block.content), 4000) },
+      });
+    }
+    return;
+  }
+  if (line.type === 'result') {
+    const usage = line.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
+    const failed = line.is_error === true || (typeof line.subtype === 'string' && line.subtype !== 'success');
+    return {
+      outcome: failed ? 'failed' : 'completed',
+      error: failed ? (typeof line.result === 'string' && line.result !== '' ? line.result : `Claude Code reported "${String(line.subtype)}"`) : null,
+      usage: usage
+        ? {
+            inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
+            outputTokens: usage.output_tokens ?? 0,
+            costUsd: typeof line.total_cost_usd === 'number' ? line.total_cost_usd : null,
+          }
+        : null,
+    };
+  }
+}
+
+/** The command line for one turn, as an argument array. Exported so tests can read it. */
+export function claudeArgs(options: TurnOptions, mcpConfigFile: string | null): string[] {
+  const args = [
+    '--print',
+    '--output-format', 'stream-json',
+    '--verbose',
+    // The user's own hooks, plugins and MCP servers stay out of agent sessions, and nothing
+    // is written to the user's Claude Code settings. Sign-in is still the user's.
+    '--setting-sources', '',
+    '--strict-mcp-config',
+    '--permission-mode', MODES[options.permissionMode],
+    '--append-system-prompt', options.systemPrompt,
+  ];
+  if (mcpConfigFile) {
+    args.push('--mcp-config', mcpConfigFile);
+    if (options.permissionMode !== 'full-access') {
+      args.push('--permission-prompt-tool', `mcp__${MCP_SERVER}__approve`);
+    }
+  } else if (options.permissionMode !== 'full-access') {
+    // Nobody can be asked, so anything that would ask is refused.
+    args.push('--permission-prompts', 'none');
+  }
+  if (options.model) args.push('--model', options.model);
+  if (options.resumeRef) args.push('--resume', options.resumeRef);
+  return args;
+}
+
+export function claudeAdapter(command = 'claude'): EngineAdapter {
+  return {
+    id: 'claude-code',
+    name: 'Claude Code',
+    capabilities: { resume: true, usage: true, permissionRequests: true, sandbox: false, tools: true },
+    async detect() {
+      const version = await versionOf(command);
+      if (version === null) {
+        return { installed: false, version: null, note: 'Claude Code was not found on this machine.' };
+      }
+      const tested = version.startsWith(TESTED_MAJOR_MINOR);
+      return {
+        installed: true,
+        version,
+        note: tested ? null : `Untested version. This build was tested with ${TESTED_MAJOR_MINOR}.x.`,
+      };
+    },
+    startTurn(options) {
+      let mcpConfigFile: string | null = null;
+      if (options.tools) {
+        mkdirSync(options.home, { recursive: true, mode: 0o700 });
+        mcpConfigFile = join(options.home, 'mcp.json');
+        const config = {
+          mcpServers: {
+            [MCP_SERVER]: {
+              type: 'http',
+              url: options.tools.url,
+              headers: { Authorization: `Bearer ${options.tools.token}` },
+            },
+          },
+        };
+        writeFileSync(mcpConfigFile, JSON.stringify(config), { mode: 0o600 });
+      }
+      return runLineProcess({
+        command,
+        args: claudeArgs(options, mcpConfigFile),
+        cwd: options.cwd,
+        // An approval can wait on a person for a long time.
+        env: { MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000) },
+        stdin: options.prompt,
+        onLine: readClaudeLine,
+      });
+    },
+  };
+}

@@ -59,13 +59,22 @@ CREATE TABLE outbox (
 CREATE INDEX outbox_pending ON outbox (status, next_attempt_at);
 `;
 
-export interface StoreSpec<T extends EventType> {
+/** A read model kept in memory and folded from the log, instead of in tables. */
+export interface StateSpec<T extends EventType, S> {
+  initial: () => S;
+  apply: (state: S, event: EventOf<T>) => S;
+  /** Event types the fold never looks at. Skipped when loading, to keep startup fast. */
+  ignores: readonly T[];
+}
+
+export interface StoreSpec<T extends EventType, S = null> {
   /** Applied once each, in order, after the base schema. Never edit one that has shipped. */
   migrations: readonly string[];
   /** Tables that are derived from events and may be emptied and rebuilt. */
   projectionTables: readonly string[];
   /** One function per event type. A missing one is a type error. */
   projectors: { [K in T]: (db: Db, event: EventEnvelope<K>) => void };
+  state?: StateSpec<T, S>;
 }
 
 export interface StoreOptions {
@@ -110,11 +119,15 @@ export interface AppendOptions {
 }
 
 /** The write side of one transaction. Only valid inside `EventStore.transact`. */
-export class Tx<T extends EventType> {
+export class Tx<T extends EventType, S = null> {
   readonly events: EventOf<T>[] = [];
   effectsQueued = 0;
+  /** The read model as this transaction has changed it so far. */
+  state: S;
 
-  constructor(private readonly store: EventStore<T>) {}
+  constructor(private readonly store: EventStore<T, S>) {
+    this.state = store.state;
+  }
 
   get db(): Db {
     return this.store.db;
@@ -157,6 +170,7 @@ export class Tx<T extends EventType> {
       at,
     };
     this.store.project(event);
+    this.state = this.store.fold(this.state, event);
     this.events.push(event);
     return event;
   }
@@ -220,18 +234,22 @@ export class Tx<T extends EventType> {
   attempt<R>(fn: () => R): R {
     const eventsBefore = this.events.length;
     const effectsBefore = this.effectsQueued;
+    const stateBefore = this.state;
     try {
       return this.db.transaction(fn)();
     } catch (error) {
       this.events.length = eventsBefore;
       this.effectsQueued = effectsBefore;
+      this.state = stateBefore;
       throw error;
     }
   }
 }
 
-export class EventStore<T extends EventType> {
+export class EventStore<T extends EventType, S = null> {
   readonly db: Db;
+  /** The in-memory read model, when the store has one. Replaced only after a commit. */
+  state: S;
   readonly projectId: string | null;
   readonly ownerId: string;
   private readonly now: () => Date;
@@ -240,7 +258,7 @@ export class EventStore<T extends EventType> {
 
   constructor(
     file: string,
-    private readonly spec: StoreSpec<T>,
+    private readonly spec: StoreSpec<T, S>,
     options: StoreOptions,
   ) {
     this.now = options.now ?? (() => new Date());
@@ -252,6 +270,29 @@ export class EventStore<T extends EventType> {
     this.db.pragma('busy_timeout = 5000');
     this.migrate();
     this.ownerId = this.resolveOwner(options.ownerId);
+    this.state = this.loadState();
+  }
+
+  fold(state: S, event: EventOf<T>): S {
+    return this.spec.state ? this.spec.state.apply(state, event) : state;
+  }
+
+  private loadState(): S {
+    const spec = this.spec.state;
+    if (!spec) return null as S;
+    let state = spec.initial();
+    const ignored = spec.ignores.map(() => '?').join(', ');
+    const query = this.db.prepare(
+      `SELECT * FROM events WHERE seq > ? ${ignored ? `AND type NOT IN (${ignored})` : ''} ORDER BY seq LIMIT 2000`,
+    );
+    let after = 0;
+    for (;;) {
+      const rows = query.all(after, ...spec.ignores) as EventRow[];
+      for (const row of rows) state = spec.apply(state, this.fromRow(row));
+      const last = rows.at(-1);
+      if (!last) return state;
+      after = last.seq;
+    }
   }
 
   nowIso(): string {
@@ -313,9 +354,10 @@ export class EventStore<T extends EventType> {
    * One transaction for events, read models, the receipt and queued effects: all of it
    * happens or none of it does. Listeners hear about it only after the commit.
    */
-  transact<R>(fn: (tx: Tx<T>) => R): R {
-    const tx = new Tx<T>(this);
+  transact<R>(fn: (tx: Tx<T, S>) => R): R {
+    const tx = new Tx<T, S>(this);
     const result = this.db.transaction(() => fn(tx)).immediate();
+    this.state = tx.state;
     if (tx.events.length > 0) {
       for (const listener of this.commitListeners) listener(tx.events);
     }
@@ -338,6 +380,18 @@ export class EventStore<T extends EventType> {
   lastSeq(): number {
     const row = this.db.prepare('SELECT MAX(seq) AS seq FROM events').get() as { seq: number | null };
     return row.seq ?? 0;
+  }
+
+  /** Events of one type whose payload field `field` equals `value`, newest last. */
+  eventsWhere<K extends T>(type: K, field: string, value: string, limit: number): EventEnvelope<K>[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM (
+           SELECT * FROM events WHERE type = ? AND json_extract(payload, '$.' || ?) = ? ORDER BY seq DESC LIMIT ?
+         ) ORDER BY seq`,
+      )
+      .all(type, field, value, limit) as EventRow[];
+    return rows.map((row) => this.fromRow(row) as unknown as EventEnvelope<K>);
   }
 
   eventsAfter(seq: number, limit = 1000): EventOf<T>[] {

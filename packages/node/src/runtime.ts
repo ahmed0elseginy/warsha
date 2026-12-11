@@ -1,0 +1,956 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import {
+  BACKLOG,
+  SHIPPED,
+  type Actor,
+  type AgentView,
+  type MessageView,
+  type ProjectEventType,
+  type ProjectState,
+  type QueryResult,
+  type TaskView,
+  type ThreadItem,
+  type ThreadView,
+} from '@warsha/contracts';
+import { gateStage, nextStage, stageIndex } from '@warsha/model';
+import { z } from 'zod';
+import type { EngineRegistry } from './engines/registry.js';
+import type { EngineTurn, TurnResult } from './engines/types.js';
+import * as git from './git.js';
+import { errorMessage, type HealthRegistry } from './health.js';
+import { OutboxRunner } from './outbox.js';
+import type { Tx } from './store/eventStore.js';
+import type { ProjectStore } from './store/projectStore.js';
+
+export type ProjectTx = Tx<ProjectEventType, ProjectState>;
+
+const NODE: Actor = { kind: 'node', id: 'node' };
+const ITEM_FLUSH_MS = 40;
+const PR_CHECK_MS = 60_000;
+/** Plan 3.3: a cap on robots talking to each other without a person in the loop. */
+const AGENT_MESSAGES_PER_HOUR = 30;
+/** Commands an agent in Auto mode may run without asking. Anything else asks. */
+const AUTO_ALLOWED = [/^git (status|diff|log|show|branch)\b/, /^(ls|pwd|cat|head|tail|wc|grep|rg|find)\b/, /^(npm|pnpm|yarn|bun) (test|run (test|lint|typecheck|build|check))\b/];
+
+export interface RuntimeDeps {
+  projectId: string;
+  projectPath: string;
+  dataDir: string;
+  store: ProjectStore;
+  engines: EngineRegistry;
+  health: HealthRegistry;
+  /** Where agents reach the tool server, or null while there is none. */
+  toolUrl: () => string | null;
+  log: (message: string) => void;
+}
+
+/** Who a tool call comes from, as resolved from its token. */
+export interface ToolContext {
+  agentId: string;
+  threadId: string;
+  turnId: string;
+  taskId: string | null;
+}
+
+interface RunningTurn {
+  turn: EngineTurn;
+  turnId: string;
+  sessionId: string;
+  agentId: string;
+  token: string;
+  items: ThreadItem[];
+  flushTimer: NodeJS.Timeout | null;
+}
+
+export interface ToolOutcome {
+  ok: boolean;
+  text: string;
+}
+
+export class Rejected extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+// ---- Helpers shared with the command handlers -----------------------------------------
+
+export function findTask(state: ProjectState, taskId: string): TaskView {
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) throw new Rejected('task_not_found', 'There is no such task.');
+  return task;
+}
+
+export function findAgent(state: ProjectState, agentId: string): AgentView {
+  const agent = state.agents.find((a) => a.id === agentId && !a.removed);
+  if (!agent) throw new Rejected('agent_not_found', 'There is no such agent.');
+  return agent;
+}
+
+/** The thread of an agent on a task (or its general thread), created if it does not exist. */
+export function ensureThread(tx: ProjectTx, agentId: string, taskId: string | null, actor: Actor): string {
+  const existing = tx.state.threads.find((t) => t.agentId === agentId && t.taskId === taskId);
+  if (existing) return existing.id;
+  const threadId = randomUUID();
+  tx.append('thread.created', { threadId, agentId, taskId }, { actor });
+  return threadId;
+}
+
+/** Moves a task and queues its workspace when it needs one. */
+export function moveTask(
+  tx: ProjectTx,
+  task: TaskView,
+  to: string,
+  reason: string | null,
+  by: { kind: 'human' } | { kind: 'node' } | { kind: 'agent'; agentId: string },
+  actor: Actor,
+  commandId?: string,
+): void {
+  const state = tx.state;
+  if (to !== BACKLOG && !state.stages.some((s) => s.key === to)) {
+    throw new Rejected('unknown_stage', `There is no stage "${to}" in this project.`);
+  }
+  if (task.stage === SHIPPED) throw new Rejected('task_shipped', 'This task has shipped and cannot be moved.');
+  if (task.stage === to) throw new Rejected('same_stage', 'The task is already at that stage.');
+  const direction = stageIndex(state, to) > stageIndex(state, task.stage) ? 'forward' : 'back';
+  tx.append('task.moved', { taskId: task.id, from: task.stage, to, direction, reason, by }, { actor, commandId });
+  if (to !== BACKLOG && (task.workspace.state === 'none' || task.workspace.state === 'failed')) {
+    tx.enqueue('task.prepare', { taskId: task.id });
+  }
+}
+
+function describe(party: MessageView['from'], state: ProjectState): string {
+  if (party.kind === 'human') return 'the owner';
+  if (party.kind === 'node') return 'the workshop';
+  return state.agents.find((a) => a.id === party.agentId)?.name ?? 'another robot';
+}
+
+// ---- Tool definitions ------------------------------------------------------------------
+
+const SendMessage = z.object({ to: z.string().min(1), body: z.string().trim().min(1).max(20_000) });
+const UpdateTask = z.object({
+  outcome: z.enum(['done', 'send_back']),
+  note: z.string().trim().max(2000).optional(),
+  to_stage: z.string().optional(),
+});
+const CreateTask = z.object({
+  title: z.string().trim().min(1).max(140),
+  description: z.string().max(20_000).default(''),
+  start: z.boolean().default(true),
+});
+const AskHuman = z.object({
+  question: z.string().trim().min(1).max(20_000),
+  options: z.array(z.string().min(1).max(200)).max(8).default([]),
+});
+const Ack = z.object({ message_id: z.string().min(1) });
+const Approve = z.object({ tool_name: z.string(), input: z.unknown() }).loose();
+
+const text = { type: 'string' } as const;
+export const TOOL_DEFINITIONS = [
+  {
+    name: 'update_task',
+    description:
+      'Report on the task you are working on. outcome "done" means your stage is finished and the task moves on. outcome "send_back" returns it to an earlier stage; give to_stage and the reason in note.',
+    inputSchema: {
+      type: 'object',
+      properties: { outcome: { type: 'string', enum: ['done', 'send_back'] }, note: text, to_stage: text },
+      required: ['outcome'],
+    },
+    leadOnly: false,
+  },
+  {
+    name: 'send_message',
+    description: 'Send a message to another robot by name, or to "owner". Use it for hand-offs and questions between robots.',
+    inputSchema: { type: 'object', properties: { to: text, body: text }, required: ['to', 'body'] },
+    leadOnly: false,
+  },
+  {
+    name: 'ask_human',
+    description:
+      'Ask the owner something only they can decide. After calling this, end your turn: the answer arrives later as a new message.',
+    inputSchema: {
+      type: 'object',
+      properties: { question: text, options: { type: 'array', items: text } },
+      required: ['question'],
+    },
+    leadOnly: false,
+  },
+  {
+    name: 'read_inbox',
+    description: 'List the messages that were delivered to you in this turn, with their ids.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+  },
+  {
+    name: 'ack',
+    description: 'Confirm that you have read and handled a message.',
+    inputSchema: { type: 'object', properties: { message_id: text }, required: ['message_id'] },
+    leadOnly: false,
+  },
+  {
+    name: 'list_tasks',
+    description: 'List the tasks of this project with their stage and who works on them.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+  },
+  {
+    name: 'list_agents',
+    description: 'List the robots of this project, their role, station and status.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+  },
+  {
+    name: 'create_task',
+    description: 'Lead only. Create a task. With start true (the default) it goes straight to the first stage.',
+    inputSchema: {
+      type: 'object',
+      properties: { title: text, description: text, start: { type: 'boolean' } },
+      required: ['title'],
+    },
+    leadOnly: true,
+  },
+  {
+    name: 'approve',
+    description: 'Used by the engine itself to ask the owner before a tool runs. Do not call it yourself.',
+    inputSchema: { type: 'object', properties: { tool_name: text, input: { type: 'object' } }, required: ['tool_name'] },
+    leadOnly: false,
+  },
+] as const;
+
+/**
+ * Everything that happens in one project while nobody is looking: who gets which task,
+ * when an agent is woken, running the engine, saving checkpoints, publishing after review.
+ * No client takes part in any of it (plan 3.1).
+ */
+export class ProjectRuntime {
+  readonly store: ProjectStore;
+  private readonly outbox: OutboxRunner<ProjectEventType, ProjectState>;
+  private readonly running = new Map<string, RunningTurn>();
+  private readonly tokens = new Map<string, ToolContext>();
+  private readonly approvals = new Map<string, (decision: { decision: 'allow' | 'deny'; reason: string | null }) => void>();
+  private reconcileQueued = false;
+  private closed = false;
+  private readonly prTimer: NodeJS.Timeout;
+
+  constructor(private readonly deps: RuntimeDeps) {
+    this.store = deps.store;
+    this.outbox = new OutboxRunner(this.store, deps.health, `outbox:${deps.projectId.slice(0, 8)}`);
+    this.outbox.register('task.prepare', (p) => this.prepareWorkspace(z.object({ taskId: z.string() }).parse(p).taskId));
+    this.outbox.register('task.publish', (p) => this.publish(z.object({ taskId: z.string() }).parse(p).taskId));
+    this.outbox.register('task.ship', (p) => {
+      const { taskId, how } = z.object({ taskId: z.string(), how: z.enum(['merge-local', 'mark', 'check-pr']) }).parse(p);
+      return this.ship(taskId, how);
+    });
+    this.outbox.register('task.restore', (p) => {
+      const { taskId, ref } = z.object({ taskId: z.string(), ref: z.string() }).parse(p);
+      return this.restore(taskId, ref);
+    });
+    this.outbox.register('task.cleanup', (p) => this.cleanup(z.object({ taskId: z.string() }).parse(p).taskId));
+
+    this.store.onCommit((events) => {
+      for (const event of events) {
+        if (event.type === 'permission.resolved') {
+          this.approvals.get(event.payload.requestId)?.({ decision: event.payload.decision, reason: event.payload.reason });
+          this.approvals.delete(event.payload.requestId);
+        } else if (event.type === 'agent.removed') {
+          this.interrupt(event.payload.agentId);
+        }
+      }
+      this.scheduleReconcile();
+    });
+
+    this.recover();
+    this.outbox.kick();
+    this.scheduleReconcile();
+    this.prTimer = setInterval(() => this.checkPullRequests(), PR_CHECK_MS);
+    this.prTimer.unref();
+  }
+
+  get state(): ProjectState {
+    return this.store.state;
+  }
+
+  // ---- Recovery ------------------------------------------------------------------------
+
+  /** A turn that was running when the node stopped has no process any more. Close it and carry on. */
+  private recover(): void {
+    const orphaned = this.state.threads.filter((t) => t.runningTurnId !== null);
+    if (orphaned.length === 0) return;
+    this.store.transact((tx) => {
+      for (const thread of orphaned) {
+        const turnId = thread.runningTurnId ?? '';
+        const started = this.store.eventsWhere('turn.started', 'turnId', turnId, 1)[0];
+        this.closePermissions(tx, turnId);
+        tx.append(
+          'turn.ended',
+          {
+            turnId,
+            sessionId: started?.payload.sessionId ?? turnId,
+            threadId: thread.id,
+            agentId: thread.agentId,
+            outcome: 'interrupted',
+            error: 'The workshop stopped while this turn was running.',
+            usage: null,
+          },
+          { actor: NODE },
+        );
+        tx.append(
+          'message.sent',
+          {
+            messageId: randomUUID(),
+            from: { kind: 'node' },
+            to: { kind: 'agent', agentId: thread.agentId },
+            body: 'Your last turn was cut off because the workshop restarted. Check what you had finished, then continue.',
+            taskId: thread.taskId,
+            threadId: thread.id,
+          },
+          { actor: NODE },
+        );
+      }
+    });
+  }
+
+  private closePermissions(tx: ProjectTx, turnId: string): void {
+    for (const request of tx.state.permissions) {
+      if (request.turnId !== turnId || request.decision !== null) continue;
+      tx.append(
+        'permission.resolved',
+        { requestId: request.id, decision: 'deny', reason: 'The turn ended before an answer came.', by: 'node' },
+        { actor: NODE },
+      );
+    }
+  }
+
+  // ---- Deciding what happens next ------------------------------------------------------
+
+  private scheduleReconcile(): void {
+    if (this.reconcileQueued || this.closed) return;
+    this.reconcileQueued = true;
+    setImmediate(() => {
+      this.reconcileQueued = false;
+      if (this.closed) return;
+      try {
+        this.reconcile();
+      } catch (error) {
+        this.deps.log(`Orchestration failed: ${errorMessage(error)}`);
+        this.deps.health.report('orchestration', { state: 'degraded', reason: errorMessage(error) });
+      }
+    });
+  }
+
+  /**
+   * Looks at the state and does whatever is due. It reads only the event-derived state, so
+   * it gives the same answer after a restart as before it.
+   */
+  private reconcile(): void {
+    const gate = gateStage(this.state);
+    for (const task of this.state.tasks) {
+      if (task.stage === BACKLOG || task.stage === SHIPPED || task.stage === gate) continue;
+      if (task.assigneeId !== null || task.workspace.state !== 'ready') continue;
+      const agent = this.pickAgent(task);
+      if (agent) this.assign(task.id, agent.id);
+    }
+    for (const agent of this.state.agents) {
+      if (!agent.removed) this.pump(agent.id);
+    }
+  }
+
+  /** The agent for a task at its stage: whoever worked on it there before, else the least busy. */
+  private pickAgent(task: TaskView): AgentView | null {
+    const state = this.state;
+    const staff = state.agents.filter((a) => !a.removed && a.stageKey === task.stage);
+    if (staff.length === 0) return null;
+    const before = staff.find((a) => state.threads.some((t) => t.agentId === a.id && t.taskId === task.id));
+    if (before) return before;
+    const load = (agent: AgentView): number => state.tasks.filter((t) => t.assigneeId === agent.id).length;
+    return [...staff].sort((a, b) => load(a) - load(b))[0] ?? null;
+  }
+
+  private assign(taskId: string, agentId: string): void {
+    this.store.transact((tx) => {
+      const task = tx.state.tasks.find((t) => t.id === taskId);
+      if (!task || task.assigneeId !== null) return;
+      const stage = tx.state.stages.find((s) => s.key === task.stage);
+      const threadId = ensureThread(tx, agentId, taskId, NODE);
+      tx.append('task.assigned', { taskId, stage: task.stage, agentId, threadId }, { actor: NODE });
+      const lines = [`Task ${task.key}: ${task.title}`];
+      if (task.description.trim() !== '') lines.push('', task.description.trim());
+      lines.push('', `You are working on it at the "${stage?.name ?? task.stage}" stage.`);
+      if (task.sentBack) {
+        const from = tx.state.stages.find((s) => s.key === task.sentBack?.from)?.name ?? task.sentBack.from;
+        lines.push(`This task was sent back from "${from}". The reason: ${task.sentBack.reason || 'none given'}`);
+      }
+      lines.push('When your part is finished, call update_task with outcome "done".');
+      tx.append(
+        'message.sent',
+        {
+          messageId: randomUUID(),
+          from: { kind: 'node' },
+          to: { kind: 'agent', agentId },
+          body: lines.join('\n'),
+          taskId,
+          threadId,
+        },
+        { actor: NODE },
+      );
+    });
+  }
+
+  /** Starts a turn for an agent that has undelivered messages and is free to work. */
+  private pump(agentId: string): void {
+    const state = this.state;
+    if (state.threads.some((t) => t.agentId === agentId && t.runningTurnId !== null)) return;
+    const waiting = state.messages.filter(
+      (m) => m.to.kind === 'agent' && m.to.agentId === agentId && m.deliveredInTurn === null && m.threadId !== null,
+    );
+    for (const first of waiting) {
+      const thread = state.threads.find((t) => t.id === first.threadId);
+      if (!thread) continue;
+      const task = thread.taskId === null ? null : (state.tasks.find((t) => t.id === thread.taskId) ?? null);
+      if (task && (task.workspace.state !== 'ready' || task.stage === SHIPPED)) continue;
+      // One session per folder at a time: a task's worktree, or the project folder for
+      // threads that belong to no task.
+      if (state.threads.some((t) => t.runningTurnId !== null && t.taskId === thread.taskId)) continue;
+      this.startTurn(agentId, thread, task, waiting.filter((m) => m.threadId === thread.id));
+      return;
+    }
+  }
+
+  // ---- Running a turn ------------------------------------------------------------------
+
+  private startTurn(agentId: string, thread: ThreadView, task: TaskView | null, messages: MessageView[]): void {
+    const state = this.state;
+    const agent = state.agents.find((a) => a.id === agentId);
+    if (!agent) return;
+    const turnId = randomUUID();
+    const sessionId = randomUUID();
+    this.store.transact((tx) => {
+      tx.append(
+        'turn.started',
+        { turnId, sessionId, threadId: thread.id, agentId, engine: agent.engine, messageIds: messages.map((m) => m.id) },
+        { actor: NODE },
+      );
+    });
+
+    const adapter = this.deps.engines.get(agent.engine);
+    const info = this.deps.engines.infoOf(agent.engine);
+    if (!adapter || !info?.installed) {
+      const name = adapter?.name ?? agent.engine;
+      this.endTurn(thread.id, turnId, sessionId, agentId, {
+        outcome: 'failed',
+        error: `${name} is not installed on this machine, so ${agent.name} cannot work.`,
+        usage: null,
+      });
+      return;
+    }
+
+    const token = randomBytes(24).toString('base64url');
+    this.tokens.set(token, { agentId, threadId: thread.id, turnId, taskId: thread.taskId });
+    const toolUrl = this.deps.toolUrl();
+    const turn = adapter.startTurn({
+      cwd: task?.workspace.path ?? this.deps.projectPath,
+      prompt: messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`).join('\n\n'),
+      systemPrompt: this.systemPrompt(agent),
+      resumeRef: thread.engineRef,
+      model: agent.model,
+      permissionMode: agent.permissionMode,
+      home: join(this.deps.dataDir, 'agents', this.deps.projectId, agent.id),
+      context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: task?.stage ?? null },
+      tools: toolUrl ? { url: toolUrl, token } : null,
+    });
+    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null };
+    this.running.set(thread.id, running);
+
+    turn.onEvent((event) => {
+      if (event.type === 'session') {
+        const current = this.state.threads.find((t) => t.id === thread.id);
+        if (current && current.engineRef !== event.ref) {
+          this.store.transact((tx) => tx.append('thread.engine_ref_set', { threadId: thread.id, ref: event.ref }, { actor: NODE }));
+        }
+        return;
+      }
+      // Items arrive in bursts; write each burst in one transaction.
+      running.items.push(event.item);
+      running.flushTimer ??= setTimeout(() => this.flushItems(thread.id, running), ITEM_FLUSH_MS);
+    });
+
+    turn.done
+      .then((result) => this.finishTurn(thread.id, running, result))
+      .catch((error: unknown) => {
+        this.deps.log(`Could not close a turn: ${errorMessage(error)}`);
+        this.deps.health.report('orchestration', { state: 'degraded', reason: errorMessage(error) });
+      });
+  }
+
+  private flushItems(threadId: string, running: RunningTurn): void {
+    if (running.flushTimer) clearTimeout(running.flushTimer);
+    running.flushTimer = null;
+    if (running.items.length === 0 || this.closed) return;
+    const items = running.items.splice(0);
+    this.store.transact((tx) => {
+      for (const item of items) tx.append('thread.item', { threadId, turnId: running.turnId, item }, { actor: NODE });
+    });
+  }
+
+  private async finishTurn(threadId: string, running: RunningTurn, result: TurnResult): Promise<void> {
+    if (this.closed) return;
+    this.flushItems(threadId, running);
+    let checkpoint: { taskId: string; ref: string; commit: string } | null = null;
+    let final = result;
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    const task = thread?.taskId ? this.state.tasks.find((t) => t.id === thread.taskId) : undefined;
+    if (task?.workspace.branch && task.workspace.path && task.workspace.state === 'ready') {
+      try {
+        const previous = task.checkpoints.at(-1)?.commit ?? 'HEAD';
+        const ref = `refs/warsha/checkpoints/${task.key}/${running.turnId}`;
+        const saved = await git.saveCheckpoint(task.workspace.path, ref, `${task.key} after turn ${running.turnId}`);
+        if (saved.tree === (await git.treeOf(task.workspace.path, previous))) {
+          // Nothing changed in this turn: no checkpoint to keep.
+          await git.deleteRefs(task.workspace.path, ref);
+        } else {
+          checkpoint = { taskId: task.id, ref, commit: saved.commit };
+        }
+      } catch (error) {
+        const problem = `The checkpoint could not be saved: ${errorMessage(error)}`;
+        final = result.outcome === 'completed' ? { ...result, outcome: 'failed', error: problem } : result;
+      }
+    }
+    if (this.closed) return;
+    this.endTurn(threadId, running.turnId, running.sessionId, running.agentId, final, checkpoint);
+  }
+
+  private endTurn(
+    threadId: string,
+    turnId: string,
+    sessionId: string,
+    agentId: string,
+    result: TurnResult,
+    checkpoint: { taskId: string; ref: string; commit: string } | null = null,
+  ): void {
+    const running = this.running.get(threadId);
+    if (running) this.tokens.delete(running.token);
+    this.running.delete(threadId);
+    this.store.transact((tx) => {
+      if (checkpoint) tx.append('checkpoint.saved', { ...checkpoint, threadId, turnId }, { actor: NODE });
+      this.closePermissions(tx, turnId);
+      tx.append('turn.ended', { turnId, sessionId, threadId, agentId, ...result }, { actor: NODE });
+    });
+  }
+
+  /** Stops whatever the agent is running. Returns false when it is not running. */
+  interrupt(agentId: string): boolean {
+    let found = false;
+    for (const running of this.running.values()) {
+      if (running.agentId !== agentId) continue;
+      running.turn.interrupt();
+      found = true;
+    }
+    return found;
+  }
+
+  isRunning(agentId: string): boolean {
+    return [...this.running.values()].some((r) => r.agentId === agentId);
+  }
+
+  private systemPrompt(agent: AgentView): string {
+    const state = this.state;
+    const team = state.agents
+      .filter((a) => !a.removed)
+      .map((a) => `- ${a.name}: ${a.role}${a.stageKey ? `, at the ${a.stageKey} stage` : ''}`)
+      .join('\n');
+    const stages = state.stages.map((s) => s.name).join(' → ');
+    const lines = [
+      `You are ${agent.name}, the ${agent.role} robot in a Warsha workshop: a team of coding agents working on one project.`,
+      agent.role === 'lead'
+        ? 'You are the lead. When the owner gives you a goal, split it into small tasks with create_task. You plan and coordinate; you do not edit files yourself.'
+        : 'You work on one task at a time, in your own copy of the repository. Stay inside it. Do not switch branches, push, or open pull requests: the workshop does that after the owner has reviewed the work.',
+      'Report through the warsha tools: update_task when your part is finished or must go back, send_message to talk to another robot, ask_human when only the owner can decide. After ask_human, end your turn; the answer arrives as a new message.',
+      `Stages of this project: ${stages}. The last one is the owner's review.`,
+      `The team:\n${team}`,
+    ];
+    if (agent.instructions.trim() !== '') lines.push(`Instructions from the owner:\n${agent.instructions.trim()}`);
+    return lines.join('\n\n');
+  }
+
+  // ---- Tools agents call ---------------------------------------------------------------
+
+  resolveToken(token: string): ToolContext | null {
+    return this.tokens.get(token) ?? null;
+  }
+
+  toolsFor(context: ToolContext): (typeof TOOL_DEFINITIONS)[number][] {
+    const agent = this.state.agents.find((a) => a.id === context.agentId);
+    return TOOL_DEFINITIONS.filter((tool) => !tool.leadOnly || agent?.role === 'lead');
+  }
+
+  /** Runs one tool call for the agent the token belongs to. The node checks every right here. */
+  async callTool(context: ToolContext, name: string, args: unknown): Promise<ToolOutcome> {
+    try {
+      return { ok: true, text: await this.runTool(context, name, args) };
+    } catch (error) {
+      if (error instanceof Rejected) return { ok: false, text: error.message };
+      if (error instanceof z.ZodError) return { ok: false, text: `Wrong arguments: ${z.prettifyError(error)}` };
+      throw error;
+    }
+  }
+
+  private async runTool(context: ToolContext, name: string, args: unknown): Promise<string> {
+    const actor: Actor = { kind: 'agent', id: context.agentId };
+    const self = { kind: 'agent', agentId: context.agentId } as const;
+    const agent = findAgent(this.state, context.agentId);
+
+    switch (name) {
+      case 'list_tasks':
+        return (
+          this.state.tasks
+            .map((t) => {
+              const who = this.state.agents.find((a) => a.id === t.assigneeId)?.name;
+              return `${t.key} [${t.stage}] ${t.title}${who ? ` (with ${who})` : ''}`;
+            })
+            .join('\n') || 'There are no tasks.'
+        );
+      case 'list_agents':
+        return this.state.agents
+          .filter((a) => !a.removed)
+          .map((a) => `${a.name}: ${a.role}, ${a.stageKey ? `at ${a.stageKey}` : 'no station'}, ${a.status}`)
+          .join('\n');
+      case 'read_inbox':
+        return (
+          this.state.messages
+            .filter((m) => m.deliveredInTurn === context.turnId)
+            .map((m) => `[${m.id}] from ${describe(m.from, this.state)}: ${m.body}`)
+            .join('\n\n') || 'No messages in this turn.'
+        );
+      case 'ack': {
+        const { message_id } = Ack.parse(args);
+        return this.store.transact((tx) => {
+          const message = tx.state.messages.find((m) => m.id === message_id);
+          if (!message || message.to.kind !== 'agent' || message.to.agentId !== context.agentId) {
+            throw new Rejected('message_not_found', 'There is no such message addressed to you.');
+          }
+          if (!message.acked) tx.append('message.acked', { messageId: message_id }, { actor });
+          return 'Acknowledged.';
+        });
+      }
+      case 'send_message': {
+        const { to, body } = SendMessage.parse(args);
+        return this.store.transact((tx) => {
+          if (['owner', 'human', 'user'].includes(to.trim().toLowerCase())) {
+            tx.append(
+              'message.sent',
+              { messageId: randomUUID(), from: self, to: { kind: 'human' }, body, taskId: context.taskId, threadId: null },
+              { actor },
+            );
+            return 'Sent to the owner.';
+          }
+          const target = tx.state.agents.find((a) => !a.removed && a.name.toLowerCase() === to.trim().toLowerCase());
+          if (!target) throw new Rejected('agent_not_found', `There is no robot named "${to}". Use list_agents.`);
+          if (target.id === context.agentId) throw new Rejected('self_message', 'You cannot message yourself.');
+          const hourAgo = new Date(Date.parse(tx.now) - 3_600_000).toISOString();
+          const recent = tx.state.messages.filter(
+            (m) => m.from.kind === 'agent' && m.to.kind === 'agent' && m.taskId === context.taskId && m.at > hourAgo,
+          );
+          if (recent.length >= AGENT_MESSAGES_PER_HOUR) {
+            throw new Rejected('message_loop', 'Too many messages between robots on this task in the last hour. Use ask_human instead.');
+          }
+          // A robot that is not working on this task answers from its own general thread,
+          // so two robots are never in one worktree.
+          const onTask = context.taskId !== null && tx.state.threads.some((t) => t.agentId === target.id && t.taskId === context.taskId);
+          const threadId = ensureThread(tx, target.id, onTask ? context.taskId : null, actor);
+          tx.append(
+            'message.sent',
+            { messageId: randomUUID(), from: self, to: { kind: 'agent', agentId: target.id }, body, taskId: context.taskId, threadId },
+            { actor },
+          );
+          return `Sent to ${target.name}.`;
+        });
+      }
+      case 'ask_human': {
+        const { question, options } = AskHuman.parse(args);
+        this.store.transact((tx) => {
+          tx.append(
+            'question.asked',
+            { questionId: randomUUID(), agentId: context.agentId, threadId: context.threadId, taskId: context.taskId, text: question, options },
+            { actor },
+          );
+        });
+        return 'The owner has been asked. End your turn now; the answer will arrive as a new message.';
+      }
+      case 'update_task': {
+        const input = UpdateTask.parse(args);
+        return this.store.transact((tx) => {
+          if (context.taskId === null) throw new Rejected('no_task', 'This conversation is not about a task.');
+          const task = findTask(tx.state, context.taskId);
+          if (task.assigneeId !== context.agentId) {
+            throw new Rejected('not_assigned', `${task.key} is not assigned to you at its current stage.`);
+          }
+          if (input.outcome === 'done') {
+            const to = nextStage(tx.state, task.stage);
+            moveTask(tx, task, to, input.note ?? null, self, actor);
+            const name = tx.state.stages.find((s) => s.key === to)?.name ?? to;
+            return `${task.key} moved on to "${name}".`;
+          }
+          if (!input.to_stage || !input.note) throw new Rejected('missing_reason', 'Give to_stage and a note with the reason.');
+          if (stageIndex(tx.state, input.to_stage) >= stageIndex(tx.state, task.stage) || input.to_stage === BACKLOG) {
+            throw new Rejected('not_earlier', 'A task can only be sent back to an earlier stage of the line.');
+          }
+          moveTask(tx, task, input.to_stage, input.note, self, actor);
+          return `${task.key} was sent back to "${input.to_stage}".`;
+        });
+      }
+      case 'create_task': {
+        if (agent.role !== 'lead') throw new Rejected('lead_only', 'Only the lead can create tasks.');
+        const input = CreateTask.parse(args);
+        return this.store.transact((tx) => {
+          const taskId = randomUUID();
+          const key = `T-${tx.state.nextTaskNumber}`;
+          tx.append('task.created', { taskId, key, title: input.title, description: input.description, by: self }, { actor });
+          if (input.start) {
+            const first = tx.state.stages[0];
+            if (first) moveTask(tx, findTask(tx.state, taskId), first.key, null, self, actor);
+          }
+          return `Created ${key}: ${input.title}`;
+        });
+      }
+      case 'approve': {
+        const input = Approve.parse(args);
+        return JSON.stringify(await this.approve(context, agent, input.tool_name, input.input));
+      }
+      default:
+        throw new Rejected('unknown_tool', `There is no tool named "${name}".`);
+    }
+  }
+
+  /**
+   * Decides a permission request from the engine. Auto mode lets a short list of harmless
+   * commands through; everything else waits for a person.
+   */
+  private async approve(context: ToolContext, agent: AgentView, tool: string, input: unknown) {
+    const command = typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : null;
+    // The workshop's own tools carry their own checks; asking a person for each would only add noise.
+    if (/^mcp__warsha__/.test(tool)) return { behavior: 'allow', updatedInput: input };
+    if (agent.permissionMode === 'auto' && command !== null && !/[;&|`$><\n]/.test(command) && AUTO_ALLOWED.some((rule) => rule.test(command.trim()))) {
+      return { behavior: 'allow', updatedInput: input };
+    }
+    const requestId = randomUUID();
+    const summary = command ?? JSON.stringify(input ?? {}).slice(0, 1500);
+    const decided = new Promise<{ decision: 'allow' | 'deny'; reason: string | null }>((resolve) => {
+      this.approvals.set(requestId, resolve);
+    });
+    this.store.transact((tx) => {
+      tx.append(
+        'permission.requested',
+        { requestId, agentId: context.agentId, threadId: context.threadId, turnId: context.turnId, tool, summary },
+        { actor: { kind: 'agent', id: context.agentId } },
+      );
+    });
+    const { decision, reason } = await decided;
+    return decision === 'allow'
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: reason ?? 'The owner did not allow this.' };
+  }
+
+  // ---- Side effects: workspaces, publishing, shipping ----------------------------------
+
+  private worktreePath(task: TaskView): string {
+    return join(this.deps.dataDir, 'worktrees', this.deps.projectId, task.key);
+  }
+
+  private async prepareWorkspace(taskId: string): Promise<(tx: ProjectTx) => void> {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task || task.workspace.state === 'ready') return () => undefined;
+    const root = this.deps.projectPath;
+    let ready: { path: string; branch: string | null; baseBranch: string | null; baseCommit: string | null };
+    try {
+      if (!(await git.isRepo(root))) {
+        ready = { path: root, branch: null, baseBranch: null, baseCommit: null };
+      } else {
+        const info = await git.repoInfo(root);
+        if (info.commit === null) {
+          throw new Error('The repository has no commit yet. Make a first commit, then start the task again.');
+        }
+        const branch = `warsha/${task.key}`;
+        const path = this.worktreePath(task);
+        await git.createWorktree(root, path, branch, info.commit);
+        ready = { path, branch, baseBranch: info.branch, baseCommit: info.commit };
+      }
+    } catch (error) {
+      const message = errorMessage(error);
+      return (tx) => tx.append('task.workspace_failed', { taskId, error: message }, { actor: NODE });
+    }
+    return (tx) => tx.append('task.workspace_ready', { taskId, ...ready }, { actor: NODE });
+  }
+
+  /** After approval at the gate: commit what is pending, push, open the pull request (plan 3.13). */
+  private async publish(taskId: string): Promise<(tx: ProjectTx) => void> {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task || task.publish.state !== 'publishing') return () => undefined;
+    const { path, branch, baseBranch } = task.workspace;
+    try {
+      if (!branch || !path) {
+        const note = 'This project is not a Git repository, so there is no branch to publish.';
+        return (tx) => tx.append('task.published', { taskId, commit: null, pushed: false, prUrl: null, note }, { actor: NODE });
+      }
+      const commit = await git.commitAll(path, `${task.key}: ${task.title}`);
+      const info = await git.repoInfo(this.deps.projectPath);
+      let pushed = false;
+      let prUrl: string | null = null;
+      let note: string | null;
+      if (!info.hasRemote) {
+        note = `This repository has no remote, so nothing was pushed. The work is committed on the branch ${branch}.`;
+      } else {
+        await git.push(path, branch);
+        pushed = true;
+        if (!baseBranch) {
+          note = `Pushed ${branch}. No pull request was opened because the project was not on a branch when the task started.`;
+        } else if (!(await git.ghAvailable())) {
+          note = `Pushed ${branch}. No pull request was opened because the GitHub command line (gh) is not installed.`;
+        } else {
+          try {
+            prUrl = await git.openPullRequest(path, {
+              base: baseBranch,
+              head: branch,
+              title: `${task.key}: ${task.title}`,
+              body: task.description.trim() || `Task ${task.key}.`,
+            });
+            note = null;
+          } catch (error) {
+            note = `Pushed ${branch}, but the pull request could not be opened: ${errorMessage(error)}`;
+          }
+        }
+      }
+      return (tx) => tx.append('task.published', { taskId, commit, pushed, prUrl, note }, { actor: NODE });
+    } catch (error) {
+      const message = errorMessage(error);
+      return (tx) => tx.append('task.publish_failed', { taskId, error: message }, { actor: NODE });
+    }
+  }
+
+  private async ship(taskId: string, how: 'merge-local' | 'mark' | 'check-pr'): Promise<(tx: ProjectTx) => void> {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task || task.stage === SHIPPED) return () => undefined;
+    const shipped = (via: 'merged' | 'marked') => (tx: ProjectTx) => {
+      tx.append('task.shipped', { taskId, how: via }, { actor: NODE });
+      tx.enqueue('task.cleanup', { taskId });
+    };
+    const failed = (error: string) => (tx: ProjectTx) => tx.append('task.ship_failed', { taskId, error }, { actor: NODE });
+    const { branch, baseBranch, path } = task.workspace;
+    try {
+      if (how === 'mark') return shipped('marked');
+      if (!branch || !baseBranch || !path) return failed('This task has no branch to merge. Mark it as shipped instead.');
+      if (how === 'merge-local') {
+        await git.mergeLocal(this.deps.projectPath, branch, baseBranch, `Merge ${task.key}: ${task.title}`);
+        return shipped('merged');
+      }
+      const merged = task.publish.prUrl
+        ? await git.pullRequestMerged(path, task.publish.prUrl)
+        : await git.isMergedInto(this.deps.projectPath, branch, baseBranch);
+      return merged ? shipped('merged') : failed(`${branch} is not merged into ${baseBranch} yet.`);
+    } catch (error) {
+      return failed(errorMessage(error));
+    }
+  }
+
+  private async restore(taskId: string, ref: string): Promise<(tx: ProjectTx) => void> {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    const checkpoint = task?.checkpoints.find((c) => c.ref === ref);
+    if (!task?.workspace.path || !checkpoint) return () => undefined;
+    try {
+      await git.restoreCheckpoint(task.workspace.path, checkpoint.commit);
+      return (tx) => tx.append('checkpoint.restored', { taskId, ref }, { actor: NODE });
+    } catch (error) {
+      const message = errorMessage(error);
+      return (tx) => tx.append('checkpoint.restore_failed', { taskId, error: message }, { actor: NODE });
+    }
+  }
+
+  /** After shipping: the worktree and its checkpoints go; the branch stays. */
+  private async cleanup(taskId: string): Promise<void> {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task?.workspace.branch || !task.workspace.path) return;
+    await git.removeWorktree(this.deps.projectPath, task.workspace.path);
+    await git.deleteRefs(this.deps.projectPath, `refs/warsha/checkpoints/${task.key}/`);
+  }
+
+  /** Moves a task to Shipped once its pull request is merged on GitHub. */
+  private checkPullRequests(): void {
+    const gate = gateStage(this.state);
+    for (const task of this.state.tasks) {
+      const url = task.publish.prUrl;
+      if (task.stage !== gate || task.publish.state !== 'published' || !url || !task.workspace.path) continue;
+      git.pullRequestMerged(task.workspace.path, url).then(
+        (merged) => {
+          if (!merged || this.closed) return;
+          this.store.transact((tx) => {
+            if (tx.state.tasks.find((t) => t.id === task.id)?.stage === SHIPPED) return;
+            tx.append('task.shipped', { taskId: task.id, how: 'merged' }, { actor: NODE });
+            tx.enqueue('task.cleanup', { taskId: task.id });
+          });
+          this.deps.health.report('pull-requests', { state: 'ok' });
+        },
+        (error: unknown) => {
+          this.deps.health.report('pull-requests', { state: 'degraded', reason: `Could not check ${url}: ${errorMessage(error)}` });
+        },
+      );
+    }
+  }
+
+  // ---- Reads ---------------------------------------------------------------------------
+
+  async diff(taskId: string, turnId: string | undefined): Promise<QueryResult<'task.diff'>> {
+    const none = (note: string): QueryResult<'task.diff'> => ({ available: false, note, files: [], patch: '', truncated: false });
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return none('There is no such task.');
+    const { path, branch, baseCommit, state } = task.workspace;
+    if (state !== 'ready' || !path) return none('This task has no workspace yet.');
+    if (!branch || !baseCommit) return none('This project is not a Git repository, so there is no diff to show.');
+    if (task.stage === SHIPPED) return none('This task has shipped and its workspace was removed.');
+    if (turnId === undefined) return { available: true, note: null, ...(await git.diff(path, baseCommit)) };
+    const index = task.checkpoints.findIndex((c) => c.turnId === turnId);
+    const checkpoint = task.checkpoints[index];
+    if (!checkpoint) return none('That turn changed no files.');
+    const from = task.checkpoints[index - 1]?.commit ?? baseCommit;
+    return { available: true, note: null, ...(await git.diff(path, from, checkpoint.commit)) };
+  }
+
+  threadItems(threadId: string, limit: number): QueryResult<'thread.items'> {
+    return {
+      items: this.store
+        .eventsWhere('thread.item', 'threadId', threadId, limit)
+        .map((e) => ({ seq: e.seq, turnId: e.payload.turnId, at: e.at, item: e.payload.item })),
+    };
+  }
+
+  // ---- Lifecycle -----------------------------------------------------------------------
+
+  /** Resolves when no turn is running and no side effect is due. For tests. */
+  async settled(): Promise<void> {
+    for (let quiet = 0; quiet < 3; ) {
+      await this.outbox.idle();
+      await new Promise((resolve) => setImmediate(resolve));
+      const busy = this.running.size > 0 || this.reconcileQueued || this.store.pendingEffects().length > 0;
+      if (busy) {
+        quiet = 0;
+        await Promise.race<unknown>([...[...this.running.values()].map((r) => r.turn.done), new Promise((r) => setTimeout(r, 20))]);
+      } else {
+        quiet += 1;
+      }
+    }
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    clearInterval(this.prTimer);
+    for (const running of this.running.values()) {
+      if (running.flushTimer) clearTimeout(running.flushTimer);
+      running.turn.interrupt();
+    }
+    await Promise.all([...this.running.values()].map((r) => r.turn.done));
+    await this.outbox.stop();
+    this.store.close();
+  }
+}

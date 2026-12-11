@@ -16,6 +16,7 @@
   "dependencies": {
     "@warsha/client-runtime": "0.0.0",
     "@warsha/contracts": "0.0.0",
+    "@warsha/model": "0.0.0",
     "better-sqlite3": "^13.2.0",
     "ws": "^8.23.2",
     "zod": "^4.6.7"

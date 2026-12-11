@@ -4,6 +4,15 @@
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "dependencies": { "@warsha/contracts": "0.0.0", "zustand": "^5.1.0" }
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@warsha/contracts": "0.0.0",
+    "@warsha/model": "0.0.0",
+    "zustand": "^5.1.0"
+  }
 }

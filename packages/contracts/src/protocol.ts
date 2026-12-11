@@ -8,8 +8,8 @@ export const PROTOCOL_VERSION = 1;
 
 export const WS_PATH = '/ws';
 
-export const Topic = z.string().regex(/^(node|health|project:[A-Za-z0-9_-]{1,100})$/);
-export type Topic = 'node' | 'health' | `project:${string}`;
+export const Topic = z.string().regex(/^(node|health|engines|project:[A-Za-z0-9_-]{1,100})$/);
+export type Topic = 'node' | 'health' | 'engines' | `project:${string}`;
 
 export function projectTopic(projectId: string): Topic {
   return `project:${projectId}`;
@@ -31,6 +31,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
     afterSeq: z.number().int().nonnegative().optional(),
   }),
   z.object({ t: z.literal('unsubscribe'), topic: Topic }),
+  z.object({ t: z.literal('query'), id: Id, query: z.object({ type: z.string().min(1), payload: z.unknown() }) }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -55,6 +56,10 @@ export const ServerMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('receipt'), receipt: Receipt }),
   z.object({ t: z.literal('snapshot'), topic: Topic, seq: z.number().int().nonnegative(), state: z.unknown() }),
   z.object({ t: z.literal('event'), topic: Topic, event: WireEvent }),
+  z.discriminatedUnion('ok', [
+    z.object({ t: z.literal('result'), id: Id, ok: z.literal(true), data: z.unknown() }),
+    z.object({ t: z.literal('result'), id: Id, ok: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) }),
+  ]),
   z.object({
     t: z.literal('error'),
     code: ErrorCode,

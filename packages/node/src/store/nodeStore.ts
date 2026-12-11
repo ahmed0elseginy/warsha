@@ -153,6 +153,11 @@ export function getClient(db: Db, id: string): ClientRow | null {
   return (db.prepare('SELECT * FROM clients WHERE id = ?').get(id) as ClientRow | undefined) ?? null;
 }
 
+export function listLiveLocalClients(db: Db): string[] {
+  const rows = db.prepare(`SELECT id FROM clients WHERE kind = 'local' AND revoked_at IS NULL`).all() as { id: string }[];
+  return rows.map((r) => r.id);
+}
+
 export function listClients(db: Db): ClientSummary[] {
   const rows = db.prepare('SELECT * FROM clients ORDER BY paired_at, id').all() as ClientRow[];
   return rows.map((r) => ({

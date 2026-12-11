@@ -1,4 +1,4 @@
-import type { NodeState, ProjectEvent, ProjectState, PublicNodeEvent } from '@warsha/contracts';
+import type { NodeState, PublicNodeEvent } from '@warsha/contracts';
 
 /**
  * Applies one event to the `node` read model. It mirrors the node's own projection; the
@@ -71,13 +71,4 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
   }
 }
 
-export function applyProjectEvent(state: ProjectState, event: ProjectEvent): ProjectState {
-  switch (event.type) {
-    case 'project.created':
-    case 'project.stages_set':
-      return { ...state, stages: event.payload.stages };
-    default:
-      event satisfies never;
-      return state;
-  }
-}
+export { applyProjectEvent } from '@warsha/model';

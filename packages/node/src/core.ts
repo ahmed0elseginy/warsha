@@ -5,6 +5,7 @@ import {
   commandDefs,
   DEFAULT_STAGES,
   PRIVATE_NODE_EVENTS,
+  queryDefs,
   scopeAllows,
   type Actor,
   type AnyEvent,
@@ -18,7 +19,7 @@ import {
   type NodeEventType,
   type NodeState,
   type ProjectEventType,
-  type ProjectState,
+  type QueryType,
   type Receipt,
   type Topic,
 } from '@warsha/contracts';
@@ -31,9 +32,12 @@ import {
   PAIRING_CODE_TTL_MS,
   verifyAuth,
 } from './auth.js';
+import { EngineRegistry } from './engines/registry.js';
 import { HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
 import { files } from './paths.js';
+import { projectHandlers, type ProjectCommandType, type ProjectCtx } from './projectCommands.js';
+import { ProjectRuntime, Rejected, type ToolContext } from './runtime.js';
 import type { EventStore, Tx } from './store/eventStore.js';
 import {
   findActiveProjectByPath,
@@ -42,16 +46,19 @@ import {
   getProject,
   hasOpenCodes,
   listClients,
+  listLiveLocalClients,
   listProjects,
   openNodeStore,
   type NodeStore,
 } from './store/nodeStore.js';
-import { listStages, openProjectStore, type ProjectStore } from './store/projectStore.js';
+import { openProjectStore } from './store/projectStore.js';
 
 export interface CoreOptions {
   dataDir: string;
   now?: () => Date;
   health?: HealthRegistry;
+  engines?: EngineRegistry;
+  log?: (message: string) => void;
 }
 
 /** A client the node has authenticated on this connection. */
@@ -69,27 +76,19 @@ export interface Sink {
 export type Result<T> = ({ ok: true } & T) | { ok: false; code: ErrorCode; message: string };
 
 /** Thrown by a command handler to say no. Becomes a stored `rejected` receipt. */
-export class CommandRejected extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { Rejected as CommandRejected };
+const CommandRejected = Rejected;
 
-type TargetTx<K extends CommandType> = (typeof commandDefs)[K]['target'] extends 'node'
-  ? Tx<NodeEventType>
-  : Tx<ProjectEventType>;
+type NodeCommandType = Exclude<CommandType, ProjectCommandType>;
 
-interface Ctx<K extends CommandType> {
-  tx: TargetTx<K>;
+interface Ctx {
+  tx: Tx<NodeEventType>;
   actor: Actor;
   commandId: string;
 }
 
 /** One handler per command. A command without one is a type error. */
-type Handlers = { [K in CommandType]: (ctx: Ctx<K>, payload: CommandPayload<K>) => CommandResult<K> };
+type NodeHandlers = { [K in NodeCommandType]: (ctx: Ctx, payload: CommandPayload<K>) => CommandResult<K> };
 
 const InitProjectEffect = z.object({ projectId: z.string() });
 
@@ -111,17 +110,23 @@ export class NodeCore {
   private readonly now: () => Date;
   private readonly nodeStore: NodeStore;
   private readonly outbox: OutboxRunner<NodeEventType>;
-  private readonly projectStores = new Map<string, ProjectStore>();
+  readonly engines: EngineRegistry;
+  /** Set by the API server once it listens: where agents reach the tool server. */
+  toolUrl: string | null = null;
+  private readonly runtimes = new Map<string, ProjectRuntime>();
+  private readonly log: (message: string) => void;
   private readonly sinks = new Map<Topic, Set<Sink>>();
   private readonly revokedListeners = new Set<(clientId: string) => void>();
   private readonly pairingSecret: string;
-  private readonly handlers: Handlers;
+  private readonly handlers: NodeHandlers;
   private closed = false;
 
   constructor(options: CoreOptions) {
     this.dataDir = options.dataDir;
     this.now = options.now ?? (() => new Date());
     this.health = options.health ?? new HealthRegistry(this.now);
+    this.engines = options.engines ?? new EngineRegistry();
+    this.log = options.log ?? (() => undefined);
     mkdirSync(files.projectsDir(this.dataDir), { recursive: true, mode: 0o700 });
 
     this.nodeStore = openNodeStore(files.nodeDb(this.dataDir), { now: this.now });
@@ -140,6 +145,14 @@ export class NodeCore {
     this.outbox.register('project.init', (payload) => this.initProject(InitProjectEffect.parse(payload).projectId));
     // Effects queued before a crash or a stop are picked up here.
     this.outbox.kick();
+
+    this.engines.onChange((state) => {
+      for (const sink of this.sinks.get('engines') ?? []) sink.snapshot('engines', 0, state);
+    });
+    // Work goes on with no client connected, so every project is opened at start.
+    for (const project of listProjects(this.nodeStore.db)) {
+      if (project.status === 'ready') this.runtime(project.id);
+    }
   }
 
   private metaOrCreate(key: string, create: () => string): string {
@@ -212,6 +225,11 @@ export class NodeCore {
   registerLocalClient(publicKey: string): string {
     const clientId = randomUUID();
     this.nodeStore.transact((tx) => {
+      // Only one command-line identity is valid at a time. An earlier one (its key file was
+      // lost or replaced) is revoked here, or it would stay usable and could not be removed.
+      for (const earlier of listLiveLocalClients(tx.db)) {
+        tx.append('client.revoked', { clientId: earlier }, { actor: { kind: 'node', id: NODE_ACTOR_ID } });
+      }
       tx.append(
         'client.paired',
         { clientId, name: 'This machine (command line)', publicKey, scope: 'operate', kind: 'local', codeId: null },
@@ -245,49 +263,60 @@ export class NodeCore {
       error: { code, message },
     });
 
-    let store: EventStore<NodeEventType> | EventStore<ProjectEventType>;
+    const payloadHash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
+    const actor: Actor = { kind: 'client', id: client.id };
+    const after: (() => void)[] = [];
+
+    /** The part every command shares: receipt lookup, scope check, the attempt, the receipt. */
+    const run = <T extends NodeEventType | ProjectEventType, S>(
+      store: EventStore<T, S>,
+      handle: (tx: Tx<T, S>) => unknown,
+    ): Receipt =>
+      store.transact((tx) => {
+        const stored = tx.getReceipt(commandId);
+        if (stored) {
+          if (stored.clientId !== client.id || stored.payloadHash !== payloadHash) {
+            return reject('command_id_reused', 'This command id was already used for a different command.');
+          }
+          return stored.receipt;
+        }
+        let receipt: Receipt;
+        if (!scopeAllows(client.scope, def.scope)) {
+          receipt = reject('forbidden', `This device may not do that. It needs the "${def.scope}" permission.`);
+        } else {
+          try {
+            receipt = { commandId, status: 'accepted', result: tx.attempt(() => handle(tx)) };
+          } catch (error) {
+            if (!(error instanceof CommandRejected)) throw error;
+            after.length = 0;
+            receipt = reject(error.code, error.message);
+          }
+        }
+        tx.saveReceipt(command.type, { clientId: client.id, payloadHash, receipt });
+        return receipt;
+      });
+
+    let receipt: Receipt;
     if (def.target === 'project') {
       const { projectId } = command.payload as { projectId: string };
       const project = getProject(this.nodeStore.db, projectId);
       if (!project) return reject('project_not_found', 'There is no such project on this node.');
       if (project.status === 'archived') return reject('project_archived', 'This project is archived.');
       if (project.status !== 'ready') return reject('project_not_ready', 'This project is still being set up.');
-      store = this.projectStore(projectId);
+      const runtime = this.runtime(projectId);
+      const handler = projectHandlers[command.type as ProjectCommandType] as (ctx: ProjectCtx, payload: unknown) => unknown;
+      receipt = run(runtime.store, (tx) =>
+        handler({ tx, actor, commandId, runtime, engines: this.engines, after }, command.payload),
+      );
     } else {
-      store = this.nodeStore;
+      const handler = this.handlers[command.type as NodeCommandType] as (ctx: Ctx, payload: unknown) => unknown;
+      receipt = run(this.nodeStore, (tx) => handler({ tx, actor, commandId }, command.payload));
     }
-
-    const payloadHash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
-    const actor: Actor = { kind: 'client', id: client.id };
-
-    return (store as EventStore<NodeEventType>).transact((tx) => {
-      const stored = tx.getReceipt(commandId);
-      if (stored) {
-        if (stored.clientId !== client.id || stored.payloadHash !== payloadHash) {
-          return reject('command_id_reused', 'This command id was already used for a different command.');
-        }
-        return stored.receipt;
-      }
-
-      let receipt: Receipt;
-      if (!scopeAllows(client.scope, def.scope)) {
-        receipt = reject('forbidden', `This device may not do that. It needs the "${def.scope}" permission.`);
-      } else {
-        try {
-          const handler = this.handlers[command.type] as (ctx: unknown, payload: unknown) => unknown;
-          const result = tx.attempt(() => handler({ tx, actor, commandId }, command.payload));
-          receipt = { commandId, status: 'accepted', result };
-        } catch (error) {
-          if (!(error instanceof CommandRejected)) throw error;
-          receipt = reject(error.code, error.message);
-        }
-      }
-      tx.saveReceipt(command.type, { clientId: client.id, payloadHash, receipt });
-      return receipt;
-    });
+    for (const action of after) action();
+    return receipt;
   }
 
-  private createHandlers(): Handlers {
+  private createHandlers(): NodeHandlers {
     const requireProject = (tx: Tx<NodeEventType>, projectId: string) => {
       const project = getProject(tx.db, projectId);
       if (!project) throw new CommandRejected('project_not_found', 'There is no such project on this node.');
@@ -330,11 +359,6 @@ export class NodeCore {
         return {};
       },
 
-      'project.setStages': ({ tx, actor, commandId }, payload) => {
-        tx.append('project.stages_set', payload, { actor, commandId });
-        return {};
-      },
-
       'pairing.createCode': ({ tx, actor, commandId }, payload) => {
         const code = newPairingCode();
         const expiresAt = new Date(Date.parse(tx.now) + PAIRING_CODE_TTL_MS).toISOString();
@@ -370,7 +394,7 @@ export class NodeCore {
    * a fixed id, so a second run after a crash adds nothing.
    */
   private initProject(projectId: string): (tx: Tx<NodeEventType>) => void {
-    const store = this.projectStore(projectId);
+    const store = this.runtime(projectId).store;
     const eventId = `${projectId}:created`;
     store.transact((tx) => {
       if (tx.hasEvent(eventId)) return;
@@ -385,10 +409,13 @@ export class NodeCore {
     };
   }
 
-  private projectStore(projectId: string): ProjectStore {
-    let store = this.projectStores.get(projectId);
-    if (!store) {
-      store = openProjectStore(files.projectDb(this.dataDir, projectId), {
+  /** The running side of one project, opened on first use and kept until the node stops. */
+  runtime(projectId: string): ProjectRuntime {
+    let runtime = this.runtimes.get(projectId);
+    if (!runtime) {
+      const project = getProject(this.nodeStore.db, projectId);
+      if (!project) throw new Error(`Project ${projectId} is not registered.`);
+      const store = openProjectStore(files.projectDb(this.dataDir, projectId), {
         projectId,
         ownerId: this.ownerId,
         now: this.now,
@@ -399,9 +426,49 @@ export class NodeCore {
           for (const sink of this.sinks.get(topic) ?? []) sink.event(topic, event);
         }
       });
-      this.projectStores.set(projectId, store);
+      runtime = new ProjectRuntime({
+        projectId,
+        projectPath: project.path,
+        dataDir: this.dataDir,
+        store,
+        engines: this.engines,
+        health: this.health,
+        toolUrl: () => this.toolUrl,
+        log: this.log,
+      });
+      this.runtimes.set(projectId, runtime);
     }
-    return store;
+    return runtime;
+  }
+
+  /** Finds the agent turn a tool-server token belongs to. */
+  resolveAgentToken(token: string): { runtime: ProjectRuntime; context: ToolContext } | null {
+    for (const runtime of this.runtimes.values()) {
+      const context = runtime.resolveToken(token);
+      if (context) return { runtime, context };
+    }
+    return null;
+  }
+
+  /** A one-off read. The payload is checked against the query's schema first. */
+  async query(client: AuthedClient, type: string, payload: unknown): Promise<Result<{ data: unknown }>> {
+    const bad = (message: string): Result<{ data: unknown }> => ({ ok: false, code: 'bad_message', message });
+    if (!Object.hasOwn(queryDefs, type)) return bad(`Unknown query "${type}".`);
+    const def = queryDefs[type as QueryType];
+    if (!scopeAllows(client.scope, def.scope)) return bad('This device may not read that.');
+    const parsed = def.payload.safeParse(payload);
+    if (!parsed.success) return bad(z.prettifyError(parsed.error));
+    const project = getProject(this.nodeStore.db, parsed.data.projectId);
+    if (!project || project.status !== 'ready') return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
+    const runtime = this.runtime(project.id);
+    if ('taskId' in parsed.data) return { ok: true, data: await runtime.diff(parsed.data.taskId, parsed.data.turnId) };
+    return { ok: true, data: runtime.threadItems(parsed.data.threadId, parsed.data.limit) };
+  }
+
+  /** Resolves when the given project has nothing running and nothing queued. For tests. */
+  async settled(projectId: string): Promise<void> {
+    await this.outbox.idle();
+    await this.runtime(projectId).settled();
   }
 
   // ---- Subscriptions --------------------------------------------------------------
@@ -431,6 +498,8 @@ export class NodeCore {
   subscribe(topic: Topic, afterSeq: number | undefined, sink: Sink): Result<{ unsubscribe: () => void }> {
     if (topic === 'health') {
       sink.snapshot('health', 0, this.health.snapshot());
+    } else if (topic === 'engines') {
+      sink.snapshot('engines', 0, this.engines.snapshot());
     } else if (topic === 'node') {
       const missed = this.catchUp(this.nodeStore, afterSeq);
       if (missed) {
@@ -444,13 +513,12 @@ export class NodeCore {
       if (!project || project.status !== 'ready') {
         return { ok: false, code: 'unknown_topic', message: 'There is no such project to follow.' };
       }
-      const store = this.projectStore(projectId);
+      const store = this.runtime(projectId).store;
       const missed = this.catchUp(store, afterSeq);
       if (missed) {
         for (const event of missed) sink.event(topic, event);
       } else {
-        const state: ProjectState = { projectId, stages: listStages(store.db, projectId) };
-        sink.snapshot(topic, store.lastSeq(), state);
+        sink.snapshot(topic, store.lastSeq(), store.state);
       }
     }
     let set = this.sinks.get(topic);
@@ -462,7 +530,7 @@ export class NodeCore {
     return { ok: true, unsubscribe: () => this.sinks.get(topic)?.delete(sink) };
   }
 
-  private catchUp<T extends NodeEventType | ProjectEventType>(store: EventStore<T>, afterSeq: number | undefined) {
+  private catchUp<T extends NodeEventType | ProjectEventType, S>(store: EventStore<T, S>, afterSeq: number | undefined) {
     if (afterSeq === undefined) return null;
     const last = store.lastSeq();
     if (afterSeq > last || last - afterSeq > MAX_CATCH_UP) return null;
@@ -480,7 +548,7 @@ export class NodeCore {
     if (this.closed) return;
     this.closed = true;
     await this.outbox.stop();
-    for (const store of this.projectStores.values()) store.close();
+    await Promise.all([...this.runtimes.values()].map((runtime) => runtime.close()));
     this.nodeStore.close();
   }
 }

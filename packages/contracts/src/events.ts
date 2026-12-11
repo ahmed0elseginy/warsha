@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectDomainEvents } from './domain.js';
 import { ClientScope } from './scopes.js';
 
 export const Id = z.string().min(1).max(100);
@@ -63,6 +64,7 @@ export const nodeEventPayloads = {
 export const projectEventPayloads = {
   'project.created': z.object({ projectId: Id, stages: Stages }),
   'project.stages_set': z.object({ projectId: Id, stages: Stages }),
+  ...projectDomainEvents,
 } as const;
 
 export const eventPayloads = { ...nodeEventPayloads, ...projectEventPayloads } as const;
@@ -80,7 +82,7 @@ export const PRIVATE_NODE_EVENTS = ['pairing.code_created', 'pairing.failed'] as
 export type PrivateNodeEventType = (typeof PRIVATE_NODE_EVENTS)[number];
 export type PublicNodeEventType = Exclude<NodeEventType, PrivateNodeEventType>;
 
-export const Actor = z.object({ kind: z.enum(['client', 'node']), id: z.string().min(1) });
+export const Actor = z.object({ kind: z.enum(['client', 'node', 'agent']), id: z.string().min(1) });
 export type Actor = z.infer<typeof Actor>;
 
 export interface EventEnvelope<K extends EventType = EventType> {

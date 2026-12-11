@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentView, MessageView, PermissionView, QuestionView, TaskView, ThreadView } from './domain.js';
 import { ClientKind, DeviceName, Id, ProjectName, Stage, Timestamp } from './events.js';
 import { ClientScope } from './scopes.js';
 
@@ -34,7 +35,18 @@ export const NodeState = z.object({
 export type NodeState = z.infer<typeof NodeState>;
 
 /** Read model of a `project:<id>` topic. */
-export const ProjectState = z.object({ projectId: Id, stages: z.array(Stage) });
+export const ProjectState = z.object({
+  projectId: Id,
+  stages: z.array(Stage),
+  agents: z.array(AgentView),
+  tasks: z.array(TaskView),
+  threads: z.array(ThreadView),
+  /** The most recent messages, oldest first. */
+  messages: z.array(MessageView),
+  questions: z.array(QuestionView),
+  permissions: z.array(PermissionView),
+  nextTaskNumber: z.number().int().positive(),
+});
 export type ProjectState = z.infer<typeof ProjectState>;
 
 export const ServiceHealth = z.object({

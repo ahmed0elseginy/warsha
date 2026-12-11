@@ -1,0 +1,388 @@
+import { z } from 'zod';
+
+const Id = z.string().min(1).max(100);
+const Timestamp = z.iso.datetime();
+
+/** Plan 3.6. Supervised is the default; a wider mode is a deliberate choice per agent. */
+export const PermissionMode = z.enum(['supervised', 'accept-edits', 'auto', 'full-access']);
+export type PermissionMode = z.infer<typeof PermissionMode>;
+
+export const AgentRole = z.enum(['lead', 'planner', 'backend', 'frontend', 'tests', 'docs', 'general']);
+export type AgentRole = z.infer<typeof AgentRole>;
+
+export const Agent = z.object({
+  id: Id,
+  name: z.string().trim().min(1).max(40),
+  role: AgentRole,
+  /** An engine id from the `engines` topic, for example `claude-code`. */
+  engine: Id,
+  model: z.string().trim().min(1).max(80).nullable(),
+  permissionMode: PermissionMode,
+  instructions: z.string().max(8000),
+  /** The stage this agent staffs. Null for the lead, who works on no crate. */
+  stageKey: z.string().nullable(),
+});
+export type Agent = z.infer<typeof Agent>;
+
+export const AgentInput = Agent.omit({ id: true }).extend({
+  permissionMode: PermissionMode.default('supervised'),
+  model: Agent.shape.model.default(null),
+  instructions: Agent.shape.instructions.default(''),
+});
+export const AgentPatch = Agent.omit({ id: true }).partial();
+
+/** One writer: the reducer in `@warsha/model`, fed by turn, question and permission events. */
+export const AgentStatus = z.enum(['idle', 'working', 'waiting', 'failed', 'done']);
+export type AgentStatus = z.infer<typeof AgentStatus>;
+
+export const Party = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('human') }),
+  z.object({ kind: z.literal('node') }),
+  z.object({ kind: z.literal('agent'), agentId: Id }),
+]);
+export type Party = z.infer<typeof Party>;
+
+export const Usage = z.object({
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  /** Null when the engine does not report money. */
+  costUsd: z.number().nonnegative().nullable(),
+});
+export type Usage = z.infer<typeof Usage>;
+
+export const TurnOutcome = z.enum(['completed', 'failed', 'interrupted']);
+export type TurnOutcome = z.infer<typeof TurnOutcome>;
+
+/** One entry in a thread's history, as the engine reported it. */
+export const ThreadItem = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: z.string() }),
+  z.object({ kind: z.literal('thinking'), text: z.string() }),
+  z.object({ kind: z.literal('tool_call'), callId: z.string(), tool: z.string(), input: z.string() }),
+  z.object({ kind: z.literal('tool_result'), callId: z.string(), ok: z.boolean(), output: z.string() }),
+  z.object({ kind: z.literal('notice'), text: z.string() }),
+]);
+export type ThreadItem = z.infer<typeof ThreadItem>;
+
+/** `backlog` and `shipped` bracket the project's own stages. */
+export const BACKLOG = 'backlog';
+export const SHIPPED = 'shipped';
+
+const Body = z.string().trim().min(1).max(20_000);
+const Reason = z.string().trim().min(1).max(2000);
+const TaskTitle = z.string().trim().min(1).max(140);
+const TaskDescription = z.string().max(20_000);
+
+export const projectDomainEvents = {
+  'agent.added': z.object({ agent: Agent }),
+  'agent.updated': z.object({ agentId: Id, patch: AgentPatch }),
+  'agent.removed': z.object({ agentId: Id }),
+
+  'task.created': z.object({ taskId: Id, key: z.string(), title: TaskTitle, description: TaskDescription, by: Party }),
+  'task.moved': z.object({
+    taskId: Id,
+    from: z.string(),
+    to: z.string(),
+    direction: z.enum(['forward', 'back']),
+    reason: z.string().nullable(),
+    by: Party,
+  }),
+  'task.assigned': z.object({ taskId: Id, stage: z.string(), agentId: Id, threadId: Id }),
+  'task.workspace_ready': z.object({
+    taskId: Id,
+    path: z.string(),
+    /** Null when the project is not a Git repository: the task then works in the project folder. */
+    branch: z.string().nullable(),
+    baseBranch: z.string().nullable(),
+    baseCommit: z.string().nullable(),
+  }),
+  'task.workspace_failed': z.object({ taskId: Id, error: z.string() }),
+  'task.review_approved': z.object({ taskId: Id }),
+  'task.published': z.object({
+    taskId: Id,
+    commit: z.string().nullable(),
+    pushed: z.boolean(),
+    prUrl: z.string().nullable(),
+    note: z.string().nullable(),
+  }),
+  'task.publish_failed': z.object({ taskId: Id, error: z.string() }),
+  'task.ship_requested': z.object({ taskId: Id, how: z.enum(['merge-local', 'mark', 'check-pr']) }),
+  'task.ship_failed': z.object({ taskId: Id, error: z.string() }),
+  'task.shipped': z.object({ taskId: Id, how: z.enum(['merged', 'marked']) }),
+
+  'thread.created': z.object({ threadId: Id, agentId: Id, taskId: Id.nullable() }),
+  'thread.engine_ref_set': z.object({ threadId: Id, ref: z.string() }),
+  'thread.item': z.object({ threadId: Id, turnId: Id, item: ThreadItem }),
+
+  'turn.started': z.object({
+    turnId: Id,
+    sessionId: Id,
+    threadId: Id,
+    agentId: Id,
+    engine: Id,
+    messageIds: z.array(Id),
+  }),
+  'turn.ended': z.object({
+    turnId: Id,
+    sessionId: Id,
+    threadId: Id,
+    agentId: Id,
+    outcome: TurnOutcome,
+    error: z.string().nullable(),
+    usage: Usage.nullable(),
+  }),
+
+  'checkpoint.saved': z.object({ taskId: Id, threadId: Id, turnId: Id, ref: z.string(), commit: z.string() }),
+  'checkpoint.restore_requested': z.object({ taskId: Id, ref: z.string() }),
+  'checkpoint.restored': z.object({ taskId: Id, ref: z.string() }),
+  'checkpoint.restore_failed': z.object({ taskId: Id, error: z.string() }),
+
+  'message.sent': z.object({
+    messageId: Id,
+    from: Party,
+    to: Party,
+    body: Body,
+    taskId: Id.nullable(),
+    /** Set when the message is for an agent: the thread it will be delivered into. */
+    threadId: Id.nullable(),
+  }),
+  'message.acked': z.object({ messageId: Id }),
+
+  'question.asked': z.object({
+    questionId: Id,
+    agentId: Id,
+    threadId: Id,
+    taskId: Id.nullable(),
+    text: Body,
+    options: z.array(z.string().min(1).max(200)).max(8),
+  }),
+  'question.answered': z.object({ questionId: Id, answer: Body }),
+
+  'permission.requested': z.object({
+    requestId: Id,
+    agentId: Id,
+    threadId: Id,
+    turnId: Id,
+    tool: z.string(),
+    summary: z.string(),
+  }),
+  'permission.resolved': z.object({
+    requestId: Id,
+    decision: z.enum(['allow', 'deny']),
+    reason: z.string().nullable(),
+    /** `node` when a rule or the end of the turn decided, `human` otherwise. */
+    by: z.enum(['human', 'node']),
+  }),
+} as const;
+
+const ProjectRef = z.object({ projectId: Id });
+const Empty = z.object({});
+const operate = { target: 'project', scope: 'operate' } as const;
+const answer = { target: 'project', scope: 'answer' } as const;
+
+export const projectDomainCommands = {
+  'agent.add': { ...operate, payload: ProjectRef.extend({ agent: AgentInput }), result: z.object({ agentId: Id }) },
+  'agent.update': { ...operate, payload: ProjectRef.extend({ agentId: Id, patch: AgentPatch }), result: Empty },
+  'agent.remove': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
+  'task.create': {
+    ...operate,
+    payload: ProjectRef.extend({
+      title: TaskTitle,
+      description: TaskDescription.default(''),
+      /** Send it to the first stage at once, instead of leaving it in the backlog. */
+      start: z.boolean().default(false),
+    }),
+    result: z.object({ taskId: Id, key: z.string() }),
+  },
+  'task.start': { ...operate, payload: ProjectRef.extend({ taskId: Id }), result: Empty },
+  'task.move': {
+    ...operate,
+    payload: ProjectRef.extend({ taskId: Id, to: z.string(), reason: Reason.nullable().default(null) }),
+    result: Empty,
+  },
+  'task.approve': { ...operate, payload: ProjectRef.extend({ taskId: Id }), result: Empty },
+  'task.sendBack': { ...operate, payload: ProjectRef.extend({ taskId: Id, to: z.string(), reason: Reason }), result: Empty },
+  'task.ship': {
+    ...operate,
+    payload: ProjectRef.extend({ taskId: Id, how: z.enum(['merge-local', 'mark', 'check-pr']) }),
+    result: Empty,
+  },
+  'task.restoreCheckpoint': { ...operate, payload: ProjectRef.extend({ taskId: Id, ref: z.string() }), result: Empty },
+  'message.send': {
+    ...operate,
+    payload: ProjectRef.extend({ agentId: Id, body: Body, taskId: Id.nullable().default(null) }),
+    result: z.object({ messageId: Id }),
+  },
+  'turn.interrupt': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
+  'question.answer': { ...answer, payload: ProjectRef.extend({ questionId: Id, answer: Body }), result: Empty },
+  'permission.resolve': {
+    ...answer,
+    payload: ProjectRef.extend({
+      requestId: Id,
+      decision: z.enum(['allow', 'deny']),
+      reason: Reason.nullable().default(null),
+    }),
+    result: Empty,
+  },
+} as const;
+
+// ---- Read model of a project ----------------------------------------------------------
+
+export const AgentView = Agent.extend({
+  status: AgentStatus,
+  /** Why the agent is waiting or failed, in words a person can read. */
+  statusReason: z.string().nullable(),
+  currentThreadId: Id.nullable(),
+  currentTaskId: Id.nullable(),
+  removed: z.boolean(),
+});
+export type AgentView = z.infer<typeof AgentView>;
+
+export const TaskView = z.object({
+  id: Id,
+  key: z.string(),
+  title: z.string(),
+  description: z.string(),
+  stage: z.string(),
+  stageEnteredAt: Timestamp,
+  /** Set while the task sits at a stage it was returned to. */
+  sentBack: z.object({ from: z.string(), reason: z.string() }).nullable(),
+  assigneeId: Id.nullable(),
+  workspace: z.object({
+    state: z.enum(['none', 'preparing', 'ready', 'failed']),
+    path: z.string().nullable(),
+    branch: z.string().nullable(),
+    baseBranch: z.string().nullable(),
+    baseCommit: z.string().nullable(),
+    error: z.string().nullable(),
+  }),
+  publish: z.object({
+    state: z.enum(['none', 'publishing', 'published', 'failed']),
+    pushed: z.boolean(),
+    prUrl: z.string().nullable(),
+    note: z.string().nullable(),
+    error: z.string().nullable(),
+  }),
+  checkpoints: z.array(z.object({ ref: z.string(), commit: z.string(), turnId: Id, at: Timestamp })),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type TaskView = z.infer<typeof TaskView>;
+
+export const ThreadView = z.object({
+  id: Id,
+  agentId: Id,
+  taskId: Id.nullable(),
+  engineRef: z.string().nullable(),
+  /** The turn in progress, if any. */
+  runningTurnId: Id.nullable(),
+  turns: z.number().int().nonnegative(),
+  lastOutcome: TurnOutcome.nullable(),
+  lastError: z.string().nullable(),
+  usage: Usage,
+});
+export type ThreadView = z.infer<typeof ThreadView>;
+
+export const MessageView = z.object({
+  id: Id,
+  seq: z.number().int(),
+  from: Party,
+  to: Party,
+  body: z.string(),
+  taskId: Id.nullable(),
+  threadId: Id.nullable(),
+  at: Timestamp,
+  /** The turn that carried it to the agent, once it has been delivered. */
+  deliveredInTurn: Id.nullable(),
+  acked: z.boolean(),
+});
+export type MessageView = z.infer<typeof MessageView>;
+
+export const QuestionView = z.object({
+  id: Id,
+  agentId: Id,
+  threadId: Id,
+  taskId: Id.nullable(),
+  text: z.string(),
+  options: z.array(z.string()),
+  askedAt: Timestamp,
+  answer: z.string().nullable(),
+  answeredAt: Timestamp.nullable(),
+});
+export type QuestionView = z.infer<typeof QuestionView>;
+
+export const PermissionView = z.object({
+  id: Id,
+  agentId: Id,
+  threadId: Id,
+  turnId: Id,
+  tool: z.string(),
+  summary: z.string(),
+  requestedAt: Timestamp,
+  decision: z.enum(['allow', 'deny']).nullable(),
+});
+export type PermissionView = z.infer<typeof PermissionView>;
+
+// ---- Engines and queries --------------------------------------------------------------
+
+export const EngineInfo = z.object({
+  id: Id,
+  name: z.string(),
+  installed: z.boolean(),
+  version: z.string().nullable(),
+  /** Shown to the person as is, for example why it is not usable. */
+  note: z.string().nullable(),
+  capabilities: z.object({
+    resume: z.boolean(),
+    usage: z.boolean(),
+    /** Can ask the human before a tool runs. Without it, Supervised means read-only. */
+    permissionRequests: z.boolean(),
+    sandbox: z.boolean(),
+    tools: z.boolean(),
+  }),
+});
+export type EngineInfo = z.infer<typeof EngineInfo>;
+
+/** Read model of the `engines` topic. Like health, it describes this machine, not the log. */
+export const EnginesState = z.object({ engines: z.array(EngineInfo) });
+export type EnginesState = z.infer<typeof EnginesState>;
+
+export const DiffFile = z.object({
+  path: z.string(),
+  status: z.enum(['added', 'modified', 'deleted', 'renamed']),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+});
+export type DiffFile = z.infer<typeof DiffFile>;
+
+export const ThreadItemRecord = z.object({ seq: z.number().int(), turnId: Id, at: Timestamp, item: ThreadItem });
+export type ThreadItemRecord = z.infer<typeof ThreadItemRecord>;
+
+/** One-off reads that are too large or too rarely needed to live in a subscription. */
+export const queryDefs = {
+  'task.diff': {
+    scope: 'view',
+    payload: z.object({
+      projectId: Id,
+      taskId: Id,
+      /** Omitted for the whole task against its base; given for one turn's change. */
+      turnId: Id.optional(),
+    }),
+    result: z.object({
+      available: z.boolean(),
+      /** Why there is no diff, when `available` is false. */
+      note: z.string().nullable(),
+      files: z.array(DiffFile),
+      patch: z.string(),
+      truncated: z.boolean(),
+    }),
+  },
+  'thread.items': {
+    scope: 'view',
+    payload: z.object({ projectId: Id, threadId: Id, limit: z.number().int().min(1).max(1000).default(300) }),
+    result: z.object({ items: z.array(ThreadItemRecord) }),
+  },
+} as const;
+
+export type QueryType = keyof typeof queryDefs;
+export type QueryPayload<K extends QueryType> = z.input<(typeof queryDefs)[K]['payload']>;
+export type QueryResult<K extends QueryType> = z.infer<(typeof queryDefs)[K]['result']>;

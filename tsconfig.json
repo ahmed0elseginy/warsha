@@ -1,8 +1,17 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/contracts" },
-    { "path": "packages/client-runtime" },
-    { "path": "packages/node" }
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "packages/model"
+    },
+    {
+      "path": "packages/client-runtime"
+    },
+    {
+      "path": "packages/node"
+    }
   ]
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectDomainCommands } from './domain.js';
 import { Id, ProjectName, Stages, Timestamp } from './events.js';
 import { ClientScope } from './scopes.js';
 
@@ -45,13 +46,19 @@ export const commandDefs = {
     payload: z.object({ clientId: Id }),
     result: Empty,
   },
+  ...projectDomainCommands,
 } as const satisfies Record<
   string,
   { target: 'node' | 'project'; scope: ClientScope; payload: z.ZodType; result: z.ZodType }
 >;
 
 export type CommandType = keyof typeof commandDefs;
+/** A command as the node sees it, with defaults filled in. */
 export type CommandPayload<K extends CommandType> = z.infer<(typeof commandDefs)[K]['payload']>;
+/** A command as a client writes it: fields with defaults may be left out. */
+export type CommandInput<K extends CommandType = CommandType> = {
+  [T in K]: { type: T; payload: z.input<(typeof commandDefs)[T]['payload']> };
+}[K];
 export type CommandResult<K extends CommandType> = z.infer<(typeof commandDefs)[K]['result']>;
 export type Command<K extends CommandType = CommandType> = {
   [T in K]: { type: T; payload: CommandPayload<T> };

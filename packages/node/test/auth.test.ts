@@ -133,4 +133,16 @@ describe('signing in', () => {
     expect(core.currentClient(paired.client.id)).toBeNull();
     expect((await signIn(core, localId, localKeys.privateKey)).ok).toBe(true);
   });
+
+  it('keeps only one command line identity valid', async () => {
+    const { core } = setup();
+    const first = await generateKeyPair();
+    const second = await generateKeyPair();
+    const firstId = core.registerLocalClient(first.publicKey);
+
+    const secondId = core.registerLocalClient(second.publicKey);
+
+    expect(await signIn(core, firstId, first.privateKey)).toMatchObject({ ok: false, code: 'revoked' });
+    expect((await signIn(core, secondId, second.privateKey)).ok).toBe(true);
+  });
 });

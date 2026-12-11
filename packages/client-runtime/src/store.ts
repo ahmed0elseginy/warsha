@@ -1,14 +1,18 @@
 import {
+  EnginesState,
   HealthState,
   NodeState,
   ProjectState,
   projectTopic,
   type ProjectEvent,
   type PublicNodeEvent,
+  type ThreadItemRecord,
 } from '@warsha/contracts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { ConnectionStatus, NodeClient } from './connection.js';
 import { applyNodeEvent, applyProjectEvent } from './reducers.js';
+
+const MAX_ITEMS_PER_THREAD = 600;
 
 export interface WarshaState {
   status: ConnectionStatus;
@@ -16,15 +20,27 @@ export interface WarshaState {
   syncedAt: number | null;
   node: NodeState | null;
   health: HealthState | null;
+  engines: EnginesState | null;
   projects: Record<string, ProjectState>;
+  /** Thread history, by thread id, oldest first. Filled by `loadThread` and by live events. */
+  items: Record<string, ThreadItemRecord[]>;
 }
 
 export interface WarshaStore {
   store: StoreApi<WarshaState>;
   /** Starts following one project. Returns a function that stops. */
   watchProject: (projectId: string) => () => void;
+  /** Fetches the stored history of a thread. Live items arrive by themselves afterwards. */
+  loadThread: (projectId: string, threadId: string) => Promise<void>;
   /** Stops every subscription this store opened. The client itself stays connected. */
   dispose: () => void;
+}
+
+function mergeItems(current: ThreadItemRecord[] | undefined, incoming: ThreadItemRecord[]): ThreadItemRecord[] {
+  const bySeq = new Map<number, ThreadItemRecord>();
+  for (const record of current ?? []) bySeq.set(record.seq, record);
+  for (const record of incoming) bySeq.set(record.seq, record);
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-MAX_ITEMS_PER_THREAD);
 }
 
 /**
@@ -37,7 +53,9 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
     syncedAt: null,
     node: null,
     health: null,
+    engines: null,
     projects: {},
+    items: {},
   }));
 
   const stops = new Set<() => void>();
@@ -65,20 +83,36 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
     }),
   );
 
+  stops.add(
+    client.subscribe('engines', {
+      onSnapshot: (state) => store.setState({ engines: EnginesState.parse(state), syncedAt: now() }),
+      onEvent: () => undefined,
+    }),
+  );
+
   function watchProject(projectId: string): () => void {
     const stop = client.subscribe(projectTopic(projectId), {
       onSnapshot: (state) => {
         const project = ProjectState.parse(state);
         store.setState((s) => ({ projects: { ...s.projects, [projectId]: project }, syncedAt: now() }));
       },
-      onEvent: (event) => {
+      onEvent: (raw) => {
+        const event = raw as ProjectEvent;
         store.setState((s) => {
           const current = s.projects[projectId];
           if (!current) return s;
-          return {
-            projects: { ...s.projects, [projectId]: applyProjectEvent(current, event as ProjectEvent) },
+          const next: Partial<WarshaState> = {
+            projects: { ...s.projects, [projectId]: applyProjectEvent(current, event) },
             syncedAt: now(),
           };
+          if (event.type === 'thread.item') {
+            const { threadId, turnId, item } = event.payload;
+            next.items = {
+              ...s.items,
+              [threadId]: mergeItems(s.items[threadId], [{ seq: event.seq, turnId, at: event.at, item }]),
+            };
+          }
+          return next;
         });
       },
     });
@@ -95,10 +129,15 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
     return stopAndForget;
   }
 
+  async function loadThread(projectId: string, threadId: string): Promise<void> {
+    const { items } = await client.query('thread.items', { projectId, threadId });
+    store.setState((s) => ({ items: { ...s.items, [threadId]: mergeItems(s.items[threadId], items) } }));
+  }
+
   function dispose(): void {
     for (const stop of [...stops]) stop();
     stops.clear();
   }
 
-  return { store, watchProject, dispose };
+  return { store, watchProject, loadThread, dispose };
 }

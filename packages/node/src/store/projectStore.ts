@@ -1,43 +1,34 @@
-import type { ProjectEventType, Stage } from '@warsha/contracts';
-import { EventStore, type Db, type StoreOptions, type StoreSpec } from './eventStore.js';
+import { projectEventPayloads, type ProjectEventType, type ProjectState } from '@warsha/contracts';
+import { applyProjectEvent, emptyProject } from '@warsha/model';
+import { EventStore, type StoreOptions, type StoreSpec } from './eventStore.js';
 
-function writeStages(db: Db, projectId: string, ownerId: string, stages: readonly Stage[]): void {
-  db.prepare('DELETE FROM stages WHERE project_id = ?').run(projectId);
-  const insert = db.prepare('INSERT INTO stages (project_id, owner_id, position, key, name) VALUES (?, ?, ?, ?, ?)');
-  stages.forEach((stage, position) => insert.run(projectId, ownerId, position, stage.key, stage.name));
+const noop = (): void => undefined;
+
+function spec(projectId: string): StoreSpec<ProjectEventType, ProjectState> {
+  return {
+    migrations: [
+      // Thread history is read by thread, straight from the log.
+      `CREATE INDEX events_thread_items ON events (json_extract(payload, '$.threadId'), seq) WHERE type = 'thread.item';`,
+    ],
+    projectionTables: [],
+    // A project's read model lives in memory, folded by the same code clients use.
+    projectors: Object.fromEntries(Object.keys(projectEventPayloads).map((type) => [type, noop])) as unknown as StoreSpec<
+      ProjectEventType,
+      ProjectState
+    >['projectors'],
+    state: {
+      initial: () => emptyProject(projectId),
+      apply: applyProjectEvent,
+      ignores: ['thread.item'],
+    },
+  };
 }
 
-const spec: StoreSpec<ProjectEventType> = {
-  migrations: [
-    `
-    CREATE TABLE stages (
-      project_id TEXT NOT NULL,
-      owner_id   TEXT NOT NULL,
-      position   INTEGER NOT NULL,
-      key        TEXT NOT NULL,
-      name       TEXT NOT NULL,
-      PRIMARY KEY (project_id, key)
-    ) STRICT;
-    `,
-  ],
-  projectionTables: ['stages'],
-  projectors: {
-    'project.created': (db, e) => writeStages(db, e.payload.projectId, e.ownerId, e.payload.stages),
-    'project.stages_set': (db, e) => writeStages(db, e.payload.projectId, e.ownerId, e.payload.stages),
-  },
-};
-
-export type ProjectStore = EventStore<ProjectEventType>;
+export type ProjectStore = EventStore<ProjectEventType, ProjectState>;
 
 export function openProjectStore(
   file: string,
   options: StoreOptions & { projectId: string; ownerId: string },
 ): ProjectStore {
-  return new EventStore(file, spec, options);
-}
-
-export function listStages(db: Db, projectId: string): Stage[] {
-  return db
-    .prepare('SELECT key, name FROM stages WHERE project_id = ? ORDER BY position')
-    .all(projectId) as Stage[];
+  return new EventStore(file, spec(options.projectId), options);
 }

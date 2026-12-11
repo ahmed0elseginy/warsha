@@ -14,6 +14,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { newNonce } from './auth.js';
 import type { AuthedClient, NodeCore, Sink } from './core.js';
 import { errorMessage } from './health.js';
+import { handleToolRequest, TOOL_PATH } from './toolServer.js';
 
 /** Until network access is built (stage 8), the node listens on this machine only. */
 const HOST = '127.0.0.1';
@@ -58,7 +59,16 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const connections = new Set<Connection>();
   let port = options.port;
 
-  const http: Server = createServer((_request, response) => {
+  const http: Server = createServer((request, response) => {
+    const path = (request.url ?? '').split('?')[0];
+    if (path === TOOL_PATH && allowed(request)) {
+      handleToolRequest(core, request, response).catch((error: unknown) => {
+        log(`Tool request failed: ${errorMessage(error)}`);
+        if (!response.headersSent) response.writeHead(500);
+        response.end();
+      });
+      return;
+    }
     response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found\n');
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
@@ -220,6 +230,23 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
         else fail(connection, result.code, result.message, null);
         return;
       }
+      case 'query': {
+        const { id, query } = message;
+        core.query(client, query.type, query.payload).then(
+          (result) =>
+            send(
+              connection,
+              result.ok
+                ? { t: 'result', id, ok: true, data: result.data }
+                : { t: 'result', id, ok: false, error: { code: result.code, message: result.message } },
+            ),
+          (error: unknown) => {
+            log(`Query failed: ${errorMessage(error)}`);
+            send(connection, { t: 'result', id, ok: false, error: { code: 'internal', message: 'The node could not answer that.' } });
+          },
+        );
+        return;
+      }
       case 'unsubscribe': {
         const topic = message.topic as Topic;
         connection.subscriptions.get(topic)?.();
@@ -263,6 +290,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     core.health.report('api', { state: 'degraded', reason: errorMessage(error) });
   });
   core.health.report('api', { state: 'ok' });
+  core.toolUrl = `http://${HOST}:${port}${TOOL_PATH}`;
 
   return {
     port,

@@ -7,21 +7,21 @@ import type { EventStore, Tx } from './store/eventStore.js';
  * between the effect and the row being marked done), so it must be safe to repeat.
  * It may return a function that writes events in the same transaction that marks it done.
  */
-export type EffectHandler<T extends EventType> = (
+export type EffectHandler<T extends EventType, S = null> = (
   payload: unknown,
-) => Promise<((tx: Tx<T>) => void) | void> | ((tx: Tx<T>) => void) | void;
+) => Promise<((tx: Tx<T, S>) => void) | void> | ((tx: Tx<T, S>) => void) | void;
 
 const BACKOFF_MS = [1_000, 5_000, 30_000, 120_000, 600_000];
 
 /** Runs queued side effects after the commit, and again after a restart (plan 3.2). */
-export class OutboxRunner<T extends EventType> {
-  private readonly handlers = new Map<string, EffectHandler<T>>();
+export class OutboxRunner<T extends EventType, S = null> {
+  private readonly handlers = new Map<string, EffectHandler<T, S>>();
   private chain: Promise<void> = Promise.resolve();
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
 
   constructor(
-    private readonly store: EventStore<T>,
+    private readonly store: EventStore<T, S>,
     private readonly health: HealthRegistry,
     private readonly service: string,
   ) {
@@ -29,7 +29,7 @@ export class OutboxRunner<T extends EventType> {
     health.report(service, { state: 'ok' });
   }
 
-  register(kind: string, handler: EffectHandler<T>): void {
+  register(kind: string, handler: EffectHandler<T, S>): void {
     this.handlers.set(kind, handler);
   }
 
