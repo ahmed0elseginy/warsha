@@ -1,0 +1,43 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach } from 'vitest';
+
+const cleanups: (() => Promise<void> | void)[] = [];
+
+/** Runs after the current test, last registered first. */
+export function onCleanup(fn: () => Promise<void> | void): void {
+  cleanups.push(fn);
+}
+
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()?.();
+});
+
+export function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'warsha-test-'));
+  onCleanup(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  return dir;
+}
+
+/** A clock the test moves by hand. */
+export function fakeClock(start = '2026-12-12T08:00:00.000Z') {
+  let ms = Date.parse(start);
+  return {
+    now: () => new Date(ms),
+    advance(byMs: number) {
+      ms += byMs;
+    },
+  };
+}
+
+export async function waitFor(check: () => boolean, what: string, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+export const MINUTE = 60_000;
+export const DAY = 24 * 60 * MINUTE;

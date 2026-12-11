@@ -1,0 +1,51 @@
+import { mkdirSync } from 'node:fs';
+import { loadConfig } from './config.js';
+import { NodeCore } from './core.js';
+import { HealthRegistry } from './health.js';
+import { ensureLocalIdentity } from './localClient.js';
+import { acquireLock } from './lock.js';
+import { startApiServer } from './server.js';
+
+export interface RunningNode {
+  core: NodeCore;
+  port: number;
+  stop(): Promise<void>;
+}
+
+export interface StartOptions {
+  dataDir: string;
+  /** Overrides the port in the settings file. 0 picks a free one. */
+  port?: number;
+  log?: (message: string) => void;
+}
+
+/** Starts the whole node: lock, settings, databases, local identity and the API. */
+export async function startNode(options: StartOptions): Promise<RunningNode> {
+  mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
+  const release = acquireLock(options.dataDir);
+  let core: NodeCore | null = null;
+  try {
+    const health = new HealthRegistry();
+    const config = loadConfig(options.dataDir, health);
+    core = new NodeCore({ dataDir: options.dataDir, health });
+    await ensureLocalIdentity(core);
+    const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log });
+    const running = core;
+    return {
+      core: running,
+      port: api.port,
+      async stop() {
+        try {
+          await api.close();
+          await running.close();
+        } finally {
+          release();
+        }
+      },
+    };
+  } catch (error) {
+    if (core) await core.close();
+    release();
+    throw error;
+  }
+}

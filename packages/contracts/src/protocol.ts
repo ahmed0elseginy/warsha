@@ -1,0 +1,66 @@
+import { z } from 'zod';
+import { Receipt, WireCommand } from './commands.js';
+import { DeviceName, Id, PublicKey, WireEvent } from './events.js';
+import { ClientScope } from './scopes.js';
+
+/** Raised when a message changes in a way an older peer cannot read. */
+export const PROTOCOL_VERSION = 1;
+
+export const WS_PATH = '/ws';
+
+export const Topic = z.string().regex(/^(node|health|project:[A-Za-z0-9_-]{1,100})$/);
+export type Topic = 'node' | 'health' | `project:${string}`;
+
+export function projectTopic(projectId: string): Topic {
+  return `project:${projectId}`;
+}
+
+/** The bytes a client signs to prove it holds the key it paired with. */
+export function authChallenge(nonce: string): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(`warsha-auth-v1:${nonce}`);
+}
+
+export const ClientMessage = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('pair'), code: z.string().min(1).max(32), publicKey: PublicKey, deviceName: DeviceName }),
+  z.object({ t: z.literal('auth'), clientId: Id, signature: z.string().min(1).max(200) }),
+  z.object({ t: z.literal('command'), id: Id, command: WireCommand }),
+  z.object({
+    t: z.literal('subscribe'),
+    topic: Topic,
+    /** Last event the client applied. Omitted to ask for a fresh snapshot. */
+    afterSeq: z.number().int().nonnegative().optional(),
+  }),
+  z.object({ t: z.literal('unsubscribe'), topic: Topic }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessage>;
+
+export const ErrorCode = z.enum([
+  'bad_message',
+  'unsupported_protocol',
+  'not_authenticated',
+  'pairing_failed',
+  'unknown_client',
+  'revoked',
+  'pairing_expired',
+  'bad_signature',
+  'unknown_topic',
+  'internal',
+]);
+export type ErrorCode = z.infer<typeof ErrorCode>;
+
+export const ServerMessage = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('hello'), protocol: z.number().int(), nonce: z.string().min(1) }),
+  z.object({ t: z.literal('paired'), clientId: Id, scope: ClientScope }),
+  z.object({ t: z.literal('ready'), nodeId: Id, clientId: Id, scope: ClientScope }),
+  z.object({ t: z.literal('receipt'), receipt: Receipt }),
+  z.object({ t: z.literal('snapshot'), topic: Topic, seq: z.number().int().nonnegative(), state: z.unknown() }),
+  z.object({ t: z.literal('event'), topic: Topic, event: WireEvent }),
+  z.object({
+    t: z.literal('error'),
+    code: ErrorCode,
+    message: z.string(),
+    /** The node closes the connection after a fatal error, and the client must not retry as is. */
+    fatal: z.boolean(),
+  }),
+]);
+export type ServerMessage = z.infer<typeof ServerMessage>;

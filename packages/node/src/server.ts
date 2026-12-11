@@ -1,0 +1,278 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
+import {
+  ClientMessage,
+  parseCommand,
+  PROTOCOL_VERSION,
+  WS_PATH,
+  type ErrorCode,
+  type ServerMessage,
+  type Topic,
+} from '@warsha/contracts';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { newNonce } from './auth.js';
+import type { AuthedClient, NodeCore, Sink } from './core.js';
+import { errorMessage } from './health.js';
+
+/** Until network access is built (stage 8), the node listens on this machine only. */
+const HOST = '127.0.0.1';
+const AUTH_TIMEOUT_MS = 10_000;
+const MAX_PAIR_ATTEMPTS = 5;
+const MAX_MESSAGE_BYTES = 256 * 1024;
+const HEARTBEAT_MS = 30_000;
+
+const CLOSE_AUTH = 4001;
+const CLOSE_PROTOCOL = 4002;
+
+export interface ApiServerOptions {
+  core: NodeCore;
+  /** 0 picks a free port, for tests. */
+  port: number;
+  log?: (message: string) => void;
+}
+
+export interface ApiServer {
+  port: number;
+  close(): Promise<void>;
+}
+
+interface Connection {
+  ws: WebSocket;
+  nonce: string;
+  client: AuthedClient | null;
+  subscriptions: Map<Topic, () => void>;
+  pairAttempts: number;
+  authTimer: NodeJS.Timeout;
+  alive: boolean;
+  sink: Sink;
+}
+
+/**
+ * The only way into the node from outside its process: one WebSocket. Nothing is served
+ * without a paired key, on loopback included (plan 3.6).
+ */
+export async function startApiServer(options: ApiServerOptions): Promise<ApiServer> {
+  const { core } = options;
+  const log = options.log ?? (() => undefined);
+  const connections = new Set<Connection>();
+  let port = options.port;
+
+  const http: Server = createServer((_request, response) => {
+    response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found\n');
+  });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+
+  // A page on another site can open a WebSocket to localhost, and a hostile DNS name can
+  // point at it. Both are refused before the upgrade.
+  function allowed(request: IncomingMessage): boolean {
+    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+    if (!hosts.includes(request.headers.host ?? '')) return false;
+    const { origin } = request.headers;
+    return origin === undefined || hosts.some((host) => origin === `http://${host}`);
+  }
+
+  http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const path = (request.url ?? '').split('?')[0];
+    if (path !== WS_PATH || !allowed(request)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => accept(ws));
+  });
+
+  function send(connection: Connection, message: ServerMessage): void {
+    if (connection.ws.readyState === connection.ws.OPEN) connection.ws.send(JSON.stringify(message));
+  }
+
+  function fail(connection: Connection, code: ErrorCode, message: string, closeCode: number | null): void {
+    send(connection, { t: 'error', code, message, fatal: closeCode !== null });
+    if (closeCode !== null) connection.ws.close(closeCode);
+  }
+
+  function accept(ws: WebSocket): void {
+    const connection: Connection = {
+      ws,
+      nonce: newNonce(),
+      client: null,
+      subscriptions: new Map(),
+      pairAttempts: 0,
+      authTimer: setTimeout(() => {
+        fail(connection, 'not_authenticated', 'No sign-in arrived in time.', CLOSE_AUTH);
+      }, AUTH_TIMEOUT_MS),
+      alive: true,
+      sink: {
+        snapshot: (topic, seq, state) => send(connection, { t: 'snapshot', topic, seq, state }),
+        event: (topic, event) => send(connection, { t: 'event', topic, event }),
+      },
+    };
+    connections.add(connection);
+    ws.on('pong', () => {
+      connection.alive = true;
+    });
+    ws.on('error', (error) => log(`Connection error: ${errorMessage(error)}`));
+    ws.on('close', () => {
+      clearTimeout(connection.authTimer);
+      for (const unsubscribe of connection.subscriptions.values()) unsubscribe();
+      connection.subscriptions.clear();
+      connections.delete(connection);
+    });
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        fail(connection, 'bad_message', 'Only text messages are accepted.', CLOSE_PROTOCOL);
+        return;
+      }
+      try {
+        handle(connection, (data as Buffer).toString('utf8'));
+      } catch (error) {
+        // A bug or a failing disk. The client is told, the cause is logged, nothing is hidden.
+        log(`Failed to handle a message: ${errorMessage(error)}`);
+        core.health.report('api', { state: 'degraded', reason: `A request failed: ${errorMessage(error)}` });
+        fail(connection, 'internal', 'The node could not process that message.', null);
+      }
+    });
+    send(connection, { t: 'hello', protocol: PROTOCOL_VERSION, nonce: connection.nonce });
+  }
+
+  function handle(connection: Connection, text: string): void {
+    let message: ClientMessage;
+    try {
+      message = ClientMessage.parse(JSON.parse(text));
+    } catch {
+      fail(connection, 'bad_message', 'That message is not valid.', connection.client ? null : CLOSE_PROTOCOL);
+      return;
+    }
+
+    if (message.t === 'pair') {
+      if (connection.client) {
+        fail(connection, 'bad_message', 'This connection is already signed in.', null);
+        return;
+      }
+      connection.pairAttempts += 1;
+      const result = core.pair(message.code, message.publicKey, message.deviceName);
+      if (result.ok) {
+        send(connection, { t: 'paired', clientId: result.client.id, scope: result.client.scope });
+      } else {
+        fail(
+          connection,
+          result.code,
+          result.message,
+          connection.pairAttempts >= MAX_PAIR_ATTEMPTS ? CLOSE_AUTH : null,
+        );
+      }
+      return;
+    }
+
+    if (message.t === 'auth') {
+      if (connection.client) {
+        fail(connection, 'bad_message', 'This connection is already signed in.', null);
+        return;
+      }
+      const result = core.authenticate(message.clientId, connection.nonce, message.signature);
+      if (!result.ok) {
+        fail(connection, result.code, result.message, CLOSE_AUTH);
+        return;
+      }
+      clearTimeout(connection.authTimer);
+      connection.client = result.client;
+      send(connection, {
+        t: 'ready',
+        nodeId: core.nodeId,
+        clientId: result.client.id,
+        scope: result.client.scope,
+      });
+      return;
+    }
+
+    // Everything below needs a signed-in client, checked again each time so that a
+    // revoked or re-scoped client loses access at once.
+    const client = connection.client ? core.currentClient(connection.client.id) : null;
+    if (!client) {
+      fail(
+        connection,
+        connection.client ? 'revoked' : 'not_authenticated',
+        connection.client ? 'Access for this device was revoked.' : 'Sign in first.',
+        CLOSE_AUTH,
+      );
+      return;
+    }
+    connection.client = client;
+
+    switch (message.t) {
+      case 'command': {
+        const parsed = parseCommand(message.command);
+        const receipt = parsed.ok
+          ? core.execute(client, message.id, parsed.command)
+          : ({
+              commandId: message.id,
+              status: 'rejected',
+              error: { code: parsed.code, message: parsed.message },
+            } as const);
+        send(connection, { t: 'receipt', receipt });
+        return;
+      }
+      case 'subscribe': {
+        const topic = message.topic as Topic;
+        connection.subscriptions.get(topic)?.();
+        connection.subscriptions.delete(topic);
+        const result = core.subscribe(topic, message.afterSeq, connection.sink);
+        if (result.ok) connection.subscriptions.set(topic, result.unsubscribe);
+        else fail(connection, result.code, result.message, null);
+        return;
+      }
+      case 'unsubscribe': {
+        const topic = message.topic as Topic;
+        connection.subscriptions.get(topic)?.();
+        connection.subscriptions.delete(topic);
+        return;
+      }
+      default:
+        message satisfies never;
+    }
+  }
+
+  const stopRevokedListener = core.onClientRevoked((clientId) => {
+    for (const connection of connections) {
+      if (connection.client?.id === clientId) {
+        fail(connection, 'revoked', 'Access for this device was revoked.', CLOSE_AUTH);
+      }
+    }
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const connection of connections) {
+      if (!connection.alive) {
+        connection.ws.terminate();
+        continue;
+      }
+      connection.alive = false;
+      connection.ws.ping();
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref();
+
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject);
+    http.listen(options.port, HOST, () => {
+      http.off('error', reject);
+      resolve();
+    });
+  });
+  port = (http.address() as AddressInfo).port;
+  http.on('error', (error) => {
+    core.health.report('api', { state: 'degraded', reason: errorMessage(error) });
+  });
+  core.health.report('api', { state: 'ok' });
+
+  return {
+    port,
+    async close() {
+      clearInterval(heartbeat);
+      stopRevokedListener();
+      for (const connection of connections) connection.ws.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await new Promise<void>((resolve, reject) => http.close((error) => (error ? reject(error) : resolve())));
+      core.health.report('api', { state: 'off', reason: 'The node is stopping.' });
+    },
+  };
+}

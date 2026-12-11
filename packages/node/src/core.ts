@@ -1,0 +1,490 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import {
+  commandDefs,
+  DEFAULT_STAGES,
+  PRIVATE_NODE_EVENTS,
+  scopeAllows,
+  type Actor,
+  type AnyEvent,
+  type ClientScope,
+  type Command,
+  type CommandPayload,
+  type CommandResult,
+  type CommandType,
+  type ErrorCode,
+  type NodeEvent,
+  type NodeEventType,
+  type NodeState,
+  type ProjectEventType,
+  type ProjectState,
+  type Receipt,
+  type Topic,
+} from '@warsha/contracts';
+import { z } from 'zod';
+import {
+  CLIENT_IDLE_LIMIT_MS,
+  hashPairingCode,
+  newPairingCode,
+  newSecret,
+  PAIRING_CODE_TTL_MS,
+  verifyAuth,
+} from './auth.js';
+import { HealthRegistry } from './health.js';
+import { OutboxRunner } from './outbox.js';
+import { files } from './paths.js';
+import type { EventStore, Tx } from './store/eventStore.js';
+import {
+  findActiveProjectByPath,
+  findUsableCode,
+  getClient,
+  getProject,
+  hasOpenCodes,
+  listClients,
+  listProjects,
+  openNodeStore,
+  type NodeStore,
+} from './store/nodeStore.js';
+import { listStages, openProjectStore, type ProjectStore } from './store/projectStore.js';
+
+export interface CoreOptions {
+  dataDir: string;
+  now?: () => Date;
+  health?: HealthRegistry;
+}
+
+/** A client the node has authenticated on this connection. */
+export interface AuthedClient {
+  id: string;
+  scope: ClientScope;
+}
+
+/** Where a subscription delivers. The API server implements it per connection. */
+export interface Sink {
+  snapshot(topic: Topic, seq: number, state: unknown): void;
+  event(topic: Topic, event: AnyEvent): void;
+}
+
+export type Result<T> = ({ ok: true } & T) | { ok: false; code: ErrorCode; message: string };
+
+/** Thrown by a command handler to say no. Becomes a stored `rejected` receipt. */
+export class CommandRejected extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type TargetTx<K extends CommandType> = (typeof commandDefs)[K]['target'] extends 'node'
+  ? Tx<NodeEventType>
+  : Tx<ProjectEventType>;
+
+interface Ctx<K extends CommandType> {
+  tx: TargetTx<K>;
+  actor: Actor;
+  commandId: string;
+}
+
+/** One handler per command. A command without one is a type error. */
+type Handlers = { [K in CommandType]: (ctx: Ctx<K>, payload: CommandPayload<K>) => CommandResult<K> };
+
+const InitProjectEffect = z.object({ projectId: z.string() });
+
+/** How far behind a client may be and still be caught up with events instead of a snapshot. */
+const MAX_CATCH_UP = 1000;
+
+const NODE_ACTOR_ID = 'node';
+
+/**
+ * The headless core (plan 3.1). It owns the databases and decides everything; the API
+ * server and the command line are only ways to reach it.
+ */
+export class NodeCore {
+  readonly health: HealthRegistry;
+  readonly nodeId: string;
+  readonly ownerId: string;
+  readonly dataDir: string;
+
+  private readonly now: () => Date;
+  private readonly nodeStore: NodeStore;
+  private readonly outbox: OutboxRunner<NodeEventType>;
+  private readonly projectStores = new Map<string, ProjectStore>();
+  private readonly sinks = new Map<Topic, Set<Sink>>();
+  private readonly revokedListeners = new Set<(clientId: string) => void>();
+  private readonly pairingSecret: string;
+  private readonly handlers: Handlers;
+  private closed = false;
+
+  constructor(options: CoreOptions) {
+    this.dataDir = options.dataDir;
+    this.now = options.now ?? (() => new Date());
+    this.health = options.health ?? new HealthRegistry(this.now);
+    mkdirSync(files.projectsDir(this.dataDir), { recursive: true, mode: 0o700 });
+
+    this.nodeStore = openNodeStore(files.nodeDb(this.dataDir), { now: this.now });
+    this.ownerId = this.nodeStore.ownerId;
+    this.nodeId = this.metaOrCreate('node_id', randomUUID);
+    this.pairingSecret = this.metaOrCreate('pairing_secret', newSecret);
+    this.health.report('node-store', { state: 'ok' });
+
+    this.handlers = this.createHandlers();
+    this.nodeStore.onCommit((events) => this.publishNodeEvents(events));
+    this.health.onChange((state) => {
+      for (const sink of this.sinks.get('health') ?? []) sink.snapshot('health', 0, state);
+    });
+
+    this.outbox = new OutboxRunner(this.nodeStore, this.health, 'outbox');
+    this.outbox.register('project.init', (payload) => this.initProject(InitProjectEffect.parse(payload).projectId));
+    // Effects queued before a crash or a stop are picked up here.
+    this.outbox.kick();
+  }
+
+  private metaOrCreate(key: string, create: () => string): string {
+    const stored = this.nodeStore.getMeta(key);
+    if (stored !== null) return stored;
+    const value = create();
+    this.nodeStore.setMeta(key, value);
+    return value;
+  }
+
+  // ---- Pairing and authentication -------------------------------------------------
+
+  /** Trades a one-time code for a client record holding the given public key. */
+  pair(code: string, publicKey: string, deviceName: string): Result<{ client: AuthedClient }> {
+    const codeHash = hashPairingCode(this.pairingSecret, code);
+    return this.nodeStore.transact((tx) => {
+      const usable = findUsableCode(tx.db, codeHash, tx.now);
+      if (!usable) {
+        // Count the miss against every open code, so guessing voids them after a few tries.
+        if (hasOpenCodes(tx.db, tx.now)) {
+          tx.append('pairing.failed', {}, { actor: { kind: 'node', id: NODE_ACTOR_ID } });
+        }
+        return { ok: false, code: 'pairing_failed', message: 'That pairing code is wrong, used or expired.' };
+      }
+      const clientId = randomUUID();
+      tx.append(
+        'client.paired',
+        { clientId, name: deviceName, publicKey, scope: usable.scope, kind: 'device', codeId: usable.id },
+        { actor: { kind: 'client', id: clientId } },
+      );
+      return { ok: true, client: { id: clientId, scope: usable.scope } };
+    });
+  }
+
+  /** Checks the signature a client made over its connection's nonce. */
+  authenticate(clientId: string, nonce: string, signature: string): Result<{ client: AuthedClient }> {
+    const row = getClient(this.nodeStore.db, clientId);
+    if (!row) return { ok: false, code: 'unknown_client', message: 'This device is not paired with this node.' };
+    if (row.revoked_at !== null) {
+      return { ok: false, code: 'revoked', message: 'Access for this device was revoked.' };
+    }
+    const lastUsed = Date.parse(row.last_seen_at ?? row.paired_at);
+    if (row.kind === 'device' && this.now().getTime() - lastUsed > CLIENT_IDLE_LIMIT_MS) {
+      return {
+        ok: false,
+        code: 'pairing_expired',
+        message: 'This device has not connected for 30 days and must be paired again.',
+      };
+    }
+    if (!verifyAuth(row.public_key, nonce, signature)) {
+      return { ok: false, code: 'bad_signature', message: 'This device could not prove its identity.' };
+    }
+    this.nodeStore.transact((tx) => {
+      tx.append('client.connected', { clientId }, { actor: { kind: 'client', id: clientId } });
+    });
+    return { ok: true, client: { id: row.id, scope: row.scope } };
+  }
+
+  /** The client as it stands now, or null once it is revoked. Checked before every command. */
+  currentClient(clientId: string): AuthedClient | null {
+    const row = getClient(this.nodeStore.db, clientId);
+    if (!row || row.revoked_at !== null) return null;
+    return { id: row.id, scope: row.scope };
+  }
+
+  /**
+   * Makes sure the command line on this machine has a client record with the given key.
+   * Returns its id. Used only by the node process itself, never over the network.
+   */
+  registerLocalClient(publicKey: string): string {
+    const clientId = randomUUID();
+    this.nodeStore.transact((tx) => {
+      tx.append(
+        'client.paired',
+        { clientId, name: 'This machine (command line)', publicKey, scope: 'operate', kind: 'local', codeId: null },
+        { actor: { kind: 'node', id: NODE_ACTOR_ID } },
+      );
+    });
+    return clientId;
+  }
+
+  isLiveClient(clientId: string, publicKey: string): boolean {
+    const row = getClient(this.nodeStore.db, clientId);
+    return row !== null && row.revoked_at === null && row.public_key === publicKey;
+  }
+
+  onClientRevoked(listener: (clientId: string) => void): () => void {
+    this.revokedListeners.add(listener);
+    return () => this.revokedListeners.delete(listener);
+  }
+
+  // ---- Commands -------------------------------------------------------------------
+
+  /**
+   * Runs a command once. The events, read models, receipt and queued effects are written
+   * in one transaction; a second call with the same id returns the stored receipt.
+   */
+  execute(client: AuthedClient, commandId: string, command: Command): Receipt {
+    const def = commandDefs[command.type];
+    const reject = (code: string, message: string): Receipt => ({
+      commandId,
+      status: 'rejected',
+      error: { code, message },
+    });
+
+    let store: EventStore<NodeEventType> | EventStore<ProjectEventType>;
+    if (def.target === 'project') {
+      const { projectId } = command.payload as { projectId: string };
+      const project = getProject(this.nodeStore.db, projectId);
+      if (!project) return reject('project_not_found', 'There is no such project on this node.');
+      if (project.status === 'archived') return reject('project_archived', 'This project is archived.');
+      if (project.status !== 'ready') return reject('project_not_ready', 'This project is still being set up.');
+      store = this.projectStore(projectId);
+    } else {
+      store = this.nodeStore;
+    }
+
+    const payloadHash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
+    const actor: Actor = { kind: 'client', id: client.id };
+
+    return (store as EventStore<NodeEventType>).transact((tx) => {
+      const stored = tx.getReceipt(commandId);
+      if (stored) {
+        if (stored.clientId !== client.id || stored.payloadHash !== payloadHash) {
+          return reject('command_id_reused', 'This command id was already used for a different command.');
+        }
+        return stored.receipt;
+      }
+
+      let receipt: Receipt;
+      if (!scopeAllows(client.scope, def.scope)) {
+        receipt = reject('forbidden', `This device may not do that. It needs the "${def.scope}" permission.`);
+      } else {
+        try {
+          const handler = this.handlers[command.type] as (ctx: unknown, payload: unknown) => unknown;
+          const result = tx.attempt(() => handler({ tx, actor, commandId }, command.payload));
+          receipt = { commandId, status: 'accepted', result };
+        } catch (error) {
+          if (!(error instanceof CommandRejected)) throw error;
+          receipt = reject(error.code, error.message);
+        }
+      }
+      tx.saveReceipt(command.type, { clientId: client.id, payloadHash, receipt });
+      return receipt;
+    });
+  }
+
+  private createHandlers(): Handlers {
+    const requireProject = (tx: Tx<NodeEventType>, projectId: string) => {
+      const project = getProject(tx.db, projectId);
+      if (!project) throw new CommandRejected('project_not_found', 'There is no such project on this node.');
+      if (project.status === 'archived') throw new CommandRejected('project_archived', 'This project is archived.');
+      return project;
+    };
+
+    return {
+      'project.create': ({ tx, actor, commandId }, payload) => {
+        if (!isAbsolute(payload.path)) {
+          throw new CommandRejected('invalid_path', 'The project folder must be given as a full path.');
+        }
+        let path: string;
+        try {
+          path = realpathSync(payload.path);
+          if (!statSync(path).isDirectory()) throw new Error('not a directory');
+        } catch {
+          // Whatever the cause (missing, unreadable, a file), the answer to the client is the same.
+          throw new CommandRejected('path_not_found', 'That folder does not exist or cannot be read.');
+        }
+        const existing = findActiveProjectByPath(tx.db, path);
+        if (existing) {
+          throw new CommandRejected('path_in_use', `That folder is already the project "${existing.name}".`);
+        }
+        const projectId = randomUUID();
+        tx.append('project.registered', { projectId, name: payload.name, path }, { actor, commandId });
+        tx.enqueue('project.init', { projectId });
+        return { projectId };
+      },
+
+      'project.rename': ({ tx, actor, commandId }, payload) => {
+        requireProject(tx, payload.projectId);
+        tx.append('project.renamed', payload, { actor, commandId });
+        return {};
+      },
+
+      'project.archive': ({ tx, actor, commandId }, payload) => {
+        requireProject(tx, payload.projectId);
+        tx.append('project.archived', payload, { actor, commandId });
+        return {};
+      },
+
+      'project.setStages': ({ tx, actor, commandId }, payload) => {
+        tx.append('project.stages_set', payload, { actor, commandId });
+        return {};
+      },
+
+      'pairing.createCode': ({ tx, actor, commandId }, payload) => {
+        const code = newPairingCode();
+        const expiresAt = new Date(Date.parse(tx.now) + PAIRING_CODE_TTL_MS).toISOString();
+        tx.append(
+          'pairing.code_created',
+          {
+            codeId: randomUUID(),
+            codeHash: hashPairingCode(this.pairingSecret, code),
+            scope: payload.scope,
+            expiresAt,
+          },
+          { actor, commandId },
+        );
+        return { code, scope: payload.scope, expiresAt };
+      },
+
+      'client.revoke': ({ tx, actor, commandId }, payload) => {
+        const target = getClient(tx.db, payload.clientId);
+        if (!target) throw new CommandRejected('unknown_client', 'There is no such device.');
+        if (target.kind === 'local') {
+          throw new CommandRejected('cannot_revoke_local', "This machine's own access cannot be revoked.");
+        }
+        if (target.revoked_at === null) tx.append('client.revoked', payload, { actor, commandId });
+        return {};
+      },
+    };
+  }
+
+  // ---- Side effects ---------------------------------------------------------------
+
+  /**
+   * Creates a project's database and its first event. Safe to repeat: the first event has
+   * a fixed id, so a second run after a crash adds nothing.
+   */
+  private initProject(projectId: string): (tx: Tx<NodeEventType>) => void {
+    const store = this.projectStore(projectId);
+    const eventId = `${projectId}:created`;
+    store.transact((tx) => {
+      if (tx.hasEvent(eventId)) return;
+      tx.append(
+        'project.created',
+        { projectId, stages: [...DEFAULT_STAGES] },
+        { actor: { kind: 'node', id: NODE_ACTOR_ID }, id: eventId },
+      );
+    });
+    return (tx) => {
+      tx.append('project.ready', { projectId }, { actor: { kind: 'node', id: NODE_ACTOR_ID } });
+    };
+  }
+
+  private projectStore(projectId: string): ProjectStore {
+    let store = this.projectStores.get(projectId);
+    if (!store) {
+      store = openProjectStore(files.projectDb(this.dataDir, projectId), {
+        projectId,
+        ownerId: this.ownerId,
+        now: this.now,
+      });
+      const topic: Topic = `project:${projectId}`;
+      store.onCommit((events) => {
+        for (const event of events) {
+          for (const sink of this.sinks.get(topic) ?? []) sink.event(topic, event);
+        }
+      });
+      this.projectStores.set(projectId, store);
+    }
+    return store;
+  }
+
+  // ---- Subscriptions --------------------------------------------------------------
+
+  private publishNodeEvents(events: NodeEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'client.revoked') {
+        for (const listener of this.revokedListeners) listener(event.payload.clientId);
+      }
+      if (isPrivate(event)) continue;
+      for (const sink of this.sinks.get('node') ?? []) sink.event('node', event);
+    }
+  }
+
+  nodeState(): NodeState {
+    return {
+      nodeId: this.nodeId,
+      projects: listProjects(this.nodeStore.db),
+      clients: listClients(this.nodeStore.db),
+    };
+  }
+
+  /**
+   * Starts delivering a topic to `sink`. With `afterSeq` the client is caught up with the
+   * events it missed; without it, or when it is too far behind, it gets a full snapshot.
+   */
+  subscribe(topic: Topic, afterSeq: number | undefined, sink: Sink): Result<{ unsubscribe: () => void }> {
+    if (topic === 'health') {
+      sink.snapshot('health', 0, this.health.snapshot());
+    } else if (topic === 'node') {
+      const missed = this.catchUp(this.nodeStore, afterSeq);
+      if (missed) {
+        for (const event of missed) if (!isPrivate(event)) sink.event('node', event);
+      } else {
+        sink.snapshot('node', this.nodeStore.lastSeq(), this.nodeState());
+      }
+    } else {
+      const projectId = topic.slice('project:'.length);
+      const project = getProject(this.nodeStore.db, projectId);
+      if (!project || project.status !== 'ready') {
+        return { ok: false, code: 'unknown_topic', message: 'There is no such project to follow.' };
+      }
+      const store = this.projectStore(projectId);
+      const missed = this.catchUp(store, afterSeq);
+      if (missed) {
+        for (const event of missed) sink.event(topic, event);
+      } else {
+        const state: ProjectState = { projectId, stages: listStages(store.db, projectId) };
+        sink.snapshot(topic, store.lastSeq(), state);
+      }
+    }
+    let set = this.sinks.get(topic);
+    if (!set) {
+      set = new Set();
+      this.sinks.set(topic, set);
+    }
+    set.add(sink);
+    return { ok: true, unsubscribe: () => this.sinks.get(topic)?.delete(sink) };
+  }
+
+  private catchUp<T extends NodeEventType | ProjectEventType>(store: EventStore<T>, afterSeq: number | undefined) {
+    if (afterSeq === undefined) return null;
+    const last = store.lastSeq();
+    if (afterSeq > last || last - afterSeq > MAX_CATCH_UP) return null;
+    return store.eventsAfter(afterSeq, MAX_CATCH_UP);
+  }
+
+  // ---- Lifecycle ------------------------------------------------------------------
+
+  /** Resolves when every queued side effect that is due has been tried. */
+  idle(): Promise<void> {
+    return this.outbox.idle();
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.outbox.stop();
+    for (const store of this.projectStores.values()) store.close();
+    this.nodeStore.close();
+  }
+}
+
+function isPrivate(event: NodeEvent): boolean {
+  return (PRIVATE_NODE_EVENTS as readonly string[]).includes(event.type);
+}

@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import { Id, ProjectName, Stages, Timestamp } from './events.js';
+import { ClientScope } from './scopes.js';
+
+const Empty = z.object({});
+
+/**
+ * Every command a client can send. `target` says which database records it, `scope` is the
+ * least client scope that may send it.
+ */
+export const commandDefs = {
+  'project.create': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ name: ProjectName, path: z.string().min(1).max(4096) }),
+    result: z.object({ projectId: Id }),
+  },
+  'project.rename': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ projectId: Id, name: ProjectName }),
+    result: Empty,
+  },
+  'project.archive': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ projectId: Id }),
+    result: Empty,
+  },
+  'project.setStages': {
+    target: 'project',
+    scope: 'operate',
+    payload: z.object({ projectId: Id, stages: Stages }),
+    result: Empty,
+  },
+  'pairing.createCode': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ scope: ClientScope }),
+    result: z.object({ code: z.string(), scope: ClientScope, expiresAt: Timestamp }),
+  },
+  'client.revoke': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ clientId: Id }),
+    result: Empty,
+  },
+} as const satisfies Record<
+  string,
+  { target: 'node' | 'project'; scope: ClientScope; payload: z.ZodType; result: z.ZodType }
+>;
+
+export type CommandType = keyof typeof commandDefs;
+export type CommandPayload<K extends CommandType> = z.infer<(typeof commandDefs)[K]['payload']>;
+export type CommandResult<K extends CommandType> = z.infer<(typeof commandDefs)[K]['result']>;
+export type Command<K extends CommandType = CommandType> = {
+  [T in K]: { type: T; payload: CommandPayload<T> };
+}[K];
+
+export const WireCommand = z.object({ type: z.string().min(1), payload: z.unknown() });
+
+export function isCommandType(type: string): type is CommandType {
+  return Object.hasOwn(commandDefs, type);
+}
+
+export type ParsedCommand =
+  | { ok: true; command: Command }
+  | { ok: false; code: 'unknown_command' | 'invalid_payload'; message: string };
+
+export function parseCommand(raw: unknown): ParsedCommand {
+  const wire = WireCommand.safeParse(raw);
+  if (!wire.success) return { ok: false, code: 'invalid_payload', message: z.prettifyError(wire.error) };
+  const { type } = wire.data;
+  if (!isCommandType(type)) return { ok: false, code: 'unknown_command', message: `Unknown command "${type}"` };
+  const payload = commandDefs[type].payload.safeParse(wire.data.payload);
+  if (!payload.success) {
+    return { ok: false, code: 'invalid_payload', message: z.prettifyError(payload.error) };
+  }
+  return { ok: true, command: { type, payload: payload.data } as Command };
+}
+
+export const CommandError = z.object({ code: z.string().min(1), message: z.string() });
+export type CommandError = z.infer<typeof CommandError>;
+
+/**
+ * The stored outcome of a command. Sending the same command id again returns this and does
+ * not run the command a second time.
+ */
+export const Receipt = z.discriminatedUnion('status', [
+  z.object({ commandId: Id, status: z.literal('accepted'), result: z.unknown() }),
+  z.object({ commandId: Id, status: z.literal('rejected'), error: CommandError }),
+]);
+export type Receipt = z.infer<typeof Receipt>;

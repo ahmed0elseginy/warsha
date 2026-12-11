@@ -30,12 +30,14 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-12 | Warsha lives in its own repository, separate from Munder Difflin. Commits do not credit an AI assistant, for now | Owner |
 | 2026-12-12 | A domain cannot be bought yet. Nothing in the product may depend on a specific domain until one is chosen | Owner |
 | 2026-12-12 | The owner said "let's start": the architecture section was rewritten as the first step toward stage 1 | Owner |
+| 2026-12-12 | The owner said "start stage 1". Stage 1 (the foundation, no screens) was built: see section 7 | Owner |
 | 2026-12-12 | Technology: TypeScript everywhere, Node.js and SQLite for the node, React with Vite for the web app, the floor on Canvas 2D, one monorepo in this repository (plan section 3.15) | Owner, on the designer's recommendation |
 
 ## 3. Rules the owner set
 
 - **No app screen is implemented without the owner's explicit approval.** The design is
-  approved; building has not been approved yet.
+  approved. Stage 1 was approved and has no screens. Each later stage needs its own
+  go-ahead, and stage 6 (the screens) needs it explicitly.
 - Animations never stand in for real execution state. Nothing on the floor moves unless the
   work did.
 - The front end never orchestrates agents. A headless core does, and keeps running when the
@@ -54,6 +56,8 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | Screen mock-ups | `design/screens.html` |
 | The factory simulation and its drawing code | `design/factory.html` |
 | Logo, icons, robots, animations | `design/brand.html`, files in `design/assets/` |
+| The code: contracts, node, client runtime | `packages/` |
+| CI on Linux, macOS and Windows | `.github/workflows/ci.yml` |
 | Build order in 14 stages | `docs/16-rebuild-plan.md` |
 | Identity brief | `docs/17-identity-brief.md` |
 | Direction, T3 Code lessons, comparison with both competitors | `docs/18-product-direction.md` |
@@ -76,9 +80,10 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   - Not done: trademark registers were not searched. That needs a search in the registers
     of the countries where Warsha will be sold, or a lawyer.
 
-**Before stage 1 of the build**
-- The owner's go-ahead to start writing code. The design, the architecture (plan section 3)
-  and the technology (section 3.15) are decided; building itself has not been approved.
+**Before stage 2 of the build**
+- The owner's go-ahead for stage 2 (one agent, one engine).
+- Nothing from stage 1 is committed or pushed yet, so CI has never run. macOS and Windows
+  are untested until it does.
 
 **Design leftovers, each needed only when its stage arrives**
 - The simulation page does not have the sidebar that the screens have.
@@ -98,4 +103,49 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 
 Give it this repository and say: "Read `HANDOFF.md`, then `docs/16-rebuild-plan.md` and
 `docs/18-product-direction.md`." That is enough context to continue. The next step
-is stage 1, the foundation, once the owner says to start building.
+is stage 2, one agent on one engine, once the owner says to continue.
+
+## 7. Stage 1 as built (2026-12-12)
+
+Run `npm install`, then `npm run check` (typecheck, lint, 39 tests). Start the node with
+`node packages/node/dist/cli.js serve`; `--help` lists the other commands.
+
+| Plan item | Where | State |
+|---|---|---|
+| Typed contracts | `packages/contracts` | Commands, events, read models and wire messages as schemas. A command without a handler, or an event without a projector or a client reducer, does not compile |
+| Headless node | `packages/node`, `warsha serve` | Runs without any interface. One node per data folder (lock file) |
+| Authenticated API over WebSocket | `packages/node/src/server.ts` | One socket at `/ws`. Nothing answers before sign-in; plain HTTP returns 404; other origins and host names are refused |
+| Pairing with scopes | `core.ts`, `auth.ts` | One-time code (5 minutes, void after 5 wrong guesses) exchanged for the device's Ed25519 public key and a scope: view, answer or operate. Sign-in is a signature over a per-connection nonce. Revocation cuts the connection at once; 30 idle days force a new pairing |
+| Event store | `packages/node/src/store` | SQLite, one file for the node and one per project. Events, read models, receipt and queued side effects in one transaction. Project and owner ids on every row |
+| Receipts | `core.ts` `execute` | A resent command id returns the stored answer and runs nothing |
+| Outbox | `outbox.ts` | Side effects run after the commit and again after a restart, with backoff |
+| Config with migrations | `config.ts` | Versioned file; a damaged one is kept aside; one from a newer build stops the start |
+| Health | `health.ts`, `warsha status` | Each service reports ok, degraded with a reason, or off |
+| Client runtime | `packages/client-runtime` | Connection, reconnect, resend, resume from the last event seen, and a state store fed only by the node |
+| CI | `.github/workflows/ci.yml` | Written for three systems. Never run |
+
+Choices made while building, open to change:
+
+- npm workspaces, because pnpm is not installed here. Packages are `@warsha/*` and marked
+  private, so nothing is published while the name checks are open.
+- `better-sqlite3`, `ws`, `zod`, `zustand` (its framework-free store), Vitest, ESLint.
+- Default port 4517. Data folder: `~/.local/share/warsha` on Linux, `Application Support/Warsha`
+  on macOS, `%LOCALAPPDATA%\Warsha` on Windows, or `WARSHA_HOME`.
+- Project databases live in the node's data folder, not inside the project folder.
+- The command line is a client like any other. On first start the node writes a key for it
+  to `local-client.json`, readable only by the user (on Windows the file mode is not applied).
+- `warsha pair` gives the View scope unless another is asked for.
+- The only commands so far: create, rename and archive a project, set its stages, create a
+  pairing code, revoke a device.
+
+Known limits of stage 1:
+
+- The node listens on `127.0.0.1` only and the socket is not encrypted. Sign-in proves the
+  key but does not protect against a relay between client and node, so the node must not be
+  exposed to a network before stage 8 adds encryption and a node identity.
+- Pairing shows a short code, not a QR code (stage 8).
+- No secrets store yet (stage 11). The pairing secret is a row in `node.db`.
+- A command sent to a project that is missing or still being set up is refused without a
+  stored receipt.
+- Not tested: macOS, Windows, a browser as the client (the client runtime was only run in
+  Node.js), and behaviour under load.
