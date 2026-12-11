@@ -214,7 +214,8 @@ export class NodeClient {
     ws.onclose = lost;
     ws.onerror = () => {
       lost();
-      ws.close();
+      // Closing a socket that never opened throws in some runtimes; there is nothing to close then.
+      if (ws.readyState === WebSocket.OPEN) ws.close();
     };
   }
 
