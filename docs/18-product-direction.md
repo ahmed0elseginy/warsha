@@ -98,8 +98,9 @@ MIT). Not read: its source code, and the internals page on providers.
 | Web and mobile would each write their own state code | A shared client runtime, named in stage 13, with a contracts package from stage 1 |
 | No place for teams | Owner ids on records from stage 1; accounts and roles listed in stage 14 |
 
-Section 3 of the plan (target architecture) still describes the model in the older terms.
-It has not been rewritten for threads, sessions and worktrees.
+Section 3 of the plan (target architecture) was rewritten on 2026-12-12 in these terms:
+vocabulary, packages, threads and sessions, permission modes and scopes, Git and the review
+gate (3.13), and tasks, stages and the return path (3.14).
 
 ## 5. Where I would push back or add
 

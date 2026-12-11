@@ -27,6 +27,10 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-11 | Fifteen screens approved, with the sidebar from the Home screen on desktop and a five-item tab bar on a phone | Owner |
 | 2026-12-11 | A Chat screen was added at the owner's request | Owner |
 | 2026-12-12 | Identity adopted: the mark is a robot face ("the lit screen"), with Latin and Arabic lockups and app icons | Owner left the choice to the designer |
+| 2026-12-12 | Warsha lives in its own repository, separate from Munder Difflin. Commits do not credit an AI assistant, for now | Owner |
+| 2026-12-12 | A domain cannot be bought yet. Nothing in the product may depend on a specific domain until one is chosen | Owner |
+| 2026-12-12 | The owner said "let's start": the architecture section was rewritten as the first step toward stage 1 | Owner |
+| 2026-12-12 | Technology: TypeScript everywhere, Node.js and SQLite for the node, React with Vite for the web app, the floor on Canvas 2D, one monorepo in this repository (plan section 3.15) | Owner, on the designer's recommendation |
 
 ## 3. Rules the owner set
 
@@ -59,12 +63,11 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 
 **Before anything is public**
 - Check that the name "Warsha" and the logo are free to use: trademark, domain, GitHub and
-  package names. Not done.
+  package names. Not done. Looking is free; the owner cannot buy a domain yet.
 
 **Before stage 1 of the build**
-- Rewrite section 3 of `docs/16-rebuild-plan.md` (target architecture). The build order is
-  current, but that section predates the T3 Code lessons and does not yet describe threads,
-  sessions, checkpoints and one worktree per task.
+- The owner's go-ahead to start writing code. The design, the architecture (plan section 3)
+  and the technology (section 3.15) are decided; building itself has not been approved.
 
 **Design leftovers, each needed only when its stage arrives**
 - The simulation page does not have the sidebar that the screens have.
@@ -85,4 +88,4 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 
 Give it this repository and say: "Read `HANDOFF.md`, then `docs/16-rebuild-plan.md` and
 `docs/18-product-direction.md`." That is enough context to continue. The next step
-in the plan is rewriting the architecture section, then stage 1, the foundation.
+is stage 1, the foundation, once the owner says to start building.
