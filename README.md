@@ -1,0 +1,42 @@
+# Warsha — ورشة
+
+Warsha ("workshop") is a planned app for running a team of coding agents as a living factory:
+each project is a factory, each agent is a robot at a station, and each task is a crate that
+moves along a production line. It is a rebuild from scratch that takes the idea of Munder
+Difflin, the architecture lessons of T3 Code, and its own identity.
+
+**Status on 2026-12-12: design finished, no app code written.** This repository is the complete
+record: research, plan, design and exported assets. It does not depend on any account or tool.
+
+## Open the design
+
+Open [design/index.html](design/index.html) in a browser. It is one file with five tabs:
+
+| Tab | What it is |
+|---|---|
+| Screens | Mock-ups of fifteen screens at desktop and phone width, plus the phone menu, project switcher and notification |
+| Factory simulation | A working simulation with up to 50 agents: zoom, pan, click a robot |
+| Design system | Colours, type, components, the factory art kit, motion and layout rules |
+| Identity | Logo, app icons, the six robots, illustrations and animations |
+| Proposal | The original proposal, kept as a record |
+
+The pages load three fonts from Google Fonts. Without a connection they still work and fall
+back to system fonts.
+
+## What is in this repository
+
+| Path | Contents |
+|---|---|
+| [HANDOFF.md](HANDOFF.md) | Every decision made so far, the rules for continuing, and what is left. Read this first when picking the work up again |
+| [docs/](docs/00-README.md) | 19 documents. 01 to 15 describe Munder Difflin (a separate repository, `HarnessMD/munder-difflin`) as it is. 16 is the rebuild plan, 17 the identity brief, 18 the product direction and competitor comparison |
+| [design/](design/) | The design pages, `system.css` (the design tokens), and two scripts |
+| [design/assets/](design/assets/) | 36 exported logo and icon files: SVG, PNG and ICO |
+| [design/archive/](design/archive/) | Three earlier looks that were set aside |
+
+## Changing the design
+
+- Edit a page in `design/` (`screens.html`, `factory.html`, `design-system.html`, `brand.html`,
+  `proposal.html`) or `system.css`.
+- Run `python3 build.py` in `design/` to rebuild `index.html` from them.
+- Run `python3 export_assets.py` in `design/` after changing the logo. It needs Node,
+  Google Chrome and the Pillow library.

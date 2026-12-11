@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warsha identity</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@500;600&family=JetBrains+Mono:wght@400;500&family=Pixelify+Sans:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="system.css">
+<style>
+/* Layout: one section per part of the identity. Every drawing is inline SVG built by the
+   script at the bottom, so the page has no image files. */
+body{font-size:15px;line-height:24px}
+.top{position:sticky;top:0;z-index:9;background:var(--panel);border-bottom:1px solid var(--line);display:flex;gap:4px;align-items:center;padding:8px 20px;overflow-x:auto;white-space:nowrap}
+.top b{margin-right:12px}.top a{font-size:13px;line-height:28px;padding:0 8px;border-radius:var(--r-sm);color:var(--text-2);text-decoration:none}.top a:hover{background:var(--inset)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px 64px}
+h1{font:600 32px/40px var(--f-ui);letter-spacing:-.01em}
+.intro{padding:32px 0 8px;display:grid;gap:12px}.intro p,section>p{max-width:72ch;color:var(--text-2)}
+section{padding:32px 0;border-top:1px solid var(--line);display:grid;gap:16px}
+section>h2{font:600 22px/28px var(--f-ui)}
+h3{font:500 15px/24px var(--f-ui)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.grid.w{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(440px,1fr))}.grid.five{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;gap:10px;align-content:start;min-width:0}
+.tile small,.cap{font-size:13px;line-height:20px;color:var(--text-2)}
+.tile b{font-weight:500}
+.stage{display:grid;place-items:center;min-height:150px;border-radius:var(--r-sm);background:var(--bg);border:1px solid var(--line);padding:16px;overflow:hidden}
+.stage.ink{background:#1A1320;border-color:#1A1320}.stage.sky{background:var(--f-sky)}.stage.acc{background:#E9B43C;border-color:#1A1320}
+.lock{display:flex;align-items:center;gap:14px;color:var(--text)}
+.stage.ink .lock{color:#FAF6EA}.stage.acc .lock{color:#1A1320}
+.wm{font:600 34px/36px "Pixelify Sans",var(--f-mono);letter-spacing:.01em}
+.wa{font:600 32px/40px "IBM Plex Sans Arabic",var(--f-ui)}
+.lock.stack{flex-direction:column;gap:10px}.lock.stack .pairw{display:flex;gap:14px;align-items:baseline}
+.sizes{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;justify-content:center}
+.sizes figure{margin:0;display:grid;gap:6px;justify-items:center;font:400 11px/16px var(--f-mono);color:var(--muted)}
+.rule{font-size:14px;line-height:22px;color:var(--text-2);padding-left:18px;margin:0}.rule li{margin:2px 0}
+.dont{position:relative}.dont::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:2px;background:var(--s-failed);transform:rotate(-18deg)}
+.bar2{display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;border-radius:6px;background:var(--panel);border:1px solid var(--line);font:500 12px/16px var(--f-ui)}
+.dock{display:flex;gap:14px;align-items:flex-end;padding:10px 16px;border-radius:18px;background:var(--inset);border:1px solid var(--line)}
+table.t{width:100%;border-collapse:collapse;font-size:13px;line-height:20px}
+table.t th,table.t td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t th{font:500 11px/16px var(--f-mono);color:var(--muted)}
+table.t td:first-child{font-weight:500;white-space:nowrap}
+
+/* ---------- motion ---------- */
+/* Every animation here reports a state. Durations are the motion tokens of the design system. */
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes blink{0%,92%,100%{opacity:1}95%{opacity:.15}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes shake{0%,80%,100%{transform:translateX(0)}84%{transform:translateX(-2.5px)}88%{transform:translateX(2.5px)}92%{transform:translateX(-1.5px)}96%{transform:translateX(1.5px)}}
+@keyframes flash{0%,49%{opacity:1}50%,100%{opacity:.25}}
+@keyframes hop{0%,60%,100%{transform:translateY(0)}72%{transform:translateY(-9px)}84%{transform:translateY(0)}90%{transform:translateY(-3px)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes zed{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(8px,-16px)}}
+@keyframes belt{from{transform:translate(0,0)}to{transform:translate(160px,80px)}}
+@keyframes dash{to{stroke-dashoffset:-16}}
+@keyframes fly{0%{offset-distance:0%}45%,55%{offset-distance:100%}100%{offset-distance:0%}}
+@keyframes boot{0%,12%{transform:scaleY(.08)}22%,100%{transform:scaleY(1)}}
+@keyframes spinlamp{0%,100%{opacity:.3}50%{opacity:1}}
+.a-working .rb{animation:bob 1.2s ease-in-out infinite}.a-working .eye{animation:blink 3.6s linear infinite}
+.a-waiting .eye{animation:pulse 1.6s ease-in-out infinite}.a-waiting .bdg{animation:float 1.6s ease-in-out infinite}
+.a-failed .rb{animation:shake 2.4s linear infinite}.a-failed .eye{animation:flash .8s steps(1) infinite}
+.a-done .rb{animation:hop 2.4s ease-out infinite}
+.a-idle .zz{animation:zed 2.8s ease-out infinite}.a-idle .zz.b{animation-delay:1.4s}
+.crate-run{animation:belt 3.2s linear infinite}
+.wire{stroke-dasharray:4 4;animation:dash .8s linear infinite}
+.drone{offset-rotate:0deg;animation:fly 4s ease-in-out infinite}
+.boot .eye{transform-box:fill-box;transform-origin:center;animation:boot 3s ease-out infinite}
+.lamp{animation:spinlamp 1s ease-in-out infinite}
+.rb,.bdg,.zz,.crate-run{transform-box:fill-box}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<nav class="top"><b>Warsha identity</b><a href="#logo">Logo</a><a href="#icons">App icons</a><a href="#cast">The cast</a><a href="#scenes">Illustrations</a><a href="#card">Social card</a><a href="#motion">Animation</a><a href="#files">Files</a><a href="screens.html">Screens</a><a href="design-system.html">Design system</a></nav>
+<div class="wrap">
+<div class="intro"><span class="tag" style="justify-self:start">Identity · adopted 2026-12-12</span>
+<h1>The lit screen</h1>
+<p>Warsha's mark is the face of one of its robots: a yellow head, a dark screen, two lit eyes. It is the same shape as the status glyph in every list and the same face on every robot on the factory floor, so the logo, the icon and the product are one drawing at three sizes.</p>
+<p>Everything on this page is drawn in code. Nothing here is a photograph or a generated image. The logo and icon files in the <code>assets</code> folder are exported from these same drawings.</p></div>
+
+<section id="logo"><h2>Logo</h2>
+<p>The mark sits on a 16-unit grid. The head is a rounded square, the screen is inset by 3 units, each eye is 2 units wide. The wordmark is set in Pixelify Sans for Latin and IBM Plex Sans Arabic for Arabic.</p>
+<div class="grid w" id="logos"></div>
+<div class="grid" id="logorules"></div>
+</section>
+
+<section id="icons"><h2>App icons</h2>
+<p>The app icon is the mark grown to fill the tile: the tile is the robot's head. Each platform gets its own mask, and small sizes drop the outline and antenna so the two eyes stay readable at 16 pixels.</p>
+<div class="grid w" id="iconrow"></div>
+<h3>Sizes</h3>
+<div class="tile"><div class="sizes" id="sizes"></div><span class="cap">From 128 to 16 pixels. Below 32 the screen grows and the eyes become two single blocks.</span></div>
+<h3>In place</h3>
+<div class="grid w" id="inplace"></div>
+</section>
+
+<section id="cast"><h2>The cast</h2>
+<p>Each role has one robot with its own colour and its own head piece, named after an animal from Arabic heritage. These portraits are used on the agent screen, in onboarding and in empty states.</p>
+<div class="grid w" id="castrow"></div>
+</section>
+
+<section id="scenes"><h2>Illustrations</h2>
+<p>Small scenes for the moments when a screen has nothing to show. Each is built from the same boxes as the factory floor.</p>
+<div class="grid two" id="scenerow"></div>
+</section>
+
+<section id="card"><h2>Social card</h2>
+<p>The picture shown when a link to Warsha is shared: 1200 by 630 pixels. The name in both scripts on the left, the whole cast on the right.</p>
+<div class="tile"><div id="social" style="aspect-ratio:1200/630;border:1px solid var(--line-strong);border-radius:var(--r);overflow:hidden;background:#FAF6EA;color:#1A1320;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);container-type:inline-size"></div></div>
+</section>
+
+<section id="motion"><h2>Animation</h2>
+<p>Motion in Warsha reports state. A robot moves because its agent is working, and stops because the agent stopped. These are the animations, running live. If your system asks for reduced motion they stand still and the colours alone carry the state.</p>
+<div class="grid five" id="states"></div>
+<div class="grid w" id="motions"></div>
+<table class="t"><tr><th>Animation</th><th>Means</th><th>Timing</th><th>Runs</th></tr>
+<tr><td>Bob and blink</td><td>The agent is working</td><td>1.2 s loop, blink every 3.6 s</td><td>While working</td></tr>
+<tr><td>Eye pulse and badge</td><td>Waiting for your answer</td><td>1.6 s loop</td><td>Until answered</td></tr>
+<tr><td>Shake and flash</td><td>The agent failed</td><td>Shake once every 2.4 s</td><td>Until retried or skipped</td></tr>
+<tr><td>Hop</td><td>Its tasks are done</td><td>Once on finishing, then still</td><td>Once</td></tr>
+<tr><td>Crate on the belt</td><td>A task is moving to the next stage</td><td>Speed follows real progress</td><td>While in transit</td></tr>
+<tr><td>Courier</td><td>One agent sent a message to another</td><td>About 2 s per trip</td><td>Once per message</td></tr>
+<tr><td>Eyes opening</td><td>The app is starting</td><td>300 ms, once</td><td>On launch</td></tr></table>
+</section>
+
+<section id="files"><h2>Files</h2>
+<p>The <code>assets</code> folder holds 36 exported files, written by <code>export_assets.py</code> from the drawings on this page. The table lists what each platform needs and what is still to make.</p>
+<table class="t"><tr><th>Asset</th><th>Sizes and format</th><th>Notes</th><th>Status</th></tr>
+<tr><td>Mark</td><td>SVG; PNG 512, 256, 128, 64</td><td>Colour, flat, on dark, ink only, cream only</td><td>Exported</td></tr>
+<tr><td>Lockups</td><td>SVG</td><td>Latin, Arabic, bilingual stacked; light and dark</td><td>To do: needs the fonts converted to outlines</td></tr>
+<tr><td>Web</td><td>favicon.svg, favicon.ico (16, 32, 48), apple-touch-icon 180, 192 and 512, maskable 192 and 512</td><td>Maskable keeps the face inside the middle 80%</td><td>Exported</td></tr>
+<tr><td>macOS</td><td>PNG 1024 to 64 and SVG</td><td>Rounded tile with margin</td><td>PNGs exported; .icns to do</td></tr>
+<tr><td>Windows</td><td>.ico with 256, 48, 32, 24, 16</td><td>Square tile, no margin</td><td>Exported</td></tr>
+<tr><td>Linux</td><td>PNG 512 and SVG</td><td>Same as the macOS tile</td><td>Exported</td></tr>
+<tr><td>iOS</td><td>1024 PNG, no transparency</td><td>Full-bleed yellow; the system rounds it</td><td>Exported</td></tr>
+<tr><td>Android</td><td>Round 512 and 192; adaptive layers</td><td>Face inside the safe zone</td><td>Round exported; separate layers to do</td></tr>
+<tr><td>Tray and menu bar</td><td>16 and 32, one colour</td><td>Normal, waiting dot, failed dot</td><td>To do</td></tr>
+<tr><td>Social card</td><td>1200 × 630 PNG</td><td>Bilingual lockup and the cast</td><td>To do: export from this page</td></tr>
+<tr><td>Cast portraits</td><td>SVG, six robots</td><td>One per role, five states each</td><td>To do</td></tr></table>
+</section>
+</div>
+
+<script>
+const INK='#1A1320',Y='#E9B43C',CREAM='#FAF6EA',LIT='#FFE7A0';
+const C={lead:'#E9B43C',planner:'#E8A15C',backend:'#5B8DEF',frontend:'#E56B9A',tests:'#4FB286',docs:'#9A7BE0'};
+const EYE={working:'#FFE7A0',waiting:'#B9C8FF',failed:'#FF7466',idle:'#8A90A2',done:'#A4E8B8',talking:'#A8E4EE'};
+
+/* ---------- the mark ---------- */
+/* o: {size, head, screen, eye, outline, ant, shadow, simple, mono} */
+function mark(size=64,o={}){
+  const head=o.head||Y,screen=o.screen||INK,eye=o.eye||LIT,line=o.line===undefined?INK:o.line,simple=o.simple;
+  const ant=o.ant!==false&&!simple,sh=o.shadow&&!simple;
+  let s='';
+  if(sh)s+=`<rect x="4.2" y="5.2" width="13" height="13" rx="2.6" fill="${o.shadowColor||INK}" opacity="${o.shadowOpacity||1}"/>`;
+  if(ant)s+=`<path d="M9.5 3.5V1.9" stroke="${line||screen}" stroke-width="1" stroke-linecap="round"/><circle cx="9.5" cy="1.5" r="1" fill="${head}" stroke="${line||screen}" stroke-width=".8"/>`;
+  s+=`<rect x="3" y="4" width="13" height="13" rx="2.6" fill="${head}" ${line?`stroke="${line}" stroke-width="1"`:''}/>`;
+  if(simple)s+=`<rect x="4.5" y="7" width="10" height="7" rx="1" fill="${screen}"/><rect class="eye" x="6" y="9" width="2.5" height="3" fill="${eye}"/><rect class="eye" x="10.5" y="9" width="2.5" height="3" fill="${eye}"/>`;
+  else s+=`<rect x="5.5" y="7.5" width="8" height="6" rx="1" fill="${screen}"/><rect class="eye" x="7" y="9.2" width="1.8" height="2.6" rx=".3" fill="${eye}"/><rect class="eye" x="10.2" y="9.2" width="1.8" height="2.6" rx=".3" fill="${eye}"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 20 20" class="${o.cls||''}" aria-hidden="true">${s}</svg>`;}
+
+/* ---------- app icon tiles ---------- */
+/* The tile is the head. shape: 'mac' rounded with margin, 'ios' full bleed, 'win' square, 'round' circle. */
+function appIcon(size=128,shape='mac',o={}){
+  const bg=o.bg||Y,scr=o.screen||INK,eye=o.eye||LIT;
+  const frame={mac:`<rect x="10" y="10" width="80" height="80" rx="18" fill="${bg}" stroke="${INK}" stroke-width="2.5"/>`,ios:`<rect width="100" height="100" rx="22" fill="${bg}"/>`,win:`<rect x="4" y="4" width="92" height="92" rx="6" fill="${bg}" stroke="${INK}" stroke-width="2.5"/>`,round:`<circle cx="50" cy="50" r="48" fill="${bg}"/>`}[shape];
+  const sh=shape==='mac'?`<rect x="14" y="15" width="80" height="80" rx="18" fill="${INK}" opacity=".9"/>`:'';
+  const k=shape==='round'?.82:1,cx=50,cy=shape==='mac'?51:52;
+  const sw=46*k,shh=32*k,ew=9*k,eh=14*k;
+  const face=`<rect x="${cx-sw/2}" y="${cy-shh/2}" width="${sw}" height="${shh}" rx="${5*k}" fill="${scr}"/><rect class="eye" x="${cx-sw*.24-ew/2}" y="${cy-eh/2}" width="${ew}" height="${eh}" rx="1.5" fill="${eye}"/><rect class="eye" x="${cx+sw*.24-ew/2}" y="${cy-eh/2}" width="${ew}" height="${eh}" rx="1.5" fill="${eye}"/>`;
+  const bolts=shape==='round'||o.plain?'':`<circle cx="${cx-sw/2-7}" cy="${cy}" r="2.2" fill="${INK}"/><circle cx="${cx+sw/2+7}" cy="${cy}" r="2.2" fill="${INK}"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" class="${o.cls||''}" aria-hidden="true">${sh}${frame}${face}${bolts}${o.extra||''}</svg>`;}
+
+/* ---------- isometric kit (same projection as the factory) ---------- */
+const mix=(h,to,t)=>{const n=parseInt(h.slice(1),16);return '#'+[n>>16,n>>8&255,n&255].map(v=>Math.round(v+(to-v)*t).toString(16).padStart(2,'0')).join('');};
+function Iso(ox,oy,s=1){
+  const P=(x,y,z=0)=>[ox+(x-y)*32*s,oy+(x+y)*16*s-z*30*s],pts=a=>a.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
+  const poly=(a,f,cls='',st=true)=>`<polygon ${cls?`class="${cls}"`:''} points="${pts(a)}" fill="${f}" ${st?`stroke="${INK}" stroke-linejoin="round"`:''}/>`;
+  const box=(x,y,z,w,d,h,k)=>poly([P(x+w,y,z+h),P(x+w,y+d,z+h),P(x+w,y+d,z),P(x+w,y,z)],mix(k,0,.24))+poly([P(x,y+d,z+h),P(x+w,y+d,z+h),P(x+w,y+d,z),P(x,y+d,z)],k)+poly([P(x,y,z+h),P(x+w,y,z+h),P(x+w,y+d,z+h),P(x,y+d,z+h)],mix(k,255,.22));
+  const face=(x,y,z,w,d,h,u0,u1,v0,v1)=>[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>P(x+u*w,y+d,z+h-v*h));
+  const tile=(x,y,w,d,f)=>poly([P(x,y),P(x+w,y),P(x+w,y+d),P(x,y+d)],f);
+  function robot(x,y,c,st='working',head=0){const e=EYE[st];
+    let o=box(x+.09,y+.09,0,.36,.36,.14,'#4A4F60')+box(x,y,.14,.54,.54,.58,c)+poly(face(x,y,.14,.54,.54,.58,.3,.7,.3,.55),INK)+box(x-.05,y-.05,.76,.64,.64,.48,c)+poly(face(x-.05,y-.05,.76,.64,.64,.48,.1,.9,.16,.84),'#151821')+poly(face(x-.05,y-.05,.76,.64,.64,.48,.24,.42,.34,.68),e,'eye',false)+poly(face(x-.05,y-.05,.76,.64,.64,.48,.58,.76,.34,.68),e,'eye',false);
+    if(head===1)o+=box(x-.03,y+.15,1.24,.14,.2,.16,c)+box(x+.43,y+.15,1.24,.14,.2,.16,c);
+    else if(head===2)o+=box(x+.22,y+.03,1.24,.1,.45,.14,mix(c,0,.2));
+    else if(head===3)o+=box(x+.12,y+.12,1.24,.3,.3,.08,mix(c,255,.35));
+    else if(head===4)o+=box(x-.2,y+.12,.8,.14,.4,.36,mix(c,0,.12))+box(x+.6,y+.12,.8,.14,.4,.36,mix(c,0,.12))+box(x+.22,y+.59,.5,.1,.08,.52,mix(c,255,.12));
+    else if(head===5)[.1,.4,.7].forEach(u=>o+=box(x-.05+u*.64,y+.14,1.24,.1,.1,.12,LIT));
+    else{const p=P(x+.27,y+.27,1.24);o+=`<path d="M${p[0]} ${p[1]}v${-8*s}" stroke="${INK}" stroke-width="1.5"/><circle cx="${p[0]}" cy="${p[1]-10*s}" r="${3*s}" fill="${c}" stroke="${INK}"/>`;}
+    return `<g class="rb">${o}</g>`;}
+  const crate=(x,y,z=0,k='#D9A866')=>box(x,y,z,.42,.42,.34,k);
+  const shadow=(x,y,w=.7)=>{const p=P(x+.27,y+.27);return `<ellipse cx="${p[0]}" cy="${p[1]+2}" rx="${22*s*w}" ry="${10*s*w}" fill="${INK}" opacity=".14"/>`;};
+  return {P,poly,box,tile,robot,crate,shadow};}
+const portrait=(c,st,head,size=120,cls='')=>{const I=Iso(50,78);return `<svg width="${size}" height="${size*84/88}" viewBox="6 16 88 84" class="${cls}">${I.shadow(0,0)}${I.robot(0,0,c,st,head)}</svg>`;};
+
+/* ---------- logo ---------- */
+const lockup=(o={})=>`<div class="lock">${mark(o.size||56,o.m||{shadow:true})}<span class="wm">Warsha</span></div>`;
+const tile=(stage,title,text,cls='')=>`<div class="tile"><div class="stage ${cls}">${stage}</div><b>${title}</b><small>${text}</small></div>`;
+document.getElementById('logos').innerHTML=[
+ tile(lockup(),'Primary lockup','Mark and Latin wordmark. Use this wherever there is room.'),
+ tile(`<div class="lock" dir="rtl">${mark(56,{shadow:true})}<span class="wa">ورشة</span></div>`,'Arabic lockup','The mark moves to the right and the wordmark reads right to left. The mark itself is not mirrored.'),
+ tile(`<div class="lock stack">${mark(72,{shadow:true})}<div class="pairw"><span class="wm">Warsha</span><span class="wa">ورشة</span></div></div>`,'Bilingual, stacked','For the splash screen, the About box and the social card.'),
+ tile(`<div class="lock">${mark(56,{shadow:true,shadowColor:'#000',line:'#FAF6EA'})}<span class="wm">Warsha</span></div>`,'On dark','The outline turns cream. The yellow and the eyes do not change.','ink'),
+ tile(`<div class="lock">${mark(56,{head:CREAM,shadow:true})}<span class="wm">Warsha</span></div>`,'On yellow','The head turns cream so it stays apart from the background.','acc'),
+ tile(`<div class="lock">${mark(56,{head:'none',line:'var(--text)',screen:'var(--text)',eye:'var(--bg)',ant:true})}<span class="wm">Warsha</span></div>`,'One colour','Ink only, for stamps, terminals and print.'),
+].join('');
+document.getElementById('logorules').innerHTML=[
+ `<div class="tile"><div class="stage">${mark(110,{})}</div><b>The mark alone</b><small>Use when the name is already near, such as the sidebar and the app icon.</small></div>`,
+ `<div class="tile"><b>Clear space and size</b><ul class="rule"><li>Keep one eye-height of empty space on every side.</li><li>Smallest lockup: 20 px tall on screen.</li><li>Smallest mark: 16 px, in its simple form.</li><li>The hard shadow is 1 unit right and down, never blurred.</li></ul></div>`,
+ `<div class="tile"><b>Do not</b><ul class="rule"><li>Do not recolour the head outside the six role colours.</li><li>Do not add a gradient, glow or soft shadow.</li><li>Do not give it a mouth or a third eye.</li><li>Do not rotate or mirror it.</li></ul></div>`,
+ `<div class="tile"><div class="stage boot">${mark(96,{shadow:true})}</div><b>Waking up</b><small>On launch the eyes open once. This is the only animation of the logo.</small></div>`,
+].join('');
+
+/* ---------- app icons ---------- */
+const fig=(svg,cap)=>`<figure style="margin:0;display:grid;gap:6px;justify-items:center;font:400 11px/16px var(--f-mono);color:var(--muted)">${svg}<figcaption>${cap}</figcaption></figure>`;
+document.getElementById('iconrow').innerHTML=[
+ tile(appIcon(132,'mac'),'macOS and Linux','Rounded tile with a margin, ink outline and the hard shadow.','sky'),
+ tile(appIcon(124,'ios'),'iPhone and iPad','Full-bleed yellow with no outline; the system cuts the corners.','sky'),
+ tile(`<div class="sizes">${appIcon(104,'round')}<svg width="104" height="104" viewBox="0 0 100 100"><rect width="100" height="100" fill="${Y}"/><circle cx="50" cy="50" r="30.5" fill="none" stroke="${INK}" stroke-dasharray="3 3" opacity=".5"/><rect x="31" y="39" width="38" height="26" rx="4" fill="${INK}"/><rect x="38" y="46" width="7" height="12" rx="1.2" fill="${LIT}"/><rect x="55" y="46" width="7" height="12" rx="1.2" fill="${LIT}"/></svg></div>`,'Android, adaptive','Left: as a circle. Right: the full layer with its safe zone marked.','sky'),
+ tile(appIcon(124,'win'),'Windows','Square tile, small corners, no margin.','sky'),
+ tile(`<div class="sizes">${appIcon(104,'ios',{bg:'#1A1320',screen:'#2B2433',eye:'#FAF6EA',plain:true})}${appIcon(104,'ios',{bg:CREAM,screen:INK,eye:CREAM,plain:true})}</div>`,'One colour and themed','For tinted home screens and for places that allow a single colour.','sky'),
+ tile(`<div class="sizes">${[['',''],['#6D87D6','waiting'],['#D96A62','failed']].map(([c,n])=>fig(`<svg width="44" height="44" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="6" y="8" width="2.4" height="4" fill="currentColor"/><rect x="11.6" y="8" width="2.4" height="4" fill="currentColor"/>${c?`<circle cx="16.5" cy="4.5" r="3.2" fill="${c}" stroke="var(--bg)" stroke-width="1"/>`:''}</svg>`,n||'normal')).join('')}</div>`,'Tray and menu bar','An outline in the system colour. A dot appears when something is waiting or has failed.'),
+].join('');
+document.getElementById('sizes').innerHTML=[128,64,48,32].map(n=>fig(appIcon(n,'mac'),n)).join('')+fig(mark(24,{simple:true}),24)+fig(mark(16,{simple:true,line:null}),16);
+document.getElementById('inplace').innerHTML=[
+ `<div class="tile"><div class="stage"><div class="dock">${appIcon(40,'ios',{bg:'#9AA3B5',screen:'#C9CFDB',eye:'#C9CFDB',plain:true})}${appIcon(40,'ios',{bg:'#B7AFA0',screen:'#D8D2C6',eye:'#D8D2C6',plain:true})}${appIcon(56,'mac')}${appIcon(40,'ios',{bg:'#A8B5A2',screen:'#CFD8CB',eye:'#CFD8CB',plain:true})}</div></div><b>In a dock</b><small>The yellow tile and two eyes read from across the screen.</small></div>`,
+ `<div class="tile"><div class="stage"><div style="display:grid;gap:8px;justify-items:start"><div class="bar2">${mark(16,{simple:true,line:null})}Warsha · storefront-api</div><div class="bar2">${mark(16,{simple:true,line:null})}(2) Warsha · storefront-api</div></div></div><b>In a browser tab</b><small>The 16 pixel form. The tab title carries the number of things waiting for you.</small></div>`,
+ `<div class="tile"><div class="stage" style="background:var(--inset)"><div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:6px;width:min(100%,280px)"><div style="display:flex;gap:8px;align-items:center;font:500 12px/16px var(--f-ui);color:var(--text-2)">${mark(18,{simple:true})}Warsha<span style="margin-left:auto">now</span></div><b>Naml wants to run</b><span class="t-code" style="font:400 12px/18px var(--f-mono)">git push origin feat/sessions</span></div></div><b>In a notification</b><small>The simple mark beside the app name.</small></div>`,
+].join('');
+
+/* ---------- cast ---------- */
+const CAST=[['Uqab','عقاب','Eagle','Lead','lead',5,'Plans the work and hands it out.'],['Nahl','نحل','Bee','Planner','planner',3,'Splits a goal into tasks.'],['Naml','نمل','Ant','Backend','backend',1,'Builds services and data.'],['Ankabut','عنكبوت','Spider','Frontend','frontend',0,'Builds what you see.'],['Saluqi','سلوقي','Hound','Tests','tests',2,'Chases down failures.'],['Fil','فيل','Elephant','Docs','docs',4,'Remembers and writes it down.']];
+document.getElementById('castrow').innerHTML=CAST.map(c=>`<div class="tile"><div class="stage sky">${portrait(C[c[4]],'working',c[5],150)}</div><div style="display:flex;align-items:baseline;gap:8px"><b>${c[0]}</b><span style="font:500 15px/24px 'IBM Plex Sans Arabic',var(--f-ui)" lang="ar">${c[1]}</span><span class="tag" style="margin-left:auto">${c[3]}</span></div><small>${c[2]}. ${c[6]}</small></div>`).join('');
+
+/* ---------- scenes ---------- */
+function scene(build,w=320,h=200){return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w*1.3}px;height:auto">${build(Iso(w/2-22,78,1.45))}</svg>`;}
+const floor=I=>I.tile(-.9,-.9,2.9,2.9,'var(--f-floor)');
+document.getElementById('scenerow').innerHTML=[
+ tile(scene(I=>floor(I)+`<g opacity=".5">${I.poly([I.P(.9,.1),I.P(1.6,.1),I.P(1.6,.8),I.P(.9,.8)],'none')}${I.poly([I.P(.1,1.1),I.P(.8,1.1),I.P(.8,1.8),I.P(.1,1.8)],'none')}</g>`+I.shadow(0,0)+I.robot(0,0,C.lead,'working',5)),'An empty factory','"This factory has no agents yet." The lead waits beside two empty stations marked on the floor.','sky'),
+ tile(scene(I=>floor(I)+I.crate(.9,-.4)+I.crate(1.4,-.4)+I.crate(1.15,-.4,.34,'#E2B878')+I.shadow(0,.6)+`<g class="a-done">${I.robot(0,.6,C.tests,'done',2)}</g>`),'Everything shipped','"All tasks shipped." A stack of crates and a robot with green eyes.','sky'),
+ tile(scene(I=>floor(I)+I.shadow(.4,.4)+`<g opacity=".75">${I.robot(.4,.4,C.backend,'idle',1)}</g>`+(()=>{const p=I.P(1.3,.2,1.5);return `<g fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"><path d="M${p[0]-8} ${p[1]+8}a14 14 0 0 1 20 0M${p[0]-3} ${p[1]+14}a7 7 0 0 1 10 0"/><path d="M${p[0]-12} ${p[1]-2}l28 26" stroke="var(--s-failed)" stroke-width="2"/></g>`;})()),'Offline','"Laptop disconnected." The robot dims and the signal is crossed out. The floor keeps its last known state.','sky'),
+ tile(scene(I=>floor(I)+I.shadow(.3,.3)+`<g class="a-waiting">${I.robot(.3,.3,C.frontend,'waiting',0)}${(()=>{const p=I.P(.9,.1,1.7);return `<g class="bdg"><rect x="${p[0]-11}" y="${p[1]-13}" width="22" height="22" rx="4" fill="#6D87D6" stroke="${INK}"/><text x="${p[0]}" y="${p[1]+3}" text-anchor="middle" font-family="JetBrains Mono,monospace" font-weight="500" font-size="14" fill="#fff">?</text></g>`;})()}</g>`),'Nothing waiting','Shown reversed in the Questions screen when it is empty: "No one is waiting for you."','sky'),
+].join('');
+
+/* ---------- social card ---------- */
+document.getElementById('social').innerHTML=`<div style="display:grid;align-content:center;gap:2.2cqw;padding:0 0 0 6cqw">${mark(64,{shadow:true}).replace('width="64" height="64"','style="width:9cqw;height:9cqw"')}
+ <div style="display:flex;gap:2.4cqw;align-items:baseline"><span style="font:600 6.4cqw/1 'Pixelify Sans',monospace">Warsha</span><span style="font:600 5.6cqw/1.2 'IBM Plex Sans Arabic',sans-serif" lang="ar">ورشة</span></div>
+ <div style="font:400 2.5cqw/1.4 'IBM Plex Sans',sans-serif;color:#4A4352;max-width:34cqw">A living factory for your team of coding agents</div></div>
+ <div style="background:#DDEBEC;border-left:1px solid #1A1320;display:grid;place-items:center">${(()=>{const I=Iso(150,64,1.25);let o=I.poly([I.P(-1.3,-.6),I.P(2.9,-.6),I.P(2.9,2.6),I.P(-1.3,2.6)],'#D8CCAE');
+  [[0,0,'lead',5],[1.1,0,'planner',3],[2.2,0,'backend',1],[-.2,1.3,'frontend',0],[.9,1.3,'tests',2],[2,1.3,'docs',4]].forEach(([x,y,r,h])=>o+=I.shadow(x,y)+I.robot(x,y,C[r],'working',h));
+  return `<svg viewBox="0 0 330 250" style="width:88%;height:auto">${o}</svg>`;})()}</div>`;
+
+/* ---------- motion ---------- */
+const stateTile=(st,label,c,head,extra='')=>`<div class="tile"><div class="stage sky a-${st}"><svg viewBox="0 0 160 150" width="160" height="150">${(I=>I.shadow(0,0)+I.robot(0,0,c,st,head)+extra(I))(Iso(72,104,1.5))}</svg></div><div style="display:flex;gap:8px;align-items:center"><span class="scr ${st==='idle'?'':st}"></span><b>${label[0]}</b></div><small>${label[1]}</small></div>`;
+const badge=(ch,col)=>I=>{const p=I.P(.75,-.05,1.75);return `<g class="bdg"><rect x="${p[0]-10}" y="${p[1]-12}" width="20" height="20" rx="4" fill="${col}" stroke="${INK}"/><text x="${p[0]}" y="${p[1]+3}" text-anchor="middle" font-family="JetBrains Mono,monospace" font-weight="500" font-size="13" fill="#fff">${ch}</text></g>`;};
+const zz=I=>{const p=I.P(.7,0,1.7);return `<text class="zz" x="${p[0]}" y="${p[1]}" font-family="JetBrains Mono,monospace" font-size="12" fill="${INK}">z</text><text class="zz b" x="${p[0]+4}" y="${p[1]-4}" font-family="JetBrains Mono,monospace" font-size="15" fill="${INK}">z</text>`;};
+document.getElementById('states').innerHTML=[
+ stateTile('working',['Working','Bobs and blinks. The eyes are lit yellow.'],C.backend,1,()=>''),
+ stateTile('waiting',['Waiting','Stands still. The eyes pulse blue and a question badge floats.'],C.frontend,0,badge('?','#6D87D6')),
+ stateTile('failed',['Failed','A short shake and flashing red eyes, with an alert badge.'],C.tests,2,badge('!','#D96A62')),
+ stateTile('done',['Finished','One hop, then it walks to the finished bay with green eyes.'],C.docs,4,()=>''),
+ stateTile('idle',['Idle','Dim eyes and a slow z. It never fidgets to look busy.'],C.planner,3,zz),
+].join('');
+const beltScene=(()=>{const I=Iso(70,36);let o='';
+  o+=I.box(-.2,.2,0,5.6,.5,.22,'#5A5F72');
+  o+=`<g class="crate-run">${I.crate(-.1,.24,.22)}</g>`;
+  [0,1,2].forEach(i=>o+=`<circle class="lamp" style="animation-delay:${i*.33}s" cx="${I.P(1.2+i*1.5,.8,.1)[0]}" cy="${I.P(1.2+i*1.5,.8,.1)[1]}" r="3" fill="${Y}" stroke="${INK}"/>`);
+  return `<svg viewBox="0 0 320 170" style="width:100%;max-width:320px;height:auto"><defs><clipPath id="bc"><rect width="320" height="170"/></clipPath></defs><g clip-path="url(#bc)">${o}</g></svg>`;})();
+const courier=(()=>{const A=Iso(60,96),B=Iso(250,96);const d='M72 46 Q160 -10 258 46';
+  return `<svg viewBox="0 0 320 150" style="width:100%;max-width:320px;height:auto">${A.shadow(0,0)+A.robot(0,0,C.backend,'talking',1)+B.shadow(0,0)+B.robot(0,0,C.tests,'talking',2)}<path class="wire" d="${d}" fill="none" stroke="#4F9FAF" stroke-width="1.5"/><g class="drone" style="offset-path:path('${d}')"><rect x="-8" y="-5" width="16" height="10" rx="2" fill="#4F9FAF" stroke="${INK}"/><path d="M-12 -7h8M4 -7h8" stroke="${INK}" stroke-width="1.5"/><rect x="-4" y="-2" width="8" height="4" fill="${LIT}"/></g></svg>`;})();
+document.getElementById('motions').innerHTML=[
+ tile(beltScene,'A task moves','The crate travels the belt from one station to the next. This is also the loading animation.','sky'),
+ tile(courier,'Agents talk','The courier, Hudhud the hoopoe, carries a message along a dashed line between two robots.','sky'),
+ tile(`<div class="boot">${appIcon(120,'mac')}</div>`,'Launch','The eyes open once when the app starts.','sky'),
+].join('');
+</script>
+</body>
+</html>

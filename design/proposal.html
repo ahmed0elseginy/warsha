@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent office design proposal</title>
+<meta name="claude:search" content="A design proposal for a web app that runs a team of coding agents in a pixel-art office. It shows the visual direction, colour palette, type, spacing, reusable components, navigation and mock-ups of the main screens at desktop and phone width. The reader can switch theme, accent and corner style to compare options before approving. Paper and ink style with a yellow accent and hard offset shadows.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a reading column for the proposal, with full-width framed mock-ups that scale to fit.
+   Paper and ink from the old system, one yellow accent, hard offset shadow as the signature of anything you can press. */
+:root{
+  --bg:#FAF6EA; --panel:#FFFDF5; --inset:#F3ECD6; --term:#FCFAF0;
+  --text:#1A1320; --text-2:#4A3D57; --muted:#6B5878;
+  --line:rgba(26,19,32,.16); --line-strong:rgba(26,19,32,.55);
+  --accent:#E9B43C; --on-accent:#1A1320; --accent-text:#7A5A0E; --accent-soft:#F6E9C2;
+  --s-idle:#A199AB; --s-thinking:#4F9FAF; --s-working:#DCAB3C; --s-waiting:#6D87D6; --s-blocked:#D96A62; --s-done:#5CA97A;
+  --shadow:3px 3px 0 rgba(26,19,32,.16);
+  --sky:#DDEBEC; --wall:#EEE5CD; --wall-2:#CDBF9F; --glass-off:#B7C6CC; --glass-on:#FFE7A0; --ground:#D5C9AB; --star:transparent;
+  --r:6px; --r-sm:4px;
+  --f-ui:"IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --f-pixel:"Pixelify Sans","JetBrains Mono",monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#17171B; --panel:#1D1D22; --inset:#26262C; --term:#141418;
+  --text:#DEDBD6; --text-2:#B3B0AC; --muted:#96919F;
+  --line:rgba(222,219,214,.14); --line-strong:rgba(222,219,214,.5);
+  --accent:#D8B052; --on-accent:#1A1320; --accent-text:#E2C27A; --accent-soft:#332C1D;
+  --s-idle:#6F6C77; --s-thinking:#64ACBB; --s-working:#D8B052; --s-waiting:#8095DC; --s-blocked:#DF8078; --s-done:#6FB88B;
+  --shadow:3px 3px 0 rgba(0,0,0,.5);
+  --sky:#0F1220; --wall:#2A2932; --wall-2:#3D3B4A; --glass-off:#16161C; --glass-on:#F2CF6B; --ground:#1B1A21; --star:#DEDBD6;}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#17171B; --panel:#1D1D22; --inset:#26262C; --term:#141418;
+  --text:#DEDBD6; --text-2:#B3B0AC; --muted:#96919F;
+  --line:rgba(222,219,214,.14); --line-strong:rgba(222,219,214,.5);
+  --accent:#D8B052; --on-accent:#1A1320; --accent-text:#E2C27A; --accent-soft:#332C1D;
+  --s-idle:#6F6C77; --s-thinking:#64ACBB; --s-working:#D8B052; --s-waiting:#8095DC; --s-blocked:#DF8078; --s-done:#6FB88B;
+  --shadow:3px 3px 0 rgba(0,0,0,.5);
+  --sky:#0F1220; --wall:#2A2932; --wall-2:#3D3B4A; --glass-off:#16161C; --glass-on:#F2CF6B; --ground:#1B1A21; --star:#DEDBD6;}
+:root[data-accent="coral"]{--accent:#D96A62;--accent-text:#9A3B34;--accent-soft:#F3D3CD}
+:root[data-accent="sky"]{--accent:#4F9FAF;--accent-text:#2B6470;--accent-soft:#CFE5E9}
+:root[data-theme="dark"][data-accent="coral"]{--accent:#E08C82;--accent-text:#E8A69E;--accent-soft:#3B2724}
+:root[data-theme="dark"][data-accent="sky"]{--accent:#6FB3C4;--accent-text:#93C8D5;--accent-soft:#1F3238}
+:root[data-corners="square"]{--r:0px;--r-sm:0px}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 15px/24px var(--f-ui)}
+h1,h2,h3,p{margin:0}
+h1{font:600 32px/40px var(--f-ui);letter-spacing:-.01em;text-wrap:balance}
+h2{font:600 22px/28px var(--f-ui);text-wrap:balance}
+h3{font:500 15px/20px var(--f-ui)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.col{max-width:68ch}
+section{padding:40px 0;border-top:1px solid var(--line)}
+section>.wrap{display:grid;gap:20px}
+.lead{color:var(--text-2);font-size:16px}
+.note{color:var(--muted);font-size:13px;line-height:20px}
+.mono{font-family:var(--f-mono);font-size:12px}
+.num{font:500 12px/16px var(--f-mono);color:var(--muted)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* tweak bar */
+.bar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.bar .ttl{font:500 13px/20px var(--f-ui);margin-right:auto}
+.seg{display:flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden}
+.seg button{border:0;background:transparent;padding:4px 10px;font-size:13px;line-height:20px;cursor:pointer;color:var(--text-2)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--panel)}
+.seg-l{font-size:12px;color:var(--muted);margin-right:6px}
+.grp{display:flex;align-items:center}
+
+/* hero */
+.hero{padding:48px 0 40px}
+.hero .wrap{display:grid;gap:16px}
+.stamp{display:inline-flex;gap:8px;align-items:center;font:500 12px/16px var(--f-mono);color:var(--accent-text);background:var(--accent-soft);padding:4px 8px;border-radius:var(--r-sm);width:max-content}
+.dir{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.dir div{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.dir b{display:block;font:500 12px/16px var(--f-mono);color:var(--muted);margin-bottom:6px}
+
+/* primitives */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel);cursor:pointer;font:500 13px/20px var(--f-ui);transition:transform 90ms var(--ease),box-shadow 90ms var(--ease),background-color 90ms var(--ease)}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:var(--shadow)}
+.btn:active{transform:translate(1px,1px);box-shadow:none}
+.btn.primary{background:var(--text);color:var(--panel);border-color:var(--text)}
+.btn.accent{background:var(--accent);color:var(--on-accent);border-color:var(--line-strong)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--inset);box-shadow:none;transform:none}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.btn.danger{color:var(--s-blocked)}
+.inp{height:32px;padding:0 10px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel);color:var(--text);font:400 13px/20px var(--f-ui);min-width:0}
+.kbd{font:500 11px/16px var(--f-mono);padding:0 5px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:3px;color:var(--text-2);background:var(--panel)}
+.scr{--c:var(--s-idle);display:inline-block;width:14px;height:10px;border:1.5px solid var(--c);border-radius:2px;position:relative;flex:none;margin-bottom:3px}
+.scr::after{content:"";position:absolute;left:3px;right:3px;bottom:-4.5px;height:1.5px;background:var(--c)}
+.scr.on{background:var(--c)}
+.scr.thinking{--c:var(--s-thinking)}.scr.working{--c:var(--s-working)}.scr.waiting{--c:var(--s-waiting)}.scr.blocked{--c:var(--s-blocked)}.scr.done{--c:var(--s-done)}
+.badge{display:inline-flex;align-items:center;gap:6px;font:500 12px/16px var(--f-ui);color:var(--text-2);padding:3px 8px 3px 6px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel)}
+.tag{font:500 11px/16px var(--f-mono);color:var(--muted);padding:0 6px;border:1px solid var(--line);border-radius:3px}
+.count{font:500 11px/16px var(--f-mono);background:var(--accent);color:var(--on-accent);padding:0 5px;border-radius:3px}
+.av{width:24px;height:24px;border-radius:var(--r-sm);flex:none;display:grid;place-items:center;font:600 11px/1 var(--f-pixel);color:#1A1320;border:1px solid var(--line-strong)}
+.purpose{color:var(--muted);font-size:13px;line-height:20px;margin-top:10px}
+.lbl{font:500 12px/16px var(--f-mono);color:var(--muted);margin-bottom:10px}
+
+/* swatches */
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+.sw div{border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--panel)}
+.sw i{display:block;height:44px;border-bottom:1px solid var(--line)}
+.sw span{display:block;padding:6px 8px 0;font:500 12px/16px var(--f-ui)}
+.sw code{display:block;padding:0 8px 6px;font:400 11px/16px var(--f-mono);color:var(--muted)}
+
+/* type specimens */
+.spec{display:grid;grid-template-columns:150px 1fr;gap:6px 16px;align-items:baseline}
+.spec small{font:400 11px/16px var(--f-mono);color:var(--muted)}
+@media(max-width:560px){.spec{grid-template-columns:1fr}}
+.space i{display:inline-block;height:16px;background:var(--accent);vertical-align:middle;margin-right:8px}
+
+/* mock frames */
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-sm);padding:6px 12px;font:500 13px/20px var(--f-ui);cursor:pointer;color:var(--text-2)}
+.tabs button[aria-selected="true"]{background:var(--text);color:var(--panel);border-color:var(--text)}
+.fw{overflow:hidden}
+.frame{width:1180px;height:700px;transform-origin:0 0;background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;box-shadow:6px 6px 0 rgba(26,19,32,.12);display:grid;grid-template-columns:224px 1fr;overflow:hidden;font-size:13px;line-height:20px}
+.side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 8px;gap:2px;min-height:0}
+.brand{display:flex;gap:8px;align-items:center;padding:4px 8px 12px;font:600 15px/20px var(--f-pixel)}
+.mark{width:22px;height:22px;background:var(--accent);border:1.5px solid var(--text);border-radius:4px;display:grid;place-items:center}
+.mark i{width:11px;height:8px;background:var(--text);border-radius:1px;position:relative}
+.mark i::after{content:"";position:absolute;left:3px;right:3px;bottom:-3px;height:1.5px;background:var(--text)}
+.sw-proj{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:8px}
+.sw-proj small{display:block;color:var(--muted);font-size:11px;line-height:14px}
+.nav{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-radius:var(--r-sm);color:var(--text-2)}
+.frame svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.nav.on{background:var(--inset);color:var(--text);font-weight:500;box-shadow:inset 2px 0 0 var(--accent)}
+.nav .count,.nav .num{margin-left:auto}
+.sec{font:500 11px/16px var(--f-mono);color:var(--muted);padding:16px 8px 6px}
+.main{display:grid;grid-template-rows:44px 1fr;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.crumb{color:var(--muted)}.crumb b{color:var(--text);font-weight:500}
+.search{margin-left:auto;display:flex;gap:8px;align-items:center;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--muted);width:270px;white-space:nowrap}
+.kbd{white-space:nowrap}
+.body{padding:16px;display:grid;gap:12px;min-height:0;overflow:hidden;align-content:start}
+.h{display:flex;align-items:center;gap:10px}.h h3{font-size:16px;line-height:24px;margin-right:auto}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+.pn>header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-weight:500}
+.pn>header .num{margin-left:auto}
+.li{display:flex;align-items:center;gap:10px;padding:6px 12px;min-height:44px;border-bottom:1px solid var(--line);line-height:18px}
+.li:last-child{border-bottom:0}
+  .li .sub{color:var(--muted);font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .end{margin-left:auto;display:flex;gap:8px;align-items:center;flex:none}
+.term{background:var(--term);font:400 12px/19px var(--f-mono);padding:12px 14px;color:var(--text);overflow:hidden;white-space:pre-wrap;border-radius:0 0 var(--r) var(--r)}
+.term .d{color:var(--muted)}.term .g{color:var(--s-done)}.term .y{color:var(--accent-text)}.term .b{color:var(--s-thinking)}
+.cur{display:inline-block;width:7px;height:14px;background:var(--s-blocked);vertical-align:-2px;animation:blink 1.1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.meter{height:6px;background:var(--inset);border-radius:3px;overflow:hidden}.meter i{display:block;height:100%;background:var(--text-2)}
+.tk{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;display:grid;gap:8px}
+.tk .row{gap:6px}
+.colh{display:flex;gap:8px;align-items:center;font-weight:500;padding:0 2px 8px}
+.q{border:1px solid var(--line-strong);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow);padding:12px;display:grid;gap:10px}
+.street svg{display:block;width:100%;height:auto;border-radius:0 0 var(--r) var(--r)}
+.street text{font-family:var(--f-ui);font-weight:500;shape-rendering:auto}
+.street text.bn{font-family:var(--f-pixel);font-weight:600}
+.street .star{fill:var(--star)}
+.frame .street svg{stroke:none;stroke-width:1}
+.frame .crew svg *{vector-effect:none}
+.legend{display:flex;gap:4px 14px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.phones{display:flex;gap:24px;flex-wrap:wrap}
+.phone{width:300px;height:620px;border:1px solid var(--line-strong);border-radius:28px;background:var(--bg);box-shadow:6px 6px 0 rgba(26,19,32,.12);overflow:hidden;display:grid;grid-template-rows:auto 1fr 56px;font-size:13px;line-height:20px}
+.phone .ph{padding:14px 16px 10px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;align-items:center;gap:8px;font-weight:500}
+.phone .pb{padding:12px;display:grid;gap:10px;align-content:start;overflow:hidden}
+.phone .pt{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--panel)}
+.phone .pt span{display:grid;place-items:center;font-size:11px;color:var(--muted)}
+.phone .pt span.on{color:var(--text);font-weight:500;box-shadow:inset 0 2px 0 var(--accent)}
+.cap{font-size:13px;line-height:20px;color:var(--muted);max-width:300px;margin-top:10px}
+.browser{border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--panel)}
+.browser .url{font:400 11px/16px var(--f-mono);color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);background:var(--inset)}
+.browser .pg{padding:12px;display:grid;gap:8px}
+.sk{height:8px;border-radius:2px;background:var(--inset)}
+ol.ix{margin:0;padding-left:20px;display:grid;gap:8px;color:var(--text-2)}
+ol.ix b{color:var(--text);font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px/16px var(--f-mono);color:var(--muted)}
+.tw{overflow-x:auto}
+
+/* previews */
+.pvw{display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:minmax(0,1fr);border:1px solid var(--line-strong);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;background:var(--panel);min-height:0;min-width:0}
+.pvbar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.pvnav{display:flex;gap:6px;color:var(--muted)}
+.pvurl{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--inset);font:400 12px/16px var(--f-mono);color:var(--text)}
+.pvurl i{font-style:normal;color:var(--muted)}.pvurl .tag{margin-left:auto}
+.pvseg{display:flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden;font-size:12px;line-height:26px}
+.pvseg>*{padding:0 10px;font-weight:400;color:var(--text-2)}.pvseg b{background:var(--text);color:var(--panel);font-weight:500}
+.pvpage{background:var(--inset);padding:16px;min-height:0;overflow:hidden}
+.pvfoot{display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid var(--line);font-size:12px;line-height:16px;color:var(--text-2)}
+.pvfoot .end{margin-left:auto;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.site{height:100%;background:#fff;color:#1F2A24;border:1px solid rgba(26,19,32,.18);border-radius:4px;font:400 13px/20px var(--f-ui);display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.site .shead{display:flex;gap:20px;align-items:center;padding:12px 24px;border-bottom:1px solid #E6EAE7;color:#7A857F;font-size:12px}
+.site .shead b{font:600 15px/20px var(--f-ui);color:#1F2A24;margin-right:auto}.site .shead .on{color:#1F2A24;font-weight:500;box-shadow:0 13px 0 -11px #2F6F4F}
+.site .sbody{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:24px;padding:20px 24px;align-items:start}
+.site h4{margin:0 0 4px;font:600 20px/28px var(--f-ui)}.site h5{margin:0 0 8px;font:500 13px/20px var(--f-ui)}
+.site .sform{display:grid;gap:12px}.site label{display:grid;gap:4px;font-size:12px;line-height:16px;color:#5C6862}
+.site .fld{height:36px;padding:0 12px;border:1px solid #CFD6D1;border-radius:6px;font:400 13px/34px var(--f-ui);color:#1F2A24;white-space:nowrap;overflow:hidden}
+.site .two{display:grid;grid-template-columns:1fr 110px;gap:12px}
+.site .pay{height:40px;border-radius:6px;background:#2F6F4F;color:#fff;font:500 14px/40px var(--f-ui);text-align:center;margin-top:4px}
+.site .sum{background:#F4F6F4;border-radius:8px;padding:16px}
+.site .it{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #E1E6E2}.site .it div{flex:1;line-height:18px}.site .it small{display:block;color:#7A857F;font-size:11px;line-height:14px}
+.site .th{width:36px;height:36px;border-radius:6px;flex:none}.site em{font-style:normal;font-variant-numeric:tabular-nums}
+.site .ln{display:flex;justify-content:space-between;padding-top:8px;color:#5C6862}.site .ln.tot{color:#1F2A24;font-weight:500;font-size:14px}
+
+/* ---------- the factory ---------- */
+.fgrid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}
+@media(max-width:900px){.fgrid{grid-template-columns:1fr}}
+.factory{border:1px solid var(--line-strong);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;background:var(--sky)}
+.fsvg{display:block;width:100%;height:auto;stroke:none;user-select:none}
+.frame svg.fsvg{width:100%;height:auto;stroke:none;stroke-width:1}
+.frame .fzoom svg.fsvg{height:100%;display:block}
+.fsvg text{font-family:var(--f-ui)}
+.fsvg .k{font-family:var(--f-mono)}
+.fsvg .hit{fill:transparent;cursor:pointer}
+.fsvg .hit:hover{fill:rgba(233,180,60,.14)}
+.fsvg .hit.sel{stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4;fill:rgba(233,180,60,.10)}
+.hud{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hud .sp{margin-left:auto}
+.who{display:grid;gap:12px}
+.who dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;line-height:20px}
+.who dt{color:var(--muted)}.who dd{margin:0}
+.who .sw1{width:36px;height:36px;border-radius:var(--r-sm);border:1px solid var(--line-strong);display:grid;place-items:center}
+.who .sw1 i{width:18px;height:6px;border-radius:2px;background:#151821;box-shadow:inset 5px 0 0 #FFE7A0,inset -5px 0 0 #FFE7A0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="bar"><div class="wrap">
+  <span class="ttl">Design proposal</span>
+  <div class="grp"><span class="seg-l">Theme</span><div class="seg" data-k="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+  <div class="grp"><span class="seg-l">Accent</span><div class="seg" data-k="accent"><button data-v="lemon">Yellow</button><button data-v="coral">Coral</button><button data-v="sky">Teal</button></div></div>
+  <div class="grp"><span class="seg-l">Corners</span><div class="seg" data-k="corners"><button data-v="soft">Soft</button><button data-v="square">Square</button></div></div>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <span class="stamp">For approval · no screen code written</span>
+  <h1>A small factory where your coding agents work the line</h1>
+  <p class="lead col">This page shows how the rebuilt app would look and behave. It keeps the paper surfaces, ink text, yellow accent and hard shadow of the current design system, and rebuilds everything on top of them for the web and the phone. Every picture below is a mock-up made for this proposal, not part of the app. The product is named Warsha (ورشة, "workshop").</p>
+  <div class="dir">
+    <div><b>Product</b>One person runs a team of coding agents across several devices and projects, and watches them work.</div>
+    <div><b>Character</b>Watchful, exact, dry-humoured.</div>
+    <div><b>World</b>A small factory drawn in ink: departments, workstations, a conveyor belt, and a gate that waits for you.</div>
+    <div><b>Rich moment</b>The factory floor. A production line where each agent has a station and tasks travel down the belt as crates.</div>
+    <div><b>Signature</b>The lit screen. A robot's eyes are bright when it works and dim when it waits beside its station.</div>
+  </div>
+</div></header>
+<section style="border-top:0;padding:0 0 8px"><div class="wrap"><div class="card" style="border-color:var(--line-strong);box-shadow:var(--shadow);display:grid;gap:12px">
+  <h3>Adopted on 2026-12-11: the factory is the official direction</h3>
+  <p class="purpose">The design system and the working factory simulation now live on their own pages. This page stays as the record of the proposal and the other screen mock-ups.</p>
+  <div class="row"><a class="btn primary" href="factory.html" style="text-decoration:none">Open the factory simulation</a><a class="btn" href="screens.html" style="text-decoration:none;color:inherit">Open the screens</a><a class="btn" href="design-system.html" style="text-decoration:none;color:inherit">Open the design system</a></div>
+</div></div></section>
+
+<section><div class="wrap">
+  <h2>The factory floor</h2>
+  <p class="lead col">The project is a small factory. Each agent is a robot with its own workstation in its department. Tasks come in as crates on the left, stop at each station to be worked on, wait at the gate for your approval, and ship on the right. This one is running: add a task, click a station, approve at the gate.</p>
+  <div class="fgrid">
+    <div style="display:grid;gap:12px;min-width:0">
+      <div class="factory" id="factory"></div>
+      <div class="hud"><button class="btn primary" id="f-new">New task</button><button class="btn accent" id="f-ok">Approve at the gate</button><span class="badge" id="f-c1"></span><span class="badge" id="f-c2"></span><span class="badge" id="f-c3"></span></div>
+    </div>
+    <div class="card who" id="who"></div>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>A station per agent, named after an animal</h3><p class="purpose">No agent has a human name. Each is named after an animal from Arabic heritage that fits its job: Uqab the eagle leads, Naml the ant builds, Ankabut the spider weaves the web front end, Saluqi the hound hunts bugs, Fil the elephant remembers and writes the docs. A robot steps up to the belt when a crate reaches its station and works on it. When it has nothing to do it steps back beside its machine and waits, eyes dimmed.</p></div>
+    <div class="card"><h3>Tasks are crates</h3><p class="purpose">Each crate carries its ticket key. Where it sits on the line is the task's real stage, so a blocked line is visible at a glance. The gate holds a finished crate until you approve it.</p></div>
+    <div class="card"><h3>Messages fly with Hudhud</h3><p class="purpose">Hudhud, the hoopoe, is the messenger bird of Arabic tradition. When one agent hands off to the next, a small drone of that name flies the note from its station to the other, and the first words appear over the receiver. You see who is talking to whom without opening a terminal.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>What stays from the old design, and what changes</h2>
+  <div class="tw"><table>
+    <tr><th>Kept</th><th>Changed</th><th>Why</th></tr>
+    <tr><td>Paper surfaces and ink text</td><td>Paper is a little less yellow</td><td>Terminals are read for hours; a calmer page tires the eye less</td></tr>
+    <tr><td>Yellow accent</td><td>Used in three places only: the main action, the selection, unread items</td><td>When yellow is rare, it points at what needs you</td></tr>
+    <tr><td>Hard offset shadow, no blur</td><td>Appears only on things you can press or that float</td><td>It becomes a signal for "interactive" instead of decoration</td></tr>
+    <tr><td>Status colours</td><td>Same hues, each paired with the lit-screen shape</td><td>Status is readable without relying on colour alone</td></tr>
+    <tr><td>The idea of watching your agents work</td><td>The top-down office with desks and human characters is gone. A factory floor with robots at workstations takes its place</td><td>Agents are machines, and a production line shows where every task really is. Nothing in it comes from the old app</td></tr>
+    <tr><td>JetBrains Mono</td><td>Interface face becomes IBM Plex Sans; pixel lettering moves to the wordmark only</td><td>Plex has a matching Arabic face; Press Start 2P was hard to read at 8 px</td></tr>
+    <tr><td>1 px borders</td><td>Square corners become 4 to 6 px (switch "Corners" above to compare)</td><td>Softer on touch screens; square remains an option</td></tr>
+  </table></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Colour</h2>
+  <p class="lead col">Tokens are named by role, so dark mode redefines values and nothing else. The values shown follow the theme and accent you pick in the bar above.</p>
+  <div><div class="lbl">Surfaces and text</div><div class="sw" id="sw1"></div></div>
+  <div><div class="lbl">Accent</div><div class="sw" id="sw2"></div></div>
+  <div><div class="lbl">Agent status</div><div class="sw" id="sw3"></div></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Type</h2>
+  <div class="card spec">
+    <small>Title · 22/28 · 600</small><div style="font:600 22px/28px var(--f-ui)">Three agents are working on storefront-api</div>
+    <small>Heading · 16/24 · 500</small><div style="font:500 16px/24px var(--f-ui)">Questions waiting for you</div>
+    <small>Body · 14/20 · 400</small><div style="font:400 14px/20px var(--f-ui)">Naml finished the migration and asked whether to drop the old column.</div>
+    <small>Small · 12/16 · 400</small><div style="font:400 12px/16px var(--f-ui);color:var(--muted)">Updated 2 min ago · 41% of context used</div>
+    <small>Arabic · 14/22</small><div dir="rtl" lang="ar" style="font:400 14px/22px var(--f-ui);letter-spacing:0">ثلاثة وكلاء يعملون الآن على المشروع</div>
+    <small>Mono · 13/20</small><div style="font:400 13px/20px var(--f-mono)">$ pnpm test --filter api  ·  184 passed  ·  12.4s</div>
+    <small>Pixel · wordmark</small><div style="font:600 18px/24px var(--f-pixel)">Warsha · ورشة · Uqab · Naml · Ankabut</div>
+  </div>
+  <p class="note col">Three families: IBM Plex Sans for the interface (with IBM Plex Sans Arabic), JetBrains Mono for terminals and figures, Pixelify Sans for the wordmark. All three are open-licensed and would be bundled with the app. Two weights carry the hierarchy, 400 and 500, with 600 for titles.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Spacing, shape and motion</h2>
+  <div class="grid g3">
+    <div class="card"><div class="lbl">Spacing · 4 px grid</div><div class="space note">
+      <div><i style="width:4px"></i>4 inside controls</div><div><i style="width:8px"></i>8 icon to label</div><div><i style="width:12px"></i>12 inside rows and cards</div><div><i style="width:16px"></i>16 page padding, gaps</div><div><i style="width:24px"></i>24 between groups</div><div><i style="width:40px"></i>40 between sections</div></div></div>
+    <div class="card"><div class="lbl">Shape</div><div class="note">Controls 32 px high, compact 24 px, touch 44 px.<br>Radius 4 px on controls, 6 px on panels.<br>Borders 1 px: a faint line for structure, a strong line for anything pressable.<br>One shadow: 3 px down and right, no blur.</div></div>
+    <div class="card"><div class="lbl">Motion</div><div class="note">90 ms for hover and press, 160 ms for panels that open.<br>A button lifts 1 px on hover and sinks 1 px on press.<br>Only state moves: a crate on the belt, a robot stepping up, a drone carrying a note.<br>Everything stops when the system asks for reduced motion.</div><div class="row" style="margin-top:12px"><button class="btn">Hover and press me</button></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Components</h2>
+  <p class="lead col">Each one is live: hover, press and tab through them.</p>
+  <div class="grid g2">
+    <div class="card"><div class="lbl">Buttons</div><div class="row"><button class="btn primary">Add agent</button><button class="btn accent">Approve</button><button class="btn">Open preview</button><button class="btn ghost">Cancel</button><button class="btn danger">Stop agent</button><button class="btn sm">Retry</button></div><p class="purpose">Ink for the main action of a screen, yellow only for answering an agent, outline for everything else. One main action per screen.</p></div>
+    <div class="card"><div class="lbl">Status</div><div class="row"><span class="badge"><i class="scr"></i>Idle</span><span class="badge"><i class="scr on thinking"></i>Thinking</span><span class="badge"><i class="scr on working"></i>Working</span><span class="badge"><i class="scr on waiting"></i>Waiting for you</span><span class="badge"><i class="scr on blocked"></i>Blocked</span><span class="badge"><i class="scr on done"></i>Done</span></div><p class="purpose">The lit screen. Off means the agent is idle, on means it is active, and the colour says what kind of active. The same shape appears in lists, tabs and the phone, and the robots' eyes repeat it.</p></div>
+    <div class="card"><div class="lbl">Agent row</div><div class="pn"><div class="li"><i class="scr on working"></i><span class="av" style="background:#9CC3E6">S</span><div style="min-width:0"><div>Naml <span class="tag">Backend</span></div><div class="sub">Running the test suite</div></div><div class="end"><span class="num">41%</span><span class="tag">Claude Code</span></div></div><div class="li"><i class="scr on waiting"></i><span class="av" style="background:#E7B6C9">I</span><div style="min-width:0"><div>Ankabut <span class="tag">Frontend</span></div><div class="sub">Asked: keep the old checkout page?</div></div><div class="end"><span class="count">1</span><span class="tag">Codex</span></div></div></div><p class="purpose">One line per agent: status, face, name and role, what it is doing now, context used, engine. A yellow count means it needs you.</p></div>
+    <div class="card"><div class="lbl">Question card</div><div class="q"><div class="row"><i class="scr on waiting"></i><b style="font-weight:500">Ankabut asks</b><span class="num" style="margin-left:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn accent">Remove it</button><button class="btn">Keep behind flag</button><button class="btn ghost">Reply</button></div></div><p class="purpose">How an agent reaches you. It floats (the shadow), offers the agent's choices as buttons, and can be answered from the phone.</p></div>
+    <div class="card"><div class="lbl">Task card</div><div class="tk" style="max-width:280px"><div class="row"><span class="tag">API-14</span><span class="num" style="margin-left:auto">2 files</span></div><div>Move sessions table to the new schema</div><div class="row"><i class="scr on working"></i><span class="av" style="background:#9CC3E6">S</span><span class="note">Naml</span></div></div><p class="purpose">A unit of work on the board: its key, title, who has it and that agent's live status. Drag it between columns.</p></div>
+    <div class="card"><div class="lbl">Inputs, keys and tags</div><div class="row"><input class="inp" id="demo-inp" value="storefront-api" aria-label="Project name"><span class="kbd">Ctrl</span><span class="kbd">K</span><span class="tag">Claude Code</span><span class="count">3</span></div><p class="purpose">Fields share the button height. Keycaps mark shortcuts, mono tags mark facts (engine, ticket key), and the yellow count marks things waiting.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Navigation and layout</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Desktop and wide browser</h3><ol class="ix" style="margin-top:10px">
+      <li><b>Sidebar, 224 px.</b> Device and project switcher at the top, then the project's sections, then its agents with live status.</li>
+      <li><b>Top bar, 44 px.</b> Where you are, and a search that is also the command palette.</li>
+      <li><b>Main area.</b> One job per screen. Lists on the left, detail on the right when there is room.</li>
+      <li><b>Questions float.</b> A new question slides in at the bottom right on any screen.</li></ol></div>
+    <div class="card"><h3>Phone</h3><ol class="ix" style="margin-top:10px">
+      <li><b>Four tabs at the bottom:</b> Home, Agents, Questions, Previews. Everything else sits under Home.</li>
+      <li><b>One column.</b> The sidebar becomes a sheet opened from the project name.</li>
+      <li><b>Touch targets 44 px.</b> Answers and approvals are full-width buttons in thumb reach.</li>
+      <li><b>The terminal is read-first.</b> Output fills the screen; the composer is one line that grows.</li></ol></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Screens at desktop width</h2>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="fw" id="fw"><div class="frame" id="frame"></div></div>
+  <p class="note col" id="shotnote"></p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Screens at phone width</h2>
+  <div class="phones">
+    <div><div class="phone">
+      <div class="ph"><i class="scr on waiting"></i>Questions<span class="count" style="margin-left:auto">2</span></div>
+      <div class="pb">
+        <div class="q"><div class="row"><span class="av" style="background:#E7B6C9">I</span><b style="font-weight:500">Ankabut</b><span class="num" style="margin-left:auto">2 min</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><button class="btn accent" style="height:44px;justify-content:center">Remove it</button><button class="btn" style="height:44px;justify-content:center">Keep behind flag</button></div>
+        <div class="q"><div class="row"><span class="av" style="background:#9CC3E6">S</span><b style="font-weight:500">Naml wants to run</b></div><div class="mono" style="background:var(--inset);padding:8px;border-radius:4px">git push origin feat/sessions</div><div class="row"><button class="btn accent" style="height:44px;flex:1;justify-content:center">Allow once</button><button class="btn" style="height:44px;flex:1;justify-content:center">Deny</button></div></div>
+        <div class="note">Laptop · storefront-api</div>
+      </div>
+      <div class="pt"><span>Home</span><span>Agents</span><span class="on">Questions</span><span>Previews</span></div>
+    </div><p class="cap">Answer and approve. This is the reason to open the app on a phone, so it gets the most direct layout.</p></div>
+
+    <div><div class="phone">
+      <div class="ph"><span class="av" style="background:#9CC3E6">S</span>Naml<span class="badge" style="margin-left:auto"><i class="scr on working"></i>Working</span></div>
+      <div class="pb" style="padding:0;grid-template-rows:1fr auto">
+        <div class="term" style="border-radius:0;font-size:11px;line-height:17px"><span class="d">naml · storefront-api · claude code</span>
+<span class="b">●</span> Reading db/schema.ts
+<span class="b">●</span> Editing db/migrations/0042.sql
+<span class="y">$</span> pnpm test --filter api
+ <span class="g">✓</span> sessions.create (41 ms)
+ <span class="g">✓</span> sessions.expire (12 ms)
+ <span class="g">✓</span> sessions.migrate (230 ms)
+<span class="d">184 passed · 12.4s</span>
+<span class="b">●</span> Writing summary for Uqab<span class="cur"></span></div>
+        <div style="padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:8px;background:var(--panel)"><input class="inp" id="ph-inp" style="flex:1;height:40px" placeholder="Message Naml" aria-label="Message Naml"><button class="btn primary" style="height:40px">Send</button></div>
+      </div>
+      <div class="pt"><span>Home</span><span class="on">Agents</span><span>Questions</span><span>Previews</span></div>
+    </div><p class="cap">Watch one agent. Output first, a one-line composer below, status always in the header.</p></div>
+
+    <div><div class="phone">
+      <div class="ph">Previews<span class="tag" style="margin-left:auto">Laptop</span></div>
+      <div class="pb">
+        <div class="browser"><div class="url">localhost:3000 on Laptop · private</div><div class="pg"><div style="font:600 15px/20px var(--f-ui)">Checkout</div><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div><div style="height:72px;border:1px dashed var(--line-strong);border-radius:4px;display:grid;place-items:center" class="note">the site the agent is building</div><div class="sk" style="width:40%"></div></div></div>
+        <div class="pn"><div class="li"><i class="scr on done"></i><div><div>:3000 <span class="tag">web</span></div><div class="sub">Only your devices</div></div><div class="end"><button class="btn sm">Share</button></div></div><div class="li"><i class="scr"></i><div><div>:8787 <span class="tag">api</span></div><div class="sub">Not forwarded</div></div><div class="end"><button class="btn sm">Open</button></div></div></div>
+      </div>
+      <div class="pt"><span>Home</span><span>Agents</span><span>Questions</span><span class="on">Previews</span></div>
+    </div><p class="cap">See what an agent built. A port on your computer opens on the phone, private until you share it.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Interactions that make it feel alive</h2>
+  <div class="grid g3">
+    <div class="card"><h3>The floor reports real state</h3><p class="purpose">A robot steps up and works when a crate reaches its station, then steps back and waits. A crate's place on the belt is the task's stage. The gate lamp blinks when something needs your approval.</p></div>
+    <div class="card"><h3>Command palette</h3><p class="purpose"><span class="kbd">Ctrl</span> <span class="kbd">K</span> opens one box that finds agents, tasks and projects and runs actions such as "stop all" or "open preview 3000".</p></div>
+    <div class="card"><h3>Peek without leaving</h3><p class="purpose">Hover an agent anywhere to see its last lines of output. Hold a task to see who touched it.</p></div>
+    <div class="card"><h3>Pair with a code</h3><p class="purpose">A new device shows a QR. Scan it with a paired phone and the device appears in your list, with what it is allowed to do.</p></div>
+    <div class="card"><h3>Answer from the lock screen</h3><p class="purpose">A question arrives as a notification with the agent's choices as buttons.</p></div>
+    <div class="card"><h3>Drag to assign</h3><p class="purpose">Drop a task on an agent in the sidebar or on its station to hand it over.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>What I need you to approve</h2>
+  <ol class="ix col">
+    <li><b>Direction.</b> Paper and ink, quiet chrome, the factory floor as the one colourful surface.</li>
+    <li><b>Accent.</b> Yellow, coral or teal. Try them in the bar at the top.</li>
+    <li><b>Corners.</b> Soft (4 to 6 px) or square as in the old design.</li>
+    <li><b>Type.</b> IBM Plex Sans, JetBrains Mono, Pixelify Sans.</li>
+    <li><b>Signature.</b> The lit screen as status shape and app mark.</li>
+    <li><b>Navigation.</b> Sidebar on desktop, four bottom tabs on the phone.</li>
+    <li><b>Components and screens.</b> Anything to add, remove or change in what is shown here.</li>
+  </ol>
+  <p class="note col">Not shown yet: add and edit agent, usage and limits, settings, onboarding, pairing, the agent browser view, and the empty, loading, error and offline states. They would follow the same system once the direction is approved. The factory is drawn in code for this proposal and is not final art.</p>
+</div></section>
+
+<script>
+const R=document.documentElement;
+const state={theme:matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light',accent:'lemon',corners:'soft'};
+if(R.dataset.theme)state.theme=R.dataset.theme;
+function apply(){R.dataset.theme=state.theme;R.dataset.accent=state.accent;R.dataset.corners=state.corners;
+  document.querySelectorAll('.seg').forEach(s=>s.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===state[s.dataset.k])));
+  swatches();drawFloors();}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{state[b.parentElement.dataset.k]=b.dataset.v;apply();});
+
+function swatches(){const cs=getComputedStyle(R);
+  const fill=(id,list)=>{document.getElementById(id).innerHTML=list.map(([v,n])=>`<div><i style="background:var(--${v})"></i><span>${n}</span><code>${cs.getPropertyValue('--'+v).trim()}</code></div>`).join('');};
+  fill('sw1',[['bg','Page'],['panel','Panel'],['inset','Inset, hover'],['term','Terminal'],['text','Text'],['text-2','Secondary text'],['muted','Muted text']]);
+  fill('sw2',[['accent','Accent'],['on-accent','Text on accent'],['accent-text','Accent as text'],['accent-soft','Accent tint']]);
+  fill('sw3',[['s-idle','Idle'],['s-thinking','Thinking'],['s-working','Working'],['s-waiting','Waiting for you'],['s-blocked','Blocked'],['s-done','Done']]);}
+
+/* ---------- mock screens ---------- */
+const ic={home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>',agents:'<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.400M10.5 4.200a2 2 0 010 3.600M12 10c1.1.500 1.7 1.5 2 3"/>',board:'<rect x="2.5" y="3" width="3" height="10"/><rect x="6.5" y="3" width="3" height="6"/><rect x="10.5" y="3" width="3" height="8"/>',ask:'<path d="M3 3.500h10v7H8l-3 2.500v-2.500H3z"/>',globe:'<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.500c2 2 2 9 0 11M8 2.500c-2 2-2 9 0 11"/>',gauge:'<path d="M3 12a5.5 5.5 0 1110 0M8 12l2.5-4"/>',book:'<path d="M3 3h4.500v10H3zM8.5 3H13v10H8.500z"/>',gear:'<circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.800l1.4 1.400M10.8 10.800l1.4 1.400M3.8 12.200l1.4-1.400M10.8 5.200l1.4-1.4"/>',dev:'<rect x="2.5" y="3" width="11" height="7.5"/><path d="M6 13h4M8 10.500V13"/>',search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>'};
+const svg=n=>`<svg viewBox="0 0 16 16">${ic[n]}</svg>`;
+const agents=[['Uqab','Lead','#F0CF7A','thinking','Splitting API-14 into three tasks','28%','Claude Code'],['Naml','Backend','#9CC3E6','working','Running the test suite','41%','Claude Code'],['Ankabut','Frontend','#E7B6C9','waiting','Asked: keep the old checkout page?','63%','Codex'],['Saluqi','Tests','#A9D3B0','working','Writing cases for sessions.expire','17%','Claude Code'],['Fil','Docs','#C9BCE8','','Idle since 14:02','8%','Codex']];
+const scr=s=>`<i class="scr ${s?'on '+s:''}"></i>`;
+const av=a=>`<span class="av" style="background:${a[2]}">${a[0][0]}</span>`;
+function shell(active,crumb,body){const nav=[['home','Home','home'],['agents','Agents','agents','5'],['board','Tasks','board','12'],['ask','Questions','ask','2!'],['globe','Previews','previews','1'],['gauge','Usage','usage'],['book','Memory','memory']];
+  return `<aside class="side"><div class="brand"><span class="mark"><i></i></span>Warsha</div>
+  <div class="sw-proj">${svg('dev')}<div style="min-width:0"><div style="font-weight:500">storefront-api</div><small>Laptop · 3 projects</small></div></div>
+  ${nav.map(n=>`<div class="nav ${n[2]===active?'on':''}">${svg(n[0])}${n[1]}${n[3]?(n[3].endsWith('!')?`<span class="count">${n[3][0]}</span>`:`<span class="num">${n[3]}</span>`):''}</div>`).join('')}
+  <div class="sec">Agents</div>${agents.map(a=>`<div class="nav">${scr(a[3])}${a[0]}<span class="num">${a[1]}</span></div>`).join('')}
+  <div style="margin-top:auto"><div class="nav">${svg('dev')}Devices<span class="num">3</span></div><div class="nav">${svg('gear')}Settings</div></div></aside>
+  <div class="main"><div class="top"><span class="crumb">${crumb}</span><div class="search">${svg('search').replace('<svg','<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"')}Search or run a command<span class="kbd" style="margin-left:auto">Ctrl K</span></div><span class="badge">${scr('working')}3 working</span></div><div class="body">${body}</div></div>`;}
+const rows=l=>l.map(a=>`<div class="li">${scr(a[3])}${av(a)}<div style="min-width:0"><div>${a[0]} <span class="tag">${a[1]}</span></div><div class="sub">${a[4]}</div></div><div class="end"><span class="num">${a[5]}</span><span class="tag">${a[6]}</span></div></div>`).join('');
+const qcard=`<div class="q"><div class="row">${scr('waiting')}<b style="font-weight:500">Ankabut asks</b><span class="num" style="margin-left:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn accent">Remove it</button><button class="btn">Keep behind flag</button></div></div>`;
+function street(){const W=592,H=236,G=214,fh=62,ww=34,wh=26,gap=10;let o=`<rect width="${W}" height="${H}" fill="var(--sky)"/>`;
+  [[40,18],[150,30],[300,14],[330,52],[500,24],[560,70],[470,60],[220,8]].forEach(([x,y])=>o+=`<rect x="${x}" y="${y}" width="2" height="2" class="star"/>`);
+  o+=`<rect y="${G}" width="${W}" height="${H-G}" fill="var(--ground)"/><rect y="${G}" width="${W}" height="1.5" fill="var(--line-strong)"/>`;
+  const C={thinking:'var(--s-thinking)',working:'var(--s-working)',waiting:'var(--s-waiting)',blocked:'var(--s-blocked)'};
+  function bld(x,w,name,floors,off){const top=G-floors.length*fh;let b=`<text x="${x}" y="${top-12}" font-size="13" class="bn" fill="var(--text)">${name}</text>`
+    +`<rect x="${x}" y="${top}" width="${w}" height="${G-top}" fill="var(--wall)" stroke="var(--line-strong)"/><rect x="${x-4}" y="${top-6}" width="${w+8}" height="6" fill="var(--wall-2)" stroke="var(--line-strong)"/>`;
+    floors.forEach((f,i)=>{const y=top+i*fh;let g='';
+      if(f.cur)g+=`<rect x="${x+2}" y="${y+2}" width="${w-4}" height="${fh-4}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>`;
+      else if(i)g+=`<rect x="${x}" y="${y}" width="${w}" height="1" fill="var(--line-strong)"/>`;
+      g+=`<text x="${x+w-9}" y="${y+13}" text-anchor="end" font-size="9" fill="var(--text-2)">${f.name}</text>`;
+      f.win.forEach((a,j)=>{const wx=x+10+j*(ww+gap),wy=y+18,s=a[1],lit=s&&!off;
+        g+=`<rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="var(--wall-2)" stroke="var(--line-strong)"/><rect x="${wx+3}" y="${wy+3}" width="${ww-6}" height="${wh-6}" fill="${lit?'var(--glass-on)':'var(--glass-off)'}"/><rect x="${wx+ww/2-1}" y="${wy+3}" width="2" height="${wh-6}" fill="var(--wall-2)"/>`;
+        if(lit)g+=`<rect x="${wx}" y="${wy+wh}" width="${ww}" height="4" fill="${C[s]}"/>`;
+        if(s==='waiting')g+=`<rect x="${wx+19}" y="${wy+5}" width="10" height="10" fill="var(--accent)" stroke="var(--text)" stroke-width="1"/>`;
+        if(a[0])g+=`<text x="${wx+ww/2}" y="${wy+wh+15}" text-anchor="middle" font-size="9" fill="var(--text)">${a[0]}</text>`;});
+      if(f.cur){const x1=x+10+ww/2,x2=x+10+2*(ww+gap)+ww/2,my=y+11;for(let d=x1;d<=x2;d+=6)g+=`<rect x="${d}" y="${my}" width="2" height="2" fill="var(--text)"/>`;
+        const ex=(x1+x2)/2-7;g+=`<rect x="${ex}" y="${my-5}" width="14" height="10" fill="var(--panel)" stroke="var(--text)"/><path d="M${ex} ${my-5}l7 5 7-5" fill="none" stroke="var(--text)"/>`;}
+      b+=`<g${f.cur||off?'':' opacity=".7"'}>${g}</g>`;});
+    return off?`<g opacity=".5">${b}</g>`:b;}
+  o+=bld(24,250,'Laptop',[{name:'storefront-api',cur:1,win:[['Naml','working'],['Saluqi','working'],['Uqab','thinking'],['Ankabut','waiting'],['Fil','']]},{name:'mobile-app',win:[['',''],['','waiting'],['','']]},{name:'docs-site',win:[['',''],['','']]}]);
+  o+=bld(318,162,'Workstation',[{name:'ml-experiments',win:[['','working'],['','working'],['','']]},{name:'infra',win:[['',''],['','']]}]);
+  o+=bld(492,56,'Build server',[{name:'nightly',win:[['','']]}],1);
+  o+=`<text x="520" y="${G+15}" text-anchor="middle" font-size="9" fill="var(--muted)">offline</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges">${o}</svg>`;}
+
+/* ---------- the factory ---------- */
+const Factory=(()=>{
+ const GX=14.8,GY=7,ox=GY*32+18,oy=104,ZH=30,W=ox+GX*32+18,H=oy+(GX+GY)*16+16,INK='stroke="#1A1320" stroke-width="1" stroke-linejoin="round"';
+ const P=(x,y,z=0)=>[ox+(x-y)*32,oy+(x+y)*16-z*ZH];
+ const pts=a=>a.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+ const poly=(a,fill,extra=INK)=>`<polygon points="${pts(a)}" fill="${fill}" ${extra}/>`;
+ const mix=(hex,to,t)=>{const n=parseInt(hex.slice(1),16);return '#'+[n>>16,n>>8&255,n&255].map(v=>Math.round(v+(to-v)*t).toString(16).padStart(2,'0')).join('');};
+ const prism=(x,y,z,w,d,h,c)=>poly([P(x+w,y,z+h),P(x+w,y+d,z+h),P(x+w,y+d,z),P(x+w,y,z)],mix(c,0,.24))+poly([P(x,y+d,z+h),P(x+w,y+d,z+h),P(x+w,y+d,z),P(x,y+d,z)],c)+poly([P(x,y,z+h),P(x+w,y,z+h),P(x+w,y+d,z+h),P(x,y+d,z+h)],mix(c,255,.22));
+ const onL=(x,y,z,w,d,h,u0,u1,v0,v1)=>[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>P(x+u*w,y+d,z+h-v*h));
+ const onR=(x,y,z,w,d,h,u0,u1,v0,v1)=>[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>P(x+w,y+u*d,z+h-v*h));
+ const onT=(x,y,z,w,d,h,u0,u1,v0,v1)=>[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>P(x+u*w,y+v*d,z+h));
+ const quad=(x0,y0,x1,y1,z=0)=>[P(x0,y0,z),P(x1,y0,z),P(x1,y1,z),P(x0,y1,z)];
+ const NONE='stroke="none"';
+ const BELT_Y=4.25,BELT_W=.8,BELT_Z=.34;
+ const BOTS=[{n:'Uqab',r:'Lead',dept:'Planning',c:'#E9B43C',sx:2.0,eng:'Claude Code',verb:'Planning'},
+  {n:'Naml',r:'Backend',dept:'Build',c:'#5B8DEF',sx:4.6,eng:'Claude Code',verb:'Building'},
+  {n:'Ankabut',r:'Frontend',dept:'Build',c:'#E56B9A',sx:6.4,eng:'Codex',verb:'Building'},
+  {n:'Saluqi',r:'Tests',dept:'Test',c:'#4FB286',sx:8.6,eng:'Claude Code',verb:'Testing'},
+  {n:'Fil',r:'Docs',dept:'Docs',c:'#9A7BE0',sx:10.4,eng:'Codex',verb:'Documenting'}];
+ const GATE=12.3,SHIP=13.65,DUR=[1.6,3.2,2.0,1.4];
+ const ZONES=[['Planning',1.0,3.2],['Build',3.6,7.4],['Test',7.7,9.5],['Docs',9.6,11.2],['Review',11.4,13.0],['Shipping',13.1,14.6]];
+ /* ----- static art ----- */
+ function back(){let o=poly(quad(0,0,GX,GY),'var(--ground)');
+  for(let x=1;x<GX;x++)o+=`<path d="M${pts([P(x,0),P(x,GY)]).replace(' ','L')}" stroke="#1A1320" stroke-opacity=".07" fill="none"/>`;
+  for(let y=1;y<GY;y++)o+=`<path d="M${pts([P(0,y),P(GX,y)]).replace(' ','L')}" stroke="#1A1320" stroke-opacity=".07" fill="none"/>`;
+  ZONES.forEach(([n,a,b],i)=>{o+=poly(quad(a,.9,b,6.7),i%2?'rgba(26,19,32,.035)':'rgba(255,255,255,.16)','stroke="#1A1320" stroke-opacity=".28" stroke-dasharray="4 4"');
+   const[tx,ty]=P(a+.15,6.45);o+=`<text transform="matrix(.894 .447 -.894 .447 ${tx} ${ty})" font-size="13" font-weight="600" fill="var(--text)" opacity=".5">${n}</text>`;});
+  o+=poly([P(0,0,0),P(GX,0,0),P(GX,0,2.3),P(0,0,2.3)],'var(--wall)')+poly([P(0,0,0),P(0,GY,0),P(0,GY,2.3),P(0,0,2.3)],'var(--wall-2)');
+  for(let x=1.2;x<GX-1;x+=2.2)o+=poly([P(x,0,.9),P(x+1.3,0,.9),P(x+1.3,0,1.9),P(x,0,1.9)],'var(--sky)')+`<path d="M${pts([P(x+.65,0,.9),P(x+.65,0,1.9)]).replace(' ','L')}" stroke="#1A1320"/>`;
+  for(let y=1.2;y<GY-1;y+=2.6)o+=poly([P(0,y,.9),P(0,y+1.4,.9),P(0,y+1.4,1.9),P(0,y,1.9)],'var(--sky)');
+  /* planning: desk and wall screen */
+  o+=prism(1.35,1.7,0,1.3,.75,.5,'#C9A97A')+prism(1.5,1.72,.5,1.0,.12,.82,'#2B2F3D')+poly(onL(1.5,1.72,.5,1.0,.12,.82,.07,.93,.1,.9),'#9FD8E3')
+   +[.25,.42,.59,.76].map((v,i)=>poly(onL(1.5,1.72,.5,1.0,.12,.82,.14,[.8,.6,.72,.5][i],v-.04,v+.04),'#2B2F3D',NONE)).join('')
+   +[['#E9B43C',.2],['#E56B9A',.5],['#5B8DEF',.8]].map(([c,u])=>poly([P(.9+u*.2,0,1.3),P(1.1+u*.2,0,1.3),P(1.1+u*.2,0,1.05),P(.9+u*.2,0,1.05)],c)).join('');
+  /* build A: press with stack */
+  o+=prism(4.0,1.4,0,1.25,1.15,1.05,'#7E8AA8')+prism(4.15,1.55,1.05,.32,.32,.75,'#5D6680')+prism(4.7,1.6,1.05,.4,.7,.22,'#5D6680')+poly(onL(4.0,1.4,0,1.25,1.15,1.05,.12,.55,.2,.5),'#20232E')
+   +poly(onL(4.0,1.4,0,1.25,1.15,1.05,.66,.88,.62,.8),'#C9423F');
+  /* build B: lathe with dial */
+  o+=prism(5.8,1.5,0,1.25,1.05,.85,'#B98FA8')+prism(5.9,1.6,.85,.5,.5,.5,'#96708A')+prism(6.6,1.7,.85,.3,.6,.18,'#96708A');
+  {const[cx,cy]=P(6.42,2.55,.45);o+=`<ellipse cx="${cx}" cy="${cy}" rx="13" ry="14" transform="skewY(26.565)" transform-origin="${cx} ${cy}" fill="#F4EFE0" ${INK}/>`;}
+  /* test: console and back post of the scanner arch */
+  o+=prism(8.0,1.7,0,1.25,.8,.75,'#7FAE92')+poly(onL(8.0,1.7,0,1.25,.8,.75,.1,.6,.18,.6),'#20232E')+prism(8.5,BELT_Y-.28,0,.2,.2,1.35,'#4A5062');
+  /* docs: printer with paper */
+  o+=prism(9.8,1.7,0,1.25,.9,.65,'#A99AD6')+prism(10.0,1.85,.65,.85,.55,.14,'#F8F5EA')+prism(10.05,2.6,.2,.75,.3,.05,'#F8F5EA')+poly(onL(9.8,1.7,0,1.25,.9,.65,.12,.88,.25,.45),'#20232E');
+  /* gate back post, plants */
+  o+=prism(GATE+.25,BELT_Y-.26,0,.16,.16,1.0,'#4A5062');
+  [[.5,.6],[13.6,.7],[3.0,1.2]].forEach(([x,y])=>{o+=prism(x,y,0,.4,.4,.35,'#B5744F');const[cx,cy]=P(x+.2,y+.2,.75);o+=`<ellipse cx="${cx}" cy="${cy}" rx="13" ry="12" fill="#5CA97A" ${INK}/><ellipse cx="${cx-5}" cy="${cy-8}" rx="8" ry="7" fill="#6DBB8B" ${INK}/>`;});
+  return o;}
+ const beltBody=()=>prism(.2,BELT_Y,0,SHIP+.15,BELT_W,BELT_Z,'#565C6E')+prism(.2,BELT_Y+BELT_W-.08,BELT_Z,SHIP+.15,.08,.06,'#3A3F50');
+ function front(){let o=prism(8.5,BELT_Y+BELT_W+.08,0,.2,.2,1.35,'#4A5062')+prism(8.5,BELT_Y-.28,1.35,.2,BELT_W+.56,.14,'#4A5062');
+  o+=prism(GATE+.25,BELT_Y+BELT_W+.1,0,.16,.16,1.0,'#4A5062');
+  o+=prism(11.9,5.75,0,1.0,.75,.62,'#C9A97A')+prism(12.18,5.95,.62,.44,.36,.12,'#20232E');
+  o+=prism(13.7,BELT_Y-.15,0,.95,1.1,.14,'#A98456');
+  return o;}
+ /* ----- state ----- */
+ let S,sel=0,nextNum=21,onChange=()=>{};
+ function reset(){S={t:0,shipped:3,gateOpen:0,crates:[{key:'API-14',x:4.6,st:1,t:1.1,b:1},{key:'API-15',x:8.6,st:2,t:.6,b:1},{key:'WEB-7',x:GATE,st:4,t:0,b:2}],drones:[],
+   bots:BOTS.map((b,i)=>({x:b.sx+.9,y:2.95,busy:false,done:[2,3,2,3,1][i],task:'',say:'',sayT:0})),smoke:[],alt:0};}
+ const stopOf=c=>[2.0,BOTS[c.b].sx,8.6,10.4,GATE,SHIP][c.st];
+ const botOf=c=>[0,c.b,3,4,-1,-1][c.st];
+ const say=(i,text)=>{S.bots[i].say=text;S.bots[i].sayT=2.6;};
+ function spawn(){if(S.crates.length>=5||S.crates.some(c=>c.x<1.1))return false;const pre=['API','WEB','API','DOC'][nextNum%4];S.alt^=1;S.crates.push({key:pre+'-'+(nextNum++),x:.3,st:0,t:0,b:1+S.alt});return true;}
+ function approve(){const c=S.crates.find(c=>c.st===4&&c.x>=GATE-.01);if(!c)return false;c.st=5;c.t=0;S.gateOpen=2.2;return true;}
+ function step(dt){S.t+=dt;S.gateOpen=Math.max(0,S.gateOpen-dt);S.bots.forEach(b=>{b.busy=false;b.task='';b.sayT=Math.max(0,b.sayT-dt);});
+  const cs=S.crates.slice().sort((a,b)=>b.x-a.x);
+  cs.forEach((c,k)=>{const tgt=stopOf(c),ahead=cs[k-1],lim=ahead?ahead.x-.8:99,bi=botOf(c);
+   if(c.x<tgt-.001){c.x=Math.max(c.x,Math.min(tgt,lim,c.x+1.5*dt));if(bi>=0&&c.x>tgt-1.6)S.bots[bi].task=c.key;}
+   else if(c.st<4){const b=S.bots[bi];b.busy=true;b.task=c.key;c.t+=dt;if(c.st===1&&Math.random()<dt*5)S.smoke.push({x:BOTS[bi].sx-.3,t:0});
+     if(c.t>=DUR[c.st]){b.done++;const nx=[c.b,3,4,-1][c.st];c.st++;c.t=0;if(nx>=0){S.drones.push({a:bi,b:nx,t:0,key:c.key});}else say(bi,c.key+' needs your approval');onChange();}}
+   else if(c.st===4){c.t+=dt;if(c.t>16)approve();}
+   else{S.crates.splice(S.crates.indexOf(c),1);S.shipped++;onChange();}});
+  S.bots.forEach((b,i)=>{const tx=b.task?BOTS[i].sx-.27:BOTS[i].sx+.9,ty=b.task?3.42:2.95,k=Math.min(1,dt*5);b.x+=(tx-b.x)*k;b.y+=(ty-b.y)*k;});
+  S.drones=S.drones.filter(d=>{d.t+=dt/1.1;if(d.t>=1){say(d.b,BOTS[d.a].n+': '+d.key+' is yours');return false;}return true;});
+  S.smoke=S.smoke.filter(m=>(m.t+=dt)<1.4);
+  if(S.t-(S.last||0)>8&&S.crates.length<3){S.last=S.t;spawn();}}
+ /* ----- dynamic art ----- */
+ function robot(i){const b=BOTS[i],r=S.bots[i],x=r.x,y=r.y,work=r.busy,z=work?0:Math.sin(S.t*2+i)*.02,c=b.c,eye=work?'#FFE7A0':(r.task?'#D8D2BD':'#7D8496');
+  const blink=((S.t+i*.9)%4.2)<.12&&!work;const[sx,sy]=P(x+.33,y+.33,0);
+  let o=`<ellipse cx="${sx}" cy="${sy}" rx="21" ry="10" fill="#1A1320" opacity=".2"/>`+prism(x+.09,y+.09,z,.36,.36,.14,'#4A4F60');
+  o+=prism(x,y,z+.14,.54,.54,.58,c)+poly(onL(x,y,z+.14,.54,.54,.58,.3,.7,.3,.55),'#1A1320')+poly(onL(x,y,z+.14,.54,.54,.58,.36,.48,.36,.49),work?'#FFE7A0':'#4A4F60',NONE);
+  if(work){const a=.14+Math.abs(Math.sin(S.t*9+i))*.16;o+=prism(x+.03,y+.54,z+.26+a,.13,.34,.12,'#8E94A8')+prism(x+.38,y+.54,z+.46-a*.8,.13,.34,.12,'#8E94A8');}
+  const hx=x-.05,hy=y-.05,hz=z+.76;o+=prism(hx,hy,hz,.64,.64,.48,c)+poly(onL(hx,hy,hz,.64,.64,.48,.1,.9,.16,.84),'#151821');
+  o+=blink?poly(onL(hx,hy,hz,.64,.64,.48,.24,.76,.48,.56),eye,NONE):poly(onL(hx,hy,hz,.64,.64,.48,.24,.42,.34,.68),eye,NONE)+poly(onL(hx,hy,hz,.64,.64,.48,.58,.76,.34,.68),eye,NONE);
+  const[ax,ay]=P(hx+.32,hy+.32,hz+.48);o+=`<path d="M${ax} ${ay}v-9" stroke="#1A1320" stroke-width="1.5"/><circle cx="${ax}" cy="${ay-11}" r="3" fill="${work?'#FFE7A0':c}" ${INK}/>`;
+  const[tx,ty]=P(x+.27,y+.27,z+1.92),w=b.n.length*6.4+22;o+=`<rect x="${tx-w/2}" y="${ty-9}" width="${w}" height="17" rx="5" fill="var(--panel)" ${INK}/><circle cx="${tx-w/2+9}" cy="${ty-.500}" r="3.2" fill="${work?'var(--s-working)':r.task?'var(--s-thinking)':'var(--s-idle)'}"/><text x="${tx+5}" y="${ty+3.5}" text-anchor="middle" font-size="10.5" font-weight="500" fill="var(--text)">${b.n}</text>`;
+  return o;}
+ function crate(c){const x=c.x-.28,y=BELT_Y+.12,col=c.st===4?'#E9B43C':'#D2A86A';let o=prism(x,y,BELT_Z,.56,.56,.44,col)+`<path d="M${pts(onT(x,y,BELT_Z,.56,.56,.44,.5,.5,0,1).slice(0,3).filter((_,i)=>i!==1)).replace(' ','L')}" stroke="#1A1320" stroke-opacity=".5"/>`;
+  const[tx,ty]=P(x+.28,y+.56,BELT_Z+.17);o+=`<text class="k" transform="translate(${tx} ${ty}) skewY(26.565)" text-anchor="middle" font-size="7.5" font-weight="500" fill="#1A1320">${c.key}</text>`;
+  const bi=botOf(c);if(bi>=0&&S.bots[bi].busy&&c.x>=stopOf(c)-.01){const f=(S.t*6)%1;[[.1,.3],[.45,.1],[.3,.5]].forEach(([u,v],j)=>{const[px,py]=P(x+u,y+.56+.02,BELT_Z+.44+((f+j*.33)%1)*.35);o+=`<circle cx="${px}" cy="${py}" r="${1.6*(1-((f+j*.33)%1))+.6}" fill="#FFE7A0"/>`;});
+   const pr=Math.min(1,c.t/DUR[c.st]),[bx,by]=P(c.x,BELT_Y+.4,BELT_Z+1.0);o+=`<rect x="${bx-18}" y="${by}" width="36" height="5" rx="2.5" fill="var(--panel)" ${INK}/><rect x="${bx-17}" y="${by+1}" width="${34*pr}" height="3" rx="1.5" fill="var(--s-working)"/>`;}
+  return o;}
+ function dynMid(){let o='';S.smoke.forEach(m=>{const[px,py]=P(m.x,1.7,1.85+m.t*.9);o+=`<circle cx="${px}" cy="${py}" r="${5+m.t*6}" fill="var(--panel)" opacity="${.55*(1-m.t/1.4)}"/>`;});
+  S.bots.map((b,i)=>i).sort((a,b)=>(S.bots[a].x+S.bots[a].y)-(S.bots[b].x+S.bots[b].y)).forEach(i=>o+=robot(i));return o;}
+ function dynA(){let o='';const off=(S.t*1.5)%.5;for(let x=.3+off;x<SHIP+.2;x+=.5)o+=`<path d="M${pts([P(x,BELT_Y+.06,BELT_Z),P(x,BELT_Y+BELT_W-.1,BELT_Z)]).replace(' ','L')}" stroke="#1A1320" stroke-opacity=".35" stroke-width="1.5"/>`;
+  const sc=S.crates.find(c=>c.st===2&&c.x>=8.59);if(sc){const u=(Math.sin(S.t*5)+1)/2;o+=poly([P(8.35+u*.5,BELT_Y,1.35),P(8.35+u*.5,BELT_Y+BELT_W,1.35),P(8.35+u*.5,BELT_Y+BELT_W,BELT_Z),P(8.35+u*.5,BELT_Y,BELT_Z)],'rgba(92,201,138,.38)','stroke="#5CC98A"');}
+  S.crates.slice().sort((a,b)=>a.x-b.x).forEach(c=>o+=crate(c));return o;}
+ function dynB(){let o='';const wait=S.crates.some(c=>c.st===4&&c.x>=GATE-.01),open=S.gateOpen>0,gx=GATE+.3;
+  o+=open?prism(gx,BELT_Y-.26,.95,.1,.1,.95,'#E9B43C'):prism(gx,BELT_Y-.26,.9,.1,BELT_W+.52,.1,'#E9B43C')+[.2,.45,.7].map(u=>poly(onL(gx,BELT_Y-.26,.9,.1,BELT_W+.52,.1,0,1,0,1).map((p,i)=>p),'#1A1320',NONE)).slice(0,0).join('');
+  const lamp=open?'#5CC98A':wait?(S.t%1<.5?'#FFC93C':'#8A6A14'):'#4A4F60',[lx,ly]=P(gx+.05,BELT_Y+BELT_W+.18,1.12);o+=`<circle cx="${lx}" cy="${ly}" r="6" fill="${lamp}" ${INK}/>`+(wait&&!open?`<circle cx="${lx}" cy="${ly}" r="${8+(S.t%1)*10}" fill="none" stroke="#FFC93C" stroke-opacity="${1-(S.t%1)}"/>`:'');
+  o+=prism(12.24,6.0,.74,.32,.26,wait?.1+Math.abs(Math.sin(S.t*4))*.05:.06,wait?'#E9B43C':'#8A7A5A');
+  const[yx,yy]=P(12.4,6.5,.62);o+=`<text x="${yx}" y="${yy+14}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text)">You</text>`;
+  for(let k=0;k<Math.min(S.shipped,8);k++){const col=k%4,lay=Math.floor(k/4);o+=prism(13.76+(col%2)*.42,BELT_Y-.08+Math.floor(col/2)*.48,.14+lay*.36,.38,.42,.34,'#D2A86A');}
+  const[cx,cy]=P(14.3,BELT_Y+1.5,0);o+=`<text x="${cx}" y="${cy}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text)">${S.shipped} shipped</text>`;
+  S.drones.forEach(d=>{const a=BOTS[d.a],b=BOTS[d.b],e=d.t<.5?2*d.t*d.t:1-Math.pow(-2*d.t+2,2)/2,x=a.sx+(b.sx-a.sx)*e,y=3.2,z=1.9+Math.sin(e*Math.PI)*.9,[px,py]=P(x,y,z),[gx2,gy2]=P(x,y,0),w=Math.sin(S.t*40)*3;
+   o+=`<ellipse cx="${gx2}" cy="${gy2}" rx="9" ry="4" fill="#1A1320" opacity=".15"/><path d="M${px-11} ${py-4}h22" stroke="#1A1320" stroke-width="1.5"/><ellipse cx="${px-11}" cy="${py-5}" rx="${7+w}" ry="2" fill="var(--panel)" ${INK}/><ellipse cx="${px+11}" cy="${py-5}" rx="${7-w}" ry="2" fill="var(--panel)" ${INK}/><rect x="${px-6}" y="${py-4}" width="12" height="8" rx="3" fill="${a.c}" ${INK}/><rect x="${px-5}" y="${py+5}" width="10" height="8" fill="#F8F5EA" ${INK}/><path d="M${px-5} ${py+5}l5 4 5-4" fill="none" stroke="#1A1320"/>`;});
+  S.bots.forEach((r,i)=>{if(r.sayT<=0)return;const[bx,by]=P(r.x+.27,r.y+.27,2.3),w=r.say.length*5.9+18,x=Math.max(4,Math.min(W-w-4,bx-w/2)),op=Math.min(1,r.sayT*3);
+   o+=`<g opacity="${op}"><rect x="${x}" y="${by-24}" width="${w}" height="22" rx="6" fill="#1A1320"/><path d="M${bx-5} ${by-3}l5 6 5-6z" fill="#1A1320"/><text x="${x+9}" y="${by-9}" font-size="10.5" fill="#F8F5EA">${r.say}</text></g>`;});
+  return o;}
+ const hits=()=>BOTS.map((b,i)=>`<polygon class="hit${i===sel?' sel':''}" data-i="${i}" points="${pts(quad(b.sx-.75,1.1,b.sx+1.35,4.05))}"/>`).join('')+`<polygon class="hit" data-i="gate" points="${pts(quad(11.5,3.9,13.0,6.7))}"/>`;
+ const frame=()=>`<svg class="fsvg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}"><g>${back()}</g><g class="d1">${dynMid()}</g><g>${beltBody()}</g><g class="d2">${dynA()}</g><g>${front()}</g><g class="d3">${dynB()}</g><g class="hits">${hits()}</g></svg>`;
+ function mount(el,cb){reset();onChange=cb;el.innerHTML=frame();const svg=el.firstChild,d1=svg.querySelector('.d1'),d2=svg.querySelector('.d2'),d3=svg.querySelector('.d3'),hg=svg.querySelector('.hits');
+  svg.addEventListener('click',e=>{const h=e.target.closest('.hit');if(!h)return;if(h.dataset.i==='gate'){if(approve())onChange();}else{sel=+h.dataset.i;hg.innerHTML=hits();onChange();}});
+  const draw=()=>{d1.innerHTML=dynMid();d2.innerHTML=dynA();d3.innerHTML=dynB();};
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){this.tick=()=>{for(let i=0;i<30;i++)step(.05);draw();onChange();};return;}
+  let last=performance.now();(function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!document.hidden){step(dt);draw();}requestAnimationFrame(loop);})(last);}
+ return{mount,frame,spawn:()=>{const r=spawn();onChange();return r;},approve:()=>{const r=approve();onChange();return r;},get S(){return S;},get sel(){return sel;},BOTS,tick(){}};})();
+function initFactory(){const sdot=c=>`<span class="scr on" style="--c:${c}"></span>`;
+ const upd=()=>{const S=Factory.S,w=S.crates.filter(c=>c.st===4).length,b=Factory.BOTS[Factory.sel],r=S.bots[Factory.sel];
+  document.getElementById('f-c1').innerHTML=sdot('var(--s-working)')+(S.crates.length-w)+' in progress';document.getElementById('f-c2').innerHTML=sdot('var(--s-waiting)')+w+' waiting for you';document.getElementById('f-c3').innerHTML=sdot('var(--s-done)')+S.shipped+' shipped';
+  document.getElementById('f-ok').disabled=!w;document.getElementById('f-ok').style.opacity=w?1:.45;
+  document.getElementById('who').innerHTML=`<div class="row"><span class="sw1" style="background:${b.c}"><i></i></span><div><div style="font:500 16px/22px var(--f-ui)">${b.n}</div><div class="note">${b.r} · ${b.eng}</div></div></div>
+   <dl><dt>Station</dt><dd>${b.dept}</dd><dt>Status</dt><dd>${r.busy?b.verb+' '+r.task:r.task?'Stepping up for '+r.task:'Idle beside the station'}</dd><dt>Done today</dt><dd class="mono">${r.done}</dd></dl>
+   <div class="row"><button class="btn primary sm">Open terminal</button><button class="btn sm">Message</button><button class="btn sm">Pause</button></div><p class="note">Click any station on the floor to select its agent.</p>`;};
+ Factory.mount(document.getElementById('factory'),upd);upd();setInterval(upd,400);
+ document.getElementById('f-new').onclick=()=>Factory.spawn();document.getElementById('f-ok').onclick=()=>Factory.approve();}
+const screens={
+ office:['Home','Everything at a glance. The factory floor shows this project\'s line and where each task is, the list shows the agents in detail, and what needs you is on the right.',
+  ()=>shell('home','Laptop / <b>storefront-api</b>',`<div style="display:grid;grid-template-columns:1fr 320px;gap:12px;min-height:0">
+   <div style="display:grid;gap:12px;align-content:start"><div class="pn"><header>Factory floor<span class="num">2 in progress · 1 waiting for you</span></header><div class="factory" style="border:0;border-radius:0;box-shadow:none">${Factory.frame()}</div></div>
+   <div class="pn"><header>Agents<span class="num">5</span></header>${rows(agents.slice(0,2))}</div></div>
+   <div style="display:grid;gap:12px;align-content:start"><div class="h"><h3>Waiting for you</h3><span class="count">2</span></div>${qcard}
+   <div class="q"><div class="row">${scr('waiting')}<b style="font-weight:500">Naml wants to run</b></div><div class="mono" style="background:var(--inset);padding:8px;border-radius:4px">git push origin feat/sessions</div><div class="row"><button class="btn accent">Allow once</button><button class="btn">Deny</button></div></div>
+   <div class="pn"><header>Today<span class="num">$4.18</span></header><div style="padding:12px;display:grid;gap:8px"><div class="row" style="justify-content:space-between"><span class="note">Project budget</span><span class="num">$4.18 of $20.00</span></div><div class="meter"><i style="width:21%"></i></div></div></div></div></div>`)],
+ devices:['Devices and projects','Every computer you have paired, whether it is online, and the projects on each. This is the new top level that the old app did not have.',
+  ()=>shell('','<b>Devices</b>',`<div class="h"><h3>Devices and projects</h3><button class="btn">Pair a device</button><button class="btn primary">New project</button></div>
+   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">${[['Laptop','This device · online','done',[['storefront-api','3 working','working'],['docs-site','idle',''],['mobile-app','1 waiting for you','waiting']]],['Workstation','Same network · online','done',[['ml-experiments','2 working','working'],['infra','idle','']]],['Build server','Offline since 09:12','',[['nightly-builds','stopped','']]]].map(d=>`<div class="pn"><header>${svg('dev').replace('<svg','<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"')}${d[0]}<span class="num">${d[3].length} projects</span></header><div class="li" style="min-height:36px">${scr(d[2])}<span class="sub">${d[1]}</span></div>${d[3].map(p=>`<div class="li">${scr(p[2])}<div><div>${p[0]}</div><div class="sub">${p[1]}</div></div><div class="end"><button class="btn sm">Open</button></div></div>`).join('')}</div>`).join('')}</div>
+   <div class="pn"><header>Phones and browsers allowed to connect<span class="num">2</span></header><div class="li">${scr('done')}<div><div>Phone</div><div class="sub">Can view, answer and approve</div></div><div class="end"><span class="tag">paired 3 Dec</span><button class="btn sm danger">Revoke</button></div></div><div class="li">${scr('done')}<div><div>Tablet browser</div><div class="sub">View only</div></div><div class="end"><span class="tag">paired 9 Dec</span><button class="btn sm danger">Revoke</button></div></div></div>`)],
+ agent:['Agent','One agent in full: its terminal, a composer that queues messages while it is busy, and the facts you check most (status, context, cost, permissions).',
+  ()=>shell('agents','Laptop / storefront-api / <b>Naml</b>',`<div style="display:grid;grid-template-columns:1fr 280px;gap:12px;min-height:0">
+   <div class="pn" style="display:grid;grid-template-rows:auto 1fr auto"><header>${scr('working')}${av(agents[1])}Naml <span class="tag">Backend</span><span class="num">Claude Code · sonnet</span><button class="btn sm">Stop after this step</button></header>
+   <div class="term" style="border-radius:0;height:468px"><span class="d">naml · ~/code/storefront-api · feat/sessions</span>
+
+<span class="b">●</span> Reading db/schema.ts
+<span class="b">●</span> Editing db/migrations/0042_sessions.sql
+  <span class="g">+ ALTER TABLE sessions ADD COLUMN expires_at timestamptz;</span>
+  <span class="g">+ CREATE INDEX sessions_expires_idx ON sessions (expires_at);</span>
+<span class="b">●</span> Editing src/sessions/store.ts
+<span class="y">$</span> pnpm test --filter api
+  <span class="g">✓</span> sessions.create (41 ms)
+  <span class="g">✓</span> sessions.expire (12 ms)
+  <span class="g">✓</span> sessions.migrate (230 ms)
+  <span class="d">184 passed · 0 failed · 12.4s</span>
+
+<span class="b">●</span> Message to Uqab: migration done, tests pass, old column still present.
+<span class="b">●</span> Waiting for Uqab's reply before dropping sessions.ttl<span class="cur"></span></div>
+   <div style="padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center"><span class="tag">1 queued</span><div class="inp" style="flex:1;display:flex;align-items:center;color:var(--muted)">Message Naml</div><button class="btn primary">Send</button></div></div>
+   <div style="display:grid;gap:12px;align-content:start"><div class="pn"><header>Context<span class="num">41%</span></header><div style="padding:12px;display:grid;gap:8px"><div class="meter"><i style="width:41%"></i></div><div class="note">82k of 200k tokens</div></div></div>
+   <div class="pn"><header>Today</header><div class="li"><span class="sub">Cost</span><div class="end"><span class="num">$1.92</span></div></div><div class="li"><span class="sub">Cap</span><div class="end"><span class="num">$5.00</span></div></div><div class="li"><span class="sub">Tasks done</span><div class="end"><span class="num">3</span></div></div></div>
+   <div class="pn"><header>Permissions</header><div class="li"><span class="sub">Mode</span><div class="end"><span class="tag">ask first</span></div></div><div class="li"><span class="sub">Folder</span><div class="end"><span class="tag">storefront-api</span></div></div><div class="li"><span class="sub">Network</span><div class="end"><span class="tag">npm only</span></div></div></div>
+   <div class="pn"><header>Task</header><div style="padding:12px;display:grid;gap:6px"><div class="row"><span class="tag">API-14</span></div><div>Move sessions table to the new schema</div></div></div></div></div>`)],
+ tasks:['Tasks','The board the lead agent and you share. Each card shows who has it and that agent\'s live status, so a blocked card is visible without opening it.',
+  ()=>shell('board','Laptop / storefront-api / <b>Tasks</b>',`<div class="h"><h3>Tasks</h3><span class="tag">12 open</span><button class="btn primary">New task</button></div>
+   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${[['To do','',[['API-17','Rate-limit the login route',null],['API-18','Document the session endpoints',null],['WEB-9','Empty state for the orders page',null]]],['Doing','working',[['API-14','Move sessions table to the new schema',1],['API-15','Cases for sessions.expire',3],['API-13','Split API-14 into tasks',0]]],['Blocked','blocked',[['WEB-7','Remove or flag the old checkout page',2]]],['Done','done',[['API-11','Add expires_at to sessions',1],['API-12','Index sessions by expiry',1],['DOC-3','Changelog for 0.4',4]]]].map(c=>`<div><div class="colh">${scr(c[1])}${c[0]}<span class="num">${c[2].length}</span></div><div style="display:grid;gap:8px">${c[2].map(t=>`<div class="tk"${c[0]==='Blocked'?' style="border-color:var(--s-blocked)"':''}><div class="row"><span class="tag">${t[0]}</span>${c[0]==='Blocked'?'<span class="count" style="margin-left:auto">1</span>':''}</div><div>${t[1]}</div>${t[2]!=null?`<div class="row">${scr(c[0]==='Done'?'done':agents[t[2]][3])}${av(agents[t[2]])}<span class="note">${agents[t[2]][0]}</span></div>`:'<div class="note">Unassigned</div>'}</div>`).join('')}</div></div>`).join('')}</div>`)],
+ previews:['Previews','The built-in replacement for a tunnel service. It lists the ports open on a device and shows the site here or on your phone. Private unless you create a share link.',
+  ()=>shell('previews','Laptop / storefront-api / <b>Previews</b>',`<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;min-height:0;height:100%">
+   <div style="display:grid;gap:12px;align-content:start"><div class="pn"><header>Ports on Laptop<span class="num">3</span></header>
+   <div class="li" style="background:var(--inset);box-shadow:inset 3px 0 0 var(--accent)">${scr('done')}<div><div>:3000 <span class="tag">web</span></div><div class="sub">By Ankabut · your devices only</div></div><div class="end"><button class="btn sm">Share</button></div></div>
+   <div class="li">${scr('')}<div><div>:8787 <span class="tag">api</span></div><div class="sub">Not forwarded</div></div><div class="end"><button class="btn sm">Open</button></div></div>
+   <div class="li">${scr('')}<div><div>:5432 <span class="tag">postgres</span></div><div class="sub">Never forwarded</div></div></div></div>
+   <div class="pn"><header>Share links<span class="num">1</span></header><div class="li">${scr('working')}<div><div>:3000 for review</div><div class="sub">Expires in 47 min · opened 2 times</div></div><div class="end"><button class="btn sm danger">Revoke</button></div></div></div>
+   <div class="pn"><header>Agent browser</header><div class="li">${scr('working')}${av(agents[2])}<div><div>Ankabut is testing checkout</div><div class="sub">Live view · take over</div></div><div class="end"><button class="btn sm">Watch</button></div></div></div></div>
+   <div class="pvw"><div class="pvbar"><span class="pvnav"><svg viewBox="0 0 16 16"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg><svg viewBox="0 0 16 16"><path d="M6.5 3.5 11 8l-4.5 4.5"/></svg><svg viewBox="0 0 16 16"><path d="M12.5 8a4.5 4.5 0 1 1-1.4-3.2M12.5 3v2.5H10"/></svg></span>
+    <span class="pvurl"><svg viewBox="0 0 16 16"><rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/></svg>laptop:3000<i>/checkout</i><span class="tag">private</span></span>
+    <span class="pvseg"><b>Desktop</b><span>Phone</span></span><button class="btn sm">On phone</button><button class="btn sm primary">Share</button></div>
+   <div class="pvpage"><div class="site"><div class="shead"><b>Storefront</b><span>Cart</span><span class="on">Checkout</span><span>Done</span></div>
+    <div class="sbody"><div class="sform"><h4>Checkout</h4>
+      <label>Email<span class="fld">layla@example.com</span></label>
+      <label>Delivery address<span class="fld">14 Harbour Road, Alexandria</span></label>
+      <div class="two"><label>Card number<span class="fld">4242 4242 4242 4242</span></label><label>Expiry<span class="fld">08 / 29</span></label></div>
+      <span class="pay">Pay $86.40</span></div>
+     <div class="sum"><h5>Order summary</h5><div class="it"><span class="th" style="background:#D9C8A9"></span><div>Canvas tote<small>Qty 1</small></div><em>$38.00</em></div><div class="it"><span class="th" style="background:#9DB7A5"></span><div>Enamel mug<small>Qty 2</small></div><em>$40.00</em></div>
+      <div class="ln"><span>Subtotal</span><em>$78.00</em></div><div class="ln"><span>Delivery</span><em>$8.40</em></div><div class="ln tot"><span>Total</span><em>$86.40</em></div></div></div></div></div>
+   <div class="pvfoot">${scr('done')}<span>Live · reloaded 4 s ago after Ankabut edited <span class="mono">checkout.tsx</span></span><span class="end">0 errors</span></div></div></div>`)]
+};
+let cur='office';
+function show(k){cur=k;document.getElementById('frame').innerHTML=screens[k][2]();document.getElementById('shotnote').textContent=screens[k][1];
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));drawFloors();fit();}
+document.getElementById('tabs').innerHTML=Object.keys(screens).map(k=>`<button role="tab" data-k="${k}">${screens[k][0]}</button>`).join('');
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.k));
+function fit(){const w=document.getElementById('fw'),f=document.getElementById('frame');const k=Math.min(1,(w.clientWidth-8)/1180);f.style.transform=`scale(${k})`;w.style.height=(700*k+10)+'px';}
+addEventListener('resize',fit);
+
+/* ---------- office sketch ---------- */
+function drawFloors(){document.querySelectorAll('canvas.floor').forEach(c=>{const g=c.getContext('2d'),night=state.theme==='dark',T=16,W=c.width,H=c.height;
+  const P=night?{f1:'#2A2932',f2:'#26252E',wall:'#3A3846',trim:'#1B1A21',win:'#1E2A44',desk:'#5A4A3E',deskT:'#6B5949',off:'#15151A',plant:'#3F7A56',pot:'#6B4A3A',rug:'#33303F',tbl:'#4D4137'}
+               :{f1:'#EFE6CF',f2:'#E9DFC5',wall:'#D8CBB0',trim:'#8A7A66',win:'#BFE0EA',desk:'#B08A62',deskT:'#C69F74',off:'#3A3440',plant:'#5CA97A',pot:'#B5744F',rug:'#E3D3B4',tbl:'#A88560'};
+  const r=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+  for(let y=0;y<H/T;y++)for(let x=0;x<W/T;x++)r(x*T,y*T,T,T,(x+y)%2?P.f1:P.f2);
+  r(0,0,W,26,P.wall);r(0,26,W,2,P.trim);
+  for(let i=0;i<3;i++){const x=24+i*72;r(x,5,40,16,P.trim);r(x+2,7,36,12,P.win);r(x+19,7,2,12,P.trim);if(night){r(x+8,10,1,1,'#DEDBD6');r(x+30,14,1,1,'#DEDBD6');}}
+  r(208,36,80,92,P.rug);r(224,62,48,36,P.tbl);r(224,62,48,3,P.deskT);
+  const st={thinking:'#4F9FAF',working:'#DCAB3C',waiting:'#6D87D6'};
+  const person=(x,y,shirt,hair)=>{r(x+2,y,8,7,hair);r(x+3,y+2,6,6,'#E8B99A');r(x+4,y+4,1,1,'#1A1320');r(x+7,y+4,1,1,'#1A1320');r(x+1,y+8,10,8,shirt);};
+  const desk=(x,y,a)=>{if(a)person(x+10,y-14,a[2],a[4]);r(x,y,32,14,P.desk);r(x,y,32,4,P.deskT);
+    const on=a&&a[3];if(on&&night){g.fillStyle=st[a[3]]+'33';g.fillRect(x+4,y-18,24,22);}
+    r(x+9,y-10,14,10,P.trim);r(x+10,y-9,12,8,on?st[a[3]]:P.off);r(x+14,y,4,2,P.trim);};
+  const hair=['#3A2A22','#1A1320','#7A4A2A','#2B2238','#5A3A2A'];
+  const A=agents.map((a,i)=>[a[0],a[1],a[2],a[3],hair[i]]);
+  desk(24,62,A[0]);desk(88,62,A[1]);desk(152,62,A[2]);
+  desk(24,112,A[3]);desk(88,112,A[4]);desk(152,112,null);
+  [[8,34],[194,34],[194,116],[278,42]].forEach(([x,y])=>{r(x,y+8,10,8,P.pot);r(x-2,y,14,10,P.plant);r(x+2,y-4,6,6,P.plant);});
+  /* envelope travelling from Naml to Uqab */
+  g.fillStyle=night?'#DEDBD6':'#1A1320';for(let x=52;x<96;x+=5)g.fillRect(x,40,1,1);
+  r(66,33,12,8,night?'#DEDBD6':'#FFFDF5');g.strokeStyle=night?'#17171B':'#1A1320';g.lineWidth=1;g.strokeRect(66.5,33.5,11,7);g.beginPath();g.moveTo(67,34);g.lineTo(72,38);g.lineTo(77,34);g.stroke();
+});}
+apply();initFactory();show('office');
+</script>
+</body>
+</html>

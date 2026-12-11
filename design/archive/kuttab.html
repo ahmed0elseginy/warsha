@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuttab identity proposal</title>
+<meta name="claude:search" content="An identity and design system proposal for Kuttab, a web app for running a team of coding agents. It suggests the name, the concept drawn from the historical diwan of scribes, a colour palette named after Arab materials, Arabic-first typefaces, components, navigation and mock-ups of the main screens in English and Arabic. The reader can switch theme and accent to compare options before approving. Stone and night-indigo surfaces with a turquoise accent and eight-point star motifs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600&family=Reem+Kufi:wght@500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a reading column for the argument, full-width framed mock-ups that scale to fit.
+   Stone by day, indigo by night, one turquoise accent, saffron only for "needs you". The eight-point star is the single motif. */
+:root{
+  --bg:#F3F2EE; --panel:#FBFAF7; --inset:#EAE8E1; --term:#F7F6F2;
+  --text:#14182B; --text-2:#454A63; --muted:#6C7188;
+  --line:rgba(20,24,43,.12); --line-strong:rgba(20,24,43,.3);
+  --accent:#0B7F7A; --on-accent:#FFFFFF; --accent-text:#0A6F6A; --accent-soft:#D5ECE9;
+  --attn:#E0A21B; --on-attn:#14182B; --attn-text:#8A5F06; --attn-soft:#FAEAC0;
+  --s-idle:#9AA0B4; --s-thinking:#4C6FD8; --s-working:#12968F; --s-waiting:#E0A21B; --s-blocked:#C8423F; --s-done:#5E9B4C;
+  --float:0 10px 28px rgba(20,24,43,.12),0 1px 2px rgba(20,24,43,.08);
+  --r:10px; --r-sm:8px;
+  --f-ui:"Readex Pro",system-ui,sans-serif;
+  --f-display:"Reem Kufi","Readex Pro",sans-serif;
+  --f-mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#0D111E; --panel:#141A2B; --inset:#1C2338; --term:#0A0E19;
+  --text:#E9E7E0; --text-2:#B5B8C6; --muted:#8589A1;
+  --line:rgba(233,231,224,.11); --line-strong:rgba(233,231,224,.3);
+  --accent:#3CC4B8; --on-accent:#06201E; --accent-text:#5AD2C7; --accent-soft:#12343A;
+  --attn:#F0B93A; --on-attn:#14182B; --attn-text:#F0C45C; --attn-soft:#3A2E12;
+  --s-idle:#666C85; --s-thinking:#7C97EA; --s-working:#3CC4B8; --s-waiting:#F0B93A; --s-blocked:#E36E69; --s-done:#84BD71;
+  --float:0 12px 32px rgba(0,0,0,.5),0 0 0 1px rgba(233,231,224,.08);}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#0D111E; --panel:#141A2B; --inset:#1C2338; --term:#0A0E19;
+  --text:#E9E7E0; --text-2:#B5B8C6; --muted:#8589A1;
+  --line:rgba(233,231,224,.11); --line-strong:rgba(233,231,224,.3);
+  --accent:#3CC4B8; --on-accent:#06201E; --accent-text:#5AD2C7; --accent-soft:#12343A;
+  --attn:#F0B93A; --on-attn:#14182B; --attn-text:#F0C45C; --attn-soft:#3A2E12;
+  --s-idle:#666C85; --s-thinking:#7C97EA; --s-working:#3CC4B8; --s-waiting:#F0B93A; --s-blocked:#E36E69; --s-done:#84BD71;
+  --float:0 12px 32px rgba(0,0,0,.5),0 0 0 1px rgba(233,231,224,.08);}
+:root[data-accent="lapis"]{--accent:#2F52C2;--accent-text:#2A49AE;--accent-soft:#DAE1F6;--s-working:#2F52C2;--s-thinking:#12968F}
+:root[data-accent="rumman"]{--accent:#B23A3C;--accent-text:#A23335;--accent-soft:#F3DAD9;--s-working:#B23A3C;--s-blocked:#7A3FA8}
+:root[data-theme="dark"][data-accent="lapis"]{--accent:#7C97EA;--on-accent:#0B1230;--accent-text:#9AAEF0;--accent-soft:#1B2550;--s-working:#7C97EA;--s-thinking:#3CC4B8}
+:root[data-theme="dark"][data-accent="rumman"]{--accent:#E8807C;--on-accent:#2A0C0C;--accent-text:#EE9A96;--accent-soft:#3B1C1E;--s-working:#E8807C;--s-blocked:#B98AE0}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 15px/24px var(--f-ui)}
+h1,h2,h3,p{margin:0}
+h1{font:600 38px/46px var(--f-display);text-wrap:balance}
+h2{font:600 26px/34px var(--f-display);text-wrap:balance}
+h3{font:500 15px/22px var(--f-ui)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.col{max-width:66ch}
+section{padding:44px 0;border-top:1px solid var(--line)}
+section>.wrap{display:grid;gap:20px}
+.lead{color:var(--text-2);font-size:16px;line-height:26px}
+.note{color:var(--muted);font-size:13px;line-height:20px}
+.mono{font-family:var(--f-mono);font-size:12px}
+.num{font:400 12px/16px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+[lang="ar"]{letter-spacing:0;line-height:1.7}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.bar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.bar .ttl{font:500 13px/20px var(--f-ui);margin-inline-end:auto}
+.seg{display:flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden}
+.seg button{border:0;background:transparent;padding:4px 12px;font-size:13px;line-height:20px;cursor:pointer;color:var(--text-2)}
+.seg button+button{border-inline-start:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.seg-l{font-size:12px;color:var(--muted);margin-inline-end:8px}
+.grp{display:flex;align-items:center}
+
+.hero{padding:52px 0 44px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:center}
+@media(max-width:860px){.hero .wrap{grid-template-columns:1fr}}
+.hero .txt{display:grid;gap:16px}
+.stamp{display:inline-flex;gap:8px;align-items:center;font:500 12px/16px var(--f-ui);color:var(--attn-text);background:var(--attn-soft);padding:5px 10px;border-radius:999px;width:max-content}
+.wm{display:flex;align-items:center;gap:14px}
+.wm .en{font:700 44px/48px var(--f-display)}
+.wm .ar{font:600 40px/56px var(--f-display);color:var(--accent-text)}
+.lattice{border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
+.lattice svg{display:block;width:100%;height:auto}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lbl{font:500 12px/16px var(--f-ui);color:var(--muted);margin-bottom:10px}
+.purpose{color:var(--muted);font-size:13px;line-height:20px;margin-top:10px}
+.word b{display:block;font:600 22px/30px var(--f-display)}
+.word i{font-style:normal;font:500 20px/34px var(--f-display);color:var(--accent-text)}
+.word p{color:var(--text-2);font-size:13px;line-height:20px;margin-top:6px}
+
+.btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel);cursor:pointer;font:500 13px/20px var(--f-ui);transition:background-color 120ms var(--ease),border-color 120ms var(--ease),transform 120ms var(--ease)}
+.btn:hover{background:var(--inset)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.btn.primary:hover{background:var(--accent-text)}
+.btn.seal{background:var(--attn);color:var(--on-attn);border-color:transparent}
+.btn.seal:hover{filter:brightness(.95)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--inset)}
+.btn.sm{height:26px;padding:0 10px;font-size:12px}
+.btn.danger{color:var(--s-blocked)}
+.inp{height:34px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel);color:var(--text);font:400 13px/20px var(--f-ui);min-width:0}
+.kbd{font:500 11px/18px var(--f-mono);padding:0 6px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:5px;color:var(--text-2);background:var(--panel);white-space:nowrap}
+.st{width:14px;height:14px;flex:none;display:block}
+.badge{display:inline-flex;align-items:center;gap:6px;font:400 12px/18px var(--f-ui);color:var(--text-2);padding:3px 10px 3px 7px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+.tag{font:400 11px/18px var(--f-mono);color:var(--muted);padding:0 7px;border:1px solid var(--line);border-radius:5px;white-space:nowrap}
+.count{font:500 11px/18px var(--f-mono);background:var(--attn);color:var(--on-attn);padding:0 6px;border-radius:999px;min-width:18px;text-align:center}
+.av{width:26px;height:26px;border-radius:7px;flex:none;display:block}
+
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.sw div{border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--panel)}
+.sw i{display:block;height:48px;border-bottom:1px solid var(--line)}
+.sw span{display:block;padding:6px 10px 0;font:500 12px/18px var(--f-ui)}
+.sw em{display:block;padding:0 10px;font:400 11px/16px var(--f-ui);font-style:normal;color:var(--muted)}
+.sw code{display:block;padding:0 10px 8px;font:400 11px/16px var(--f-mono);color:var(--muted)}
+.spec{display:grid;grid-template-columns:170px 1fr;gap:10px 16px;align-items:baseline}
+.spec small{font:400 11px/16px var(--f-mono);color:var(--muted)}
+@media(max-width:560px){.spec{grid-template-columns:1fr}}
+.space i{display:inline-block;height:14px;background:var(--accent);border-radius:2px;vertical-align:middle;margin-inline-end:8px}
+
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 14px;font:500 13px/20px var(--f-ui);cursor:pointer;color:var(--text-2)}
+.tabs button[aria-selected="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.fw{overflow:hidden}
+.frame{width:1180px;height:700px;transform-origin:0 0;background:var(--bg);border:1px solid var(--line-strong);border-radius:14px;box-shadow:var(--float);display:grid;grid-template-columns:232px 1fr;overflow:hidden;font-size:13px;line-height:20px}
+.frame svg.ic,.phone svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.side{background:var(--panel);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px;gap:2px;min-height:0}
+.brand{display:flex;gap:10px;align-items:center;padding:2px 8px 14px;font:700 19px/24px var(--f-display)}
+.brand svg{width:24px;height:24px}
+.sw-proj{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:10px}
+.sw-proj small{display:block;color:var(--muted);font-size:11px;line-height:16px}
+.nav{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:var(--r-sm);color:var(--text-2)}
+.nav.on{background:var(--accent-soft);color:var(--accent-text);font-weight:500}
+.nav .count,.nav .num{margin-inline-start:auto}
+.sec{font:500 11px/16px var(--f-ui);color:var(--muted);padding:18px 10px 6px}
+.main{display:grid;grid-template-rows:48px 1fr;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.crumb{color:var(--muted)}.crumb b{color:var(--text);font-weight:500}
+.search{margin-inline-start:auto;display:flex;gap:8px;align-items:center;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--muted);width:280px;white-space:nowrap}
+.body{padding:18px;display:grid;gap:14px;min-height:0;overflow:hidden;align-content:start}
+.h{display:flex;align-items:center;gap:10px}.h h3{font:600 18px/26px var(--f-display);margin-inline-end:auto}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0;overflow:hidden}
+.pn>header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:500}
+.pn>header .num,.pn>header .end{margin-inline-start:auto}
+.li{display:flex;align-items:center;gap:10px;padding:7px 14px;min-height:46px;border-bottom:1px solid var(--line);line-height:18px}
+.li:last-child{border-bottom:0}
+.li .sub{color:var(--muted);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .end{margin-inline-start:auto;display:flex;gap:8px;align-items:center;flex:none}
+.term{background:var(--term);font:400 12px/19px var(--f-mono);padding:14px 16px;color:var(--text);overflow:hidden;white-space:pre-wrap;direction:ltr;text-align:left}
+.term .d{color:var(--muted)}.term .g{color:var(--s-done)}.term .y{color:var(--attn-text)}.term .b{color:var(--accent-text)}
+.cur{display:inline-block;width:7px;height:14px;background:var(--accent);vertical-align:-2px;animation:blink 1.1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.meter{height:6px;background:var(--inset);border-radius:3px;overflow:hidden}.meter i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.tk{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px;display:grid;gap:8px}
+.tk .row{gap:8px}
+.colh{display:flex;gap:8px;align-items:center;font-weight:500;padding:0 2px 10px}
+.q{border:1px solid var(--line);border-inline-start:3px solid var(--attn);border-radius:var(--r);background:var(--panel);box-shadow:var(--float);padding:14px;display:grid;gap:10px}
+.cmd{font:400 12px/18px var(--f-mono);background:var(--inset);padding:8px 10px;border-radius:6px;direction:ltr;text-align:left}
+.court svg{display:block;width:100%;height:auto}
+.phones{display:flex;gap:28px;flex-wrap:wrap}
+.phone{width:304px;height:628px;border:1px solid var(--line-strong);border-radius:32px;background:var(--bg);box-shadow:var(--float);overflow:hidden;display:grid;grid-template-rows:auto 1fr 58px;font-size:13px;line-height:20px}
+.phone[dir="rtl"]{font-size:14px;line-height:24px}
+.phone .ph{padding:16px 16px 12px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;align-items:center;gap:8px;font:600 17px/24px var(--f-display)}
+.phone .ph>:last-child{margin-inline-start:auto}
+.phone .pb{padding:12px;display:grid;gap:10px;align-content:start;overflow:hidden}
+.phone .pt{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--panel)}
+.phone .pt span{display:grid;place-items:center;font-size:11px;color:var(--muted)}
+.phone .pt span.on{color:var(--accent-text);font-weight:500}
+.phone .btn{height:44px;justify-content:center}
+.cap{font-size:13px;line-height:20px;color:var(--muted);max-width:304px;margin-top:12px}
+.browser{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--panel)}
+.browser .url{font:400 11px/16px var(--f-mono);color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);background:var(--inset);direction:ltr;text-align:left}
+.browser .pg{padding:14px;display:grid;gap:8px}
+.sk{height:8px;border-radius:4px;background:var(--inset)}
+ol.ix{margin:0;padding-inline-start:20px;display:grid;gap:8px;color:var(--text-2)}
+ol.ix b{color:var(--text);font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:start;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px/16px var(--f-ui);color:var(--muted)}
+td .ar{font:500 16px/24px var(--f-display);color:var(--accent-text)}
+.tw{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="bar"><div class="wrap">
+  <span class="ttl">Identity proposal</span>
+  <div class="grp"><span class="seg-l">Theme</span><div class="seg" data-k="theme"><button data-v="light">Day</button><button data-v="dark">Night</button></div></div>
+  <div class="grp"><span class="seg-l">Accent</span><div class="seg" data-k="accent"><button data-v="fayruz">Fayruz</button><button data-v="lapis">Lazward</button><button data-v="rumman">Rumman</button></div></div>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <div class="txt">
+    <span class="stamp">For approval · no screen code written</span>
+    <div class="wm"><span class="en">Kuttab</span><span class="ar" lang="ar" dir="rtl">كُتّاب</span></div>
+    <h1>A diwan of scribes that write your code</h1>
+    <p class="lead col">In the old Arab states the diwan was the office where scribes, the kuttab, drafted, copied and filed the work of government under a wazir, and nothing left the room without a seal. This product is the same room: a team of coding agents, one lead who directs them, and you holding the seal. The name, the look and the words below all come from that idea. Nothing here is taken from the app we scanned.</p>
+    <p class="note col">Every picture on this page is a mock-up made for the proposal. I have not checked the name for trademarks or domains.</p>
+  </div>
+  <div class="lattice" id="lattice" aria-hidden="true"></div>
+</div></header>
+
+<section><div class="wrap">
+  <h2>The words</h2>
+  <p class="lead col">Four words carry the identity. Menus and buttons stay in plain language (Agents, Tasks, Approve), so nobody has to learn a vocabulary to use the app.</p>
+  <div class="grid g4">
+    <div class="card word"><b>Kuttab</b><i lang="ar" dir="rtl">كُتّاب</i><p>The product. It means "scribes", the people who write. Your agents write code.</p></div>
+    <div class="card word"><b>Wazir</b><i lang="ar" dir="rtl">وزير</i><p>The lead agent. It takes your request, splits it and hands the parts to the others.</p></div>
+    <div class="card word"><b>Diwan</b><i lang="ar" dir="rtl">ديوان</i><p>One project's workspace: its agents, tasks, messages and memory.</p></div>
+    <div class="card word"><b>The seal</b><i lang="ar" dir="rtl">الخَتْم</i><p>Your approval. An agent asks, you seal or refuse. The eight-point star is the seal's shape.</p></div>
+  </div>
+  <p class="note col">Other names that fit the same idea, if Kuttab is taken: Wazir, Diwan, Warraq (the copyist and bookseller of old Baghdad), Sahn (courtyard).</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Where the look comes from</h2>
+  <div class="grid g3">
+    <div class="card"><h3>The eight-point star</h3><p class="purpose">Two squares turned on each other, the most common figure in Arab geometric art and the traditional shape of a seal. It is the logo, the status light and the tile that every pattern here is built from.</p></div>
+    <div class="card"><h3>Kufic lettering</h3><p class="purpose">The oldest Arabic script, drawn on a grid with straight strokes. It gives the wordmark and titles a voice that is clearly Arab and still looks at home next to code.</p></div>
+    <div class="card"><h3>The courtyard</h3><p class="purpose">Houses, schools and caravanserais were built around an open court that everyone could see into. The project's home screen is that court: a tiled floor where each agent has a place and you watch the work move.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Colour</h2>
+  <p class="lead col">Stone and plaster by day, indigo by night. One accent for actions and selection, and saffron reserved for a single meaning: an agent is waiting for you. Each colour is named after the material it comes from.</p>
+  <div><div class="lbl">Surfaces and text</div><div class="sw" id="sw1"></div></div>
+  <div><div class="lbl">Accent and attention</div><div class="sw" id="sw2"></div></div>
+  <div><div class="lbl">Agent status</div><div class="sw" id="sw3"></div></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Type</h2>
+  <div class="card spec">
+    <small>Display · Reem Kufi 600</small><div style="font:600 30px/40px var(--f-display)">Three scribes are at work <span lang="ar" dir="rtl">ثلاثة كُتّاب يعملون</span></div>
+    <small>Heading · Readex Pro 500</small><div style="font:500 17px/26px var(--f-ui)">Questions waiting for you</div>
+    <small>Body · Readex Pro 400 · 14/22</small><div style="font:400 14px/22px var(--f-ui)">Sami finished the migration and asked whether to drop the old column.</div>
+    <small>Arabic option · 16/28</small><div dir="rtl" lang="ar" style="font:400 16px/28px var(--f-ui);text-align:start">أنهى سامي ترحيل الجدول، ويسأل: هل يحذف العمود القديم؟</div>
+    <small>Small · 12/18</small><div style="font:400 12px/18px var(--f-ui);color:var(--muted)">Updated 2 min ago · 41% of context used</div>
+    <small>Mono · Geist Mono 13/20</small><div style="font:400 13px/20px var(--f-mono)">$ pnpm test --filter api  ·  184 passed  ·  12.4s</div>
+  </div>
+  <p class="note col">The interface is in English. Readex Pro was drawn for Latin and Arabic together, so when Arabic is switched on the app keeps the same look with no second font. Reem Kufi is used only for the wordmark and titles. Geist Mono is for terminals and figures. All three are open-licensed and would be bundled with the app. Arabic text is set larger with more line height and never letter-spaced.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Spacing, shape and motion</h2>
+  <div class="grid g3">
+    <div class="card"><div class="lbl">Spacing · 4 px grid</div><div class="space note">
+      <div><i style="width:4px"></i>4 inside controls</div><div><i style="width:8px"></i>8 icon to label</div><div><i style="width:12px"></i>12 inside rows and cards</div><div><i style="width:16px"></i>16 gaps and page padding</div><div><i style="width:24px"></i>24 between groups</div><div><i style="width:44px"></i>44 between sections</div></div></div>
+    <div class="card"><div class="lbl">Shape</div><div class="note">Controls 34 px high, compact 26 px, touch 44 px.<br>Radius 8 px on controls, 10 px on panels, full on badges.<br>Hairline borders. Depth comes from a step in surface colour.<br>A soft shadow only under things that float: a question, a menu.</div></div>
+    <div class="card"><div class="lbl">Motion</div><div class="note">120 ms for hover and press, 180 ms for panels.<br>Sealing an approval presses the star into the card.<br>In the courtyard only state moves: a star lights, a message travels.<br>Everything stops under reduced motion.</div><div class="row" style="margin-top:12px"><button class="btn">Hover and press me</button></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Components</h2>
+  <p class="lead col">Each one is live: hover, press and tab through them.</p>
+  <div class="grid g2">
+    <div class="card"><div class="lbl">Buttons</div><div class="row"><button class="btn primary">Add agent</button><button class="btn seal" id="b-seal"></button><button class="btn">Open preview</button><button class="btn ghost">Cancel</button><button class="btn danger">Stop agent</button><button class="btn sm">Retry</button></div><p class="purpose">The accent marks the main action of a screen. Saffron with the star is used for one thing only, sealing an agent's request. Everything else is an outline.</p></div>
+    <div class="card"><div class="lbl">Status</div><div class="row" id="c-status"></div><p class="purpose">The star as a light. Hollow means idle, filled means active, and the colour says what kind. The same shape is used in lists, on the phone and in the courtyard, so status never depends on colour alone.</p></div>
+    <div class="card"><div class="lbl">Agent row and tile</div><div class="pn" id="c-rows"></div><p class="purpose">One line per agent: status, tile, name and role, what it is doing, context used, engine. Each agent gets its own tile, generated from its name, in place of a drawn character. No two are alike and none can resemble a real person.</p></div>
+    <div class="card"><div class="lbl">Question card</div><div id="c-q"></div><p class="purpose">How an agent reaches you. The saffron edge and the soft shadow mark it as the one thing on screen that needs an answer. The agent's choices are the buttons.</p></div>
+    <div class="card"><div class="lbl">Task card</div><div id="c-task" style="max-width:290px"></div><p class="purpose">A unit of work: its key, title, who has it and that agent's live status. Drag it between columns.</p></div>
+    <div class="card"><div class="lbl">Inputs, keys and tags</div><div class="row"><input class="inp" id="demo-inp" value="storefront-api" aria-label="Project name"><span class="kbd">Ctrl</span><span class="kbd">K</span><span class="tag">Claude Code</span><span class="count">3</span></div><p class="purpose">Fields share the button height. Keycaps mark shortcuts, mono tags mark facts such as the engine or a ticket key, and the saffron count marks things waiting for you.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Navigation and layout</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Desktop and wide browser</h3><ol class="ix" style="margin-top:10px">
+      <li><b>Sidebar, 232 px.</b> Device and project switcher, the project's sections, then its agents with live status.</li>
+      <li><b>Top bar, 48 px.</b> Where you are, and a search that is also the command palette.</li>
+      <li><b>Main area.</b> One job per screen, with lists first and detail beside them when there is room.</li>
+      <li><b>Questions float.</b> A new question slides in on any screen.</li></ol></div>
+    <div class="card"><h3>Phone, and the Arabic option</h3><ol class="ix" style="margin-top:10px">
+      <li><b>Four tabs at the bottom:</b> Home, Agents, Questions, Previews.</li>
+      <li><b>One column, 44 px touch targets,</b> answers as full-width buttons in thumb reach.</li>
+      <li><b>English is the main language.</b> Arabic can be switched on, and then the whole layout mirrors: sidebar on the right, lists start from the right, progress fills from the right.</li>
+      <li><b>Code stays left to right</b> inside an Arabic screen: terminals, commands, file names and addresses.</li></ol></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Screens at desktop width</h2>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="fw" id="fw"><div class="frame" id="frame"></div></div>
+  <p class="note col" id="shotnote"></p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Screens at phone width</h2>
+  <div class="phones" id="phones"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Interactions</h2>
+  <div class="grid g3">
+    <div class="card"><h3>The courtyard is live</h3><p class="purpose">A star lights when its agent starts work. A message shows as a line of light between two stars. Click a star to open that agent, or drop a task on it to assign.</p></div>
+    <div class="card"><h3>Sealing</h3><p class="purpose">Approving presses the star into the card and leaves a small mark with the time, so you can see later what you allowed.</p></div>
+    <div class="card"><h3>Command palette</h3><p class="purpose"><span class="kbd">Ctrl</span> <span class="kbd">K</span> finds agents, tasks and projects, and runs actions such as "stop all" or "open preview 3000".</p></div>
+    <div class="card"><h3>Peek</h3><p class="purpose">Hover an agent anywhere to see its last lines of output without leaving the screen.</p></div>
+    <div class="card"><h3>Pair with a code</h3><p class="purpose">A new device shows a QR. Scan it from a paired phone and choose what that device may do.</p></div>
+    <div class="card"><h3>Answer from the lock screen</h3><p class="purpose">A question arrives as a notification with the agent's choices as buttons.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>What I need you to approve</h2>
+  <ol class="ix col">
+    <li><b>The idea.</b> The diwan of scribes: agents as kuttab, a wazir leading them, you holding the seal.</li>
+    <li><b>The name.</b> Kuttab, or one of the alternatives, or your own.</li>
+    <li><b>The accent.</b> Fayruz (turquoise), Lazward (lapis blue) or Rumman (pomegranate). Try them in the bar at the top.</li>
+    <li><b>The type.</b> Reem Kufi, Readex Pro, Geist Mono.</li>
+    <li><b>The courtyard</b> in place of a pixel office, and tiles in place of drawn characters.</li>
+    <li><b>Navigation and components.</b> Anything to add, remove or change.</li>
+  </ol>
+  <p class="note col">Not shown yet: add and edit agent, usage and limits, settings, onboarding, pairing, the agent browser view, and the empty, loading, error and offline states. They would follow the same system once the direction is approved.</p>
+</div></section>
+
+<script>
+const R=document.documentElement;
+const state={theme:R.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),accent:'fayruz'};
+const cssv=n=>getComputedStyle(R).getPropertyValue('--'+n).trim();
+
+/* ---------- the star ---------- */
+function starPts(cx,cy,Ro,rot=0,k=.7654){let p=[];for(let i=0;i<16;i++){const a=rot+i*Math.PI/8,r=i%2?Ro*k:Ro;p.push((cx+r*Math.cos(a)).toFixed(2)+','+(cy+r*Math.sin(a)).toFixed(2));}return p.join(' ');}
+const st=s=>`<svg class="st" viewBox="0 0 16 16"><polygon points="${starPts(8,8,7.2)}" fill="${s?`var(--s-${s})`:'none'}" stroke="var(--s-${s||'idle'})" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const mark=`<svg viewBox="0 0 24 24"><polygon points="${starPts(12,12,11.5)}" fill="var(--accent)"/><rect x="8.6" y="8.6" width="6.8" height="6.8" transform="rotate(45 12 12)" fill="var(--panel)"/></svg>`;
+function tile(a,size=26){const [name,,col,,,,,seed]=a,rot=(seed%2)*Math.PI/8,k=[.5,.62,.7654,.42][seed%4];
+  const inner=[`<circle cx="13" cy="13" r="2.6" fill="${col}"/>`,`<rect x="10.4" y="10.4" width="5.2" height="5.2" transform="rotate(45 13 13)" fill="${col}"/>`,`<polygon points="${starPts(13,13,3.4,0,.5)}" fill="${col}"/>`][seed%3];
+  return `<svg class="av" style="width:${size}px;height:${size}px" viewBox="0 0 26 26" role="img" aria-label="${name}"><rect width="26" height="26" rx="7" fill="${col}"/><polygon points="${starPts(13,13,10.5,rot,k)}" fill="rgba(255,255,255,.88)"/>${inner}</svg>`;}
+
+const agents=[['Nour','Wazir','#0B7F7A','thinking','Splitting API-14 into three tasks','28%','Claude Code',0,'نور'],['Sami','Backend','#2F52C2','working','Running the test suite','41%','Claude Code',1,'سامي'],['Lina','Frontend','#B23A3C','waiting','Asked: keep the old checkout page?','63%','Codex',2,'لينا'],['Omar','Tests','#5E9B4C','working','Writing cases for sessions.expire','17%','Claude Code',3,'عمر'],['Huda','Docs','#8A5FB8','','Idle since 14:02','8%','Codex',4,'هدى']];
+const rows=l=>l.map(a=>`<div class="li">${st(a[3])}${tile(a)}<div style="min-width:0"><div>${a[0]} <span class="tag">${a[1]}</span></div><div class="sub">${a[4]}</div></div><div class="end"><span class="num">${a[5]}</span><span class="tag">${a[6]}</span></div></div>`).join('');
+const sealBtn=t=>`<button class="btn seal"><svg class="st" viewBox="0 0 16 16"><polygon points="${starPts(8,8,7.2)}" fill="currentColor"/></svg>${t}</button>`;
+const qcard=`<div class="q"><div class="row">${tile(agents[2],22)}<b style="font-weight:500">Lina asks</b><span class="num" style="margin-inline-start:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn primary">Remove it</button><button class="btn">Keep behind flag</button><button class="btn ghost">Reply</button></div></div>`;
+const runcard=`<div class="q"><div class="row">${tile(agents[1],22)}<b style="font-weight:500">Sami wants to run</b></div><div class="cmd">git push origin feat/sessions</div><div class="row">${sealBtn('Seal once')}<button class="btn">Refuse</button></div></div>`;
+
+/* ---------- lattice and courtyard ---------- */
+function lattice(){const S=56,c=7,r=6,W=c*S,H=r*S;let o='';
+  for(let y=0;y<=r;y++)for(let x=0;x<=c;x++){const lit=(x===2&&y===2)||(x===4&&y===3)||(x===5&&y===1);const wait=(x===3&&y===4);
+    o+=`<polygon points="${starPts(x*S,y*S,S/2)}" fill="${lit?'var(--accent)':wait?'var(--attn)':'none'}" stroke="var(--line-strong)" stroke-width="1"/>`;
+    if(!lit&&!wait)o+=`<polygon points="${starPts(x*S,y*S,S/5,Math.PI/8,.5)}" fill="var(--inset)"/>`;}
+  document.getElementById('lattice').innerHTML=`<svg viewBox="${S/2} ${S/2} ${W-S} ${H-S}">${o}</svg>`;}
+function court(){const S=64,c=10,r=4,W=c*S,H=r*S+10;let o='';
+  const pos={0:[5,1],1:[3,1],2:[7,1],3:[4,2],4:[6,2]};const at={};Object.entries(pos).forEach(([i,[x,y]])=>at[x+','+y]=+i);
+  const P=([x,y])=>[x*S,y*S+4];
+  for(let y=0;y<=r;y++)for(let x=0;x<=c;x++){if(at[x+','+y]!=null)continue;o+=`<polygon points="${starPts(x*S,y*S+4,S/2)}" fill="none" stroke="var(--line)" stroke-width="1"/><polygon points="${starPts(x*S,y*S+4,S/6,Math.PI/8,.5)}" fill="var(--inset)"/>`;}
+  [1,3].forEach(i=>{const a=P(pos[i]),b=P(pos[0]);o+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="2 5"/>`;});
+  {const a=P(pos[1]),b=P(pos[0]);o+=`<line x1="${a[0]+34}" y1="${a[1]}" x2="${b[0]-34}" y2="${b[1]}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/><rect x="${(a[0]+b[0])/2-5}" y="${a[1]-5}" width="10" height="10" transform="rotate(45 ${(a[0]+b[0])/2} ${a[1]})" fill="var(--accent)"/>`;}
+  Object.entries(pos).forEach(([i,p])=>{const a=agents[i],[x,y]=P(p),s=a[3];
+    o+=`<polygon points="${starPts(x,y,S/2-1)}" fill="${s?`color-mix(in srgb,var(--s-${s}) 16%,var(--panel))`:'var(--panel)'}" stroke="var(--s-${s||'idle'})" stroke-width="${s?2:1.2}"/>`
+      +`<g transform="translate(${x-13},${y-17})">${tile(a).replace('class="av" style="width:26px;height:26px"','width="26" height="26"')}</g>`
+      +`<text x="${x}" y="${y+21}" text-anchor="middle" font-family="Readex Pro,sans-serif" font-size="10" font-weight="500" fill="var(--text)">${a[0]}</text>`;});
+  return `<svg viewBox="${S/2} ${S/2-6} ${W-S} ${H-S+12}">${o}</svg>`;}
+
+/* ---------- mock screens ---------- */
+const ic={home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>',agents:'<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.4M10.5 4.2a2 2 0 010 3.6M12 10c1.1.5 1.7 1.5 2 3"/>',board:'<rect x="2.5" y="3" width="3" height="10" rx="1"/><rect x="6.5" y="3" width="3" height="6" rx="1"/><rect x="10.5" y="3" width="3" height="8" rx="1"/>',ask:'<path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z"/>',globe:'<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/>',gauge:'<path d="M3 12a5.5 5.5 0 1110 0M8 12l2.5-4"/>',book:'<path d="M3 3h4.5v10H3zM8.5 3H13v10H8.5z"/>',gear:'<circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.800l1.4 1.4M10.8 10.800l1.4 1.4M3.8 12.200l1.4-1.4M10.8 5.200l1.4-1.4"/>',dev:'<rect x="2.5" y="3" width="11" height="7.5" rx="1"/><path d="M6 13h4M8 10.500V13"/>',search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>'};
+const svg=n=>`<svg class="ic" viewBox="0 0 16 16">${ic[n]}</svg>`;
+function shell(active,crumb,body){const nav=[['home','Courtyard','home'],['agents','Agents','agents','5'],['board','Tasks','board','12'],['ask','Questions','ask','2!'],['globe','Previews','previews','1'],['gauge','Usage','usage'],['book','Memory','memory']];
+  return `<aside class="side"><div class="brand">${mark}Kuttab</div>
+  <div class="sw-proj">${svg('dev')}<div style="min-width:0"><div style="font-weight:500">storefront-api</div><small>Laptop · 3 projects</small></div></div>
+  ${nav.map(n=>`<div class="nav ${n[2]===active?'on':''}">${svg(n[0])}${n[1]}${n[3]?(n[3].endsWith('!')?`<span class="count">${n[3][0]}</span>`:`<span class="num">${n[3]}</span>`):''}</div>`).join('')}
+  <div class="sec">Agents</div>${agents.map(a=>`<div class="nav">${st(a[3])}${a[0]}<span class="num">${a[1]}</span></div>`).join('')}
+  <div style="margin-top:auto"><div class="nav">${svg('dev')}Devices<span class="num">3</span></div><div class="nav">${svg('gear')}Settings</div></div></aside>
+  <div class="main"><div class="top"><span class="crumb">${crumb}</span><div class="search">${svg('search')}Search or run a command<span class="kbd" style="margin-inline-start:auto">Ctrl K</span></div><span class="badge">${st('working')}2 working</span></div><div class="body">${body}</div></div>`;}
+const screens={
+ home:['Courtyard','The project at a glance. The courtyard and the list show the same state: who is working, who is idle, and the message passing from Sami to Nour. What needs you is on the right.',
+  ()=>shell('home','Laptop / <b>storefront-api</b>',`<div style="display:grid;grid-template-columns:1fr 330px;gap:14px;min-height:0">
+   <div style="display:grid;gap:14px;align-content:start"><div class="pn"><header>Courtyard<span class="num">5 agents · 1 message in flight</span></header><div class="court">${court()}</div></div>
+   <div class="pn"><header>Agents<span class="num">5</span></header>${rows(agents.slice(0,4))}</div></div>
+   <div style="display:grid;gap:14px;align-content:start"><div class="h"><h3>Waiting for you</h3><span class="count">2</span></div>${qcard.replace('<button class="btn ghost">Reply</button>','')}${runcard}
+   <div class="pn"><header>Today<span class="num">$4.18</span></header><div style="padding:14px;display:grid;gap:8px"><div class="row" style="justify-content:space-between"><span class="note">Project budget</span><span class="num">$4.18 of $20.00</span></div><div class="meter"><i style="width:21%"></i></div></div></div></div></div>`)],
+ devices:['Devices and projects','Every computer you have paired, whether it is online, and the projects on each. Below, the phones and browsers allowed to connect and what each may do.',
+  ()=>shell('','<b>Devices</b>',`<div class="h"><h3>Devices and projects</h3><button class="btn">Pair a device</button><button class="btn primary">New project</button></div>
+   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${[['Laptop','This device · online','done',[['storefront-api','2 working','working'],['docs-site','idle',''],['mobile-app','1 waiting for you','waiting']]],['Workstation','Same network · online','done',[['ml-experiments','2 working','working'],['infra','idle','']]],['Build server','Offline since 09:12','',[['nightly-builds','stopped','']]]].map(d=>`<div class="pn"><header>${svg('dev')}${d[0]}<span class="num">${d[3].length} projects</span></header><div class="li" style="min-height:38px">${st(d[2])}<span class="sub">${d[1]}</span></div>${d[3].map(p=>`<div class="li">${st(p[2])}<div><div>${p[0]}</div><div class="sub">${p[1]}</div></div><div class="end"><button class="btn sm">Open</button></div></div>`).join('')}</div>`).join('')}</div>
+   <div class="pn"><header>Phones and browsers allowed to connect<span class="num">2</span></header><div class="li">${st('done')}<div><div>Phone</div><div class="sub">Can view, answer and seal</div></div><div class="end"><span class="tag">paired 3 Dec</span><button class="btn sm danger">Revoke</button></div></div><div class="li">${st('done')}<div><div>Tablet browser</div><div class="sub">View only</div></div><div class="end"><span class="tag">paired 9 Dec</span><button class="btn sm danger">Revoke</button></div></div></div>`)],
+ agent:['Agent','One agent in full: its terminal, a composer that queues messages while it is busy, and the facts you check most (context, cost, permissions, current task).',
+  ()=>shell('agents','Laptop / storefront-api / <b>Sami</b>',`<div style="display:grid;grid-template-columns:1fr 290px;gap:14px;min-height:0">
+   <div class="pn" style="display:grid;grid-template-rows:auto 1fr auto"><header>${st('working')}${tile(agents[1],22)}Sami <span class="tag">Backend</span><span class="num">Claude Code</span><button class="btn sm">Stop after this step</button></header>
+   <div class="term" style="height:466px"><span class="d">sami · ~/code/storefront-api · feat/sessions</span>
+
+<span class="b">●</span> Reading db/schema.ts
+<span class="b">●</span> Editing db/migrations/0042_sessions.sql
+  <span class="g">+ ALTER TABLE sessions ADD COLUMN expires_at timestamptz;</span>
+  <span class="g">+ CREATE INDEX sessions_expires_idx ON sessions (expires_at);</span>
+<span class="b">●</span> Editing src/sessions/store.ts
+<span class="y">$</span> pnpm test --filter api
+  <span class="g">✓</span> sessions.create (41 ms)
+  <span class="g">✓</span> sessions.expire (12 ms)
+  <span class="g">✓</span> sessions.migrate (230 ms)
+  <span class="d">184 passed · 0 failed · 12.4s</span>
+
+<span class="b">●</span> Message to Nour: migration done, tests pass, old column still present.
+<span class="b">●</span> Waiting for Nour's reply before dropping sessions.ttl<span class="cur"></span></div>
+   <div style="padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center"><span class="tag">1 queued</span><div class="inp" style="flex:1;display:flex;align-items:center;color:var(--muted)">Message Sami</div><button class="btn primary">Send</button></div></div>
+   <div style="display:grid;gap:14px;align-content:start"><div class="pn"><header>Context<span class="num">41%</span></header><div style="padding:14px;display:grid;gap:8px"><div class="meter"><i style="width:41%"></i></div><div class="note">82k of 200k tokens</div></div></div>
+   <div class="pn"><header>Today</header><div class="li" style="min-height:38px"><span class="sub">Cost</span><div class="end"><span class="num">$1.92</span></div></div><div class="li" style="min-height:38px"><span class="sub">Cap</span><div class="end"><span class="num">$5.00</span></div></div><div class="li" style="min-height:38px"><span class="sub">Tasks done</span><div class="end"><span class="num">3</span></div></div></div>
+   <div class="pn"><header>Permissions</header><div class="li" style="min-height:38px"><span class="sub">Mode</span><div class="end"><span class="tag">ask first</span></div></div><div class="li" style="min-height:38px"><span class="sub">Folder</span><div class="end"><span class="tag">storefront-api</span></div></div><div class="li" style="min-height:38px"><span class="sub">Network</span><div class="end"><span class="tag">npm only</span></div></div></div>
+   <div class="pn"><header>Task</header><div style="padding:14px;display:grid;gap:6px"><div class="row"><span class="tag">API-14</span></div><div>Move sessions table to the new schema</div></div></div></div></div>`)],
+ tasks:['Tasks','The board you share with the wazir. Each card shows who has it and that agent\'s live status, so a blocked card is visible without opening it.',
+  ()=>shell('board','Laptop / storefront-api / <b>Tasks</b>',`<div class="h"><h3>Tasks</h3><span class="tag">12 open</span><button class="btn primary">New task</button></div>
+   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px">${[['To do','',[['API-17','Rate-limit the login route',null],['API-18','Document the session endpoints',null],['WEB-9','Empty state for the orders page',null]]],['Doing','working',[['API-14','Move sessions table to the new schema',1],['API-15','Cases for sessions.expire',3],['API-13','Split API-14 into tasks',0]]],['Blocked','blocked',[['WEB-7','Remove or flag the old checkout page',2]]],['Done','done',[['API-11','Add expires_at to sessions',1],['API-12','Index sessions by expiry',1],['DOC-3','Changelog for 0.4',4]]]].map(c=>`<div><div class="colh">${st(c[1])}${c[0]}<span class="num">${c[2].length}</span></div><div style="display:grid;gap:10px">${c[2].map(t=>`<div class="tk"${c[0]==='Blocked'?' style="border-inline-start:3px solid var(--attn)"':''}><div class="row"><span class="tag">${t[0]}</span>${c[0]==='Blocked'?'<span class="count" style="margin-inline-start:auto">1</span>':''}</div><div>${t[1]}</div>${t[2]!=null?`<div class="row">${st(c[0]==='Done'?'done':agents[t[2]][3])}${tile(agents[t[2]],20)}<span class="note">${agents[t[2]][0]}</span></div>`:'<div class="note">Unassigned</div>'}</div>`).join('')}</div></div>`).join('')}</div>`)],
+ previews:['Previews','The built-in replacement for a tunnel service. It lists the ports open on a device and shows the site here or on your phone, private unless you create a share link.',
+  ()=>shell('previews','Laptop / storefront-api / <b>Previews</b>',`<div style="display:grid;grid-template-columns:350px 1fr;gap:14px;min-height:0">
+   <div style="display:grid;gap:14px;align-content:start"><div class="pn"><header>Ports on Laptop<span class="num">3</span></header>
+   <div class="li">${st('done')}<div><div>:3000 <span class="tag">web</span></div><div class="sub">Started by Lina · only your devices</div></div><div class="end"><button class="btn sm">Share</button></div></div>
+   <div class="li">${st('')}<div><div>:8787 <span class="tag">api</span></div><div class="sub">Not forwarded</div></div><div class="end"><button class="btn sm">Open</button></div></div>
+   <div class="li">${st('')}<div><div>:5432 <span class="tag">postgres</span></div><div class="sub">Never forwarded</div></div></div></div>
+   <div class="pn"><header>Share links<span class="num">1</span></header><div class="li">${st('working')}<div><div>:3000 for review</div><div class="sub">Expires in 47 min · opened 2 times</div></div><div class="end"><button class="btn sm danger">Revoke</button></div></div></div>
+   <div class="pn"><header>Agent browser</header><div class="li">${st('working')}${tile(agents[2])}<div><div>Lina is clicking through checkout</div><div class="sub">Live view · take over</div></div><div class="end"><button class="btn sm">Watch</button></div></div></div></div>
+   <div class="browser" style="display:grid;grid-template-rows:auto 1fr"><div class="url">localhost:3000 on Laptop · private · 1280 × 800</div><div class="pg" style="padding:28px;align-content:start"><div style="font:600 22px/28px var(--f-ui)">Checkout</div><div class="sk" style="width:46%"></div><div class="sk" style="width:38%"></div><div style="display:grid;grid-template-columns:1fr 260px;gap:20px;margin-top:12px"><div style="height:300px;border:1px dashed var(--line-strong);border-radius:8px;display:grid;place-items:center" class="note">the site the agent is building, shown live</div><div style="display:grid;gap:10px;align-content:start"><div class="sk" style="height:36px"></div><div class="sk" style="height:36px"></div><div class="sk" style="height:36px;background:var(--text);opacity:.85"></div></div></div></div></div></div>`)]
+};
+function show(k){document.getElementById('frame').innerHTML=screens[k][2]();document.getElementById('shotnote').textContent=screens[k][1];
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));fit();}
+document.getElementById('tabs').innerHTML=Object.keys(screens).map(k=>`<button role="tab" data-k="${k}">${screens[k][0]}</button>`).join('');
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.k));
+function fit(){const w=document.getElementById('fw'),f=document.getElementById('frame');const k=Math.min(1,(w.clientWidth-30)/1180);f.style.transform=`scale(${k})`;w.style.height=(700*k+44)+'px';w.style.padding='4px 4px 40px';}
+addEventListener('resize',fit);
+
+/* ---------- phones ---------- */
+document.getElementById('phones').innerHTML=`
+ <div><div class="phone">
+  <div class="ph">${tile(agents[1],24)}Sami<span class="badge" style="font-family:var(--f-ui);font-weight:400">${st('working')}Working</span></div>
+  <div class="pb" style="padding:0;grid-template-rows:1fr auto">
+   <div class="term" style="font-size:11px;line-height:17px"><span class="d">sami · storefront-api · claude code</span>
+<span class="b">●</span> Reading db/schema.ts
+<span class="b">●</span> Editing db/migrations/0042.sql
+<span class="y">$</span> pnpm test --filter api
+ <span class="g">✓</span> sessions.create (41 ms)
+ <span class="g">✓</span> sessions.expire (12 ms)
+ <span class="g">✓</span> sessions.migrate (230 ms)
+<span class="d">184 passed · 12.4s</span>
+<span class="b">●</span> Writing summary for Nour<span class="cur"></span></div>
+   <div style="padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:8px;background:var(--panel)"><input class="inp" id="ph-inp" style="flex:1;height:44px" placeholder="Message Sami" aria-label="Message Sami"><button class="btn primary">Send</button></div>
+  </div>
+  <div class="pt"><span>Home</span><span class="on">Agents</span><span>Questions</span><span>Previews</span></div>
+ </div><p class="cap">Watch one agent. Output first, a one-line composer below, status always in the header.</p></div>
+
+ <div><div class="phone">
+  <div class="ph">Previews<span class="tag">Laptop</span></div>
+  <div class="pb">
+   <div class="browser"><div class="url">localhost:3000 on Laptop · private</div><div class="pg"><div style="font:600 15px/20px var(--f-ui)">Checkout</div><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div><div style="height:76px;border:1px dashed var(--line-strong);border-radius:8px;display:grid;place-items:center" class="note">the site the agent is building</div><div class="sk" style="width:40%"></div></div></div>
+   <div class="pn"><div class="li">${st('done')}<div><div>:3000 <span class="tag">web</span></div><div class="sub">Only your devices</div></div><div class="end"><button class="btn sm" style="height:30px">Share</button></div></div><div class="li">${st('')}<div><div>:8787 <span class="tag">api</span></div><div class="sub">Not forwarded</div></div><div class="end"><button class="btn sm" style="height:30px">Open</button></div></div></div>
+  </div>
+  <div class="pt"><span>Home</span><span>Agents</span><span>Questions</span><span class="on">Previews</span></div>
+ </div><p class="cap">See what an agent built. A port on your computer opens on the phone, private until you share it.</p></div>
+
+ <div><div class="phone" dir="rtl" lang="ar">
+  <div class="ph">${st('waiting')}الأسئلة<span class="count">2</span></div>
+  <div class="pb">
+   <div class="q"><div class="row">${tile(agents[2],22)}<b style="font-weight:500">لينا تسأل</b><span class="num" style="margin-inline-start:auto">قبل دقيقتين</span></div><div>صفحة الدفع القديمة بلا اختبارات، هل أحذفها أم أبقيها خلف خيار تفعيل؟</div><button class="btn primary">احذفيها</button><button class="btn">أبقيها خلف خيار</button></div>
+   <div class="q"><div class="row">${tile(agents[1],22)}<b style="font-weight:500">سامي يطلب تنفيذ</b></div><div class="cmd"><bdi dir="ltr">git push origin feat/sessions</bdi></div><div class="row">${sealBtn('اختم مرة واحدة').replace('class="btn seal"','class="btn seal" style="flex:1"')}<button class="btn" style="flex:1">ارفض</button></div></div>
+   <div class="note">الحاسوب المحمول · <bdi dir="ltr">storefront-api</bdi></div>
+  </div>
+  <div class="pt"><span>الرئيسية</span><span>الوكلاء</span><span class="on">الأسئلة</span><span>المعاينات</span></div>
+ </div><p class="cap">The Questions screen with Arabic switched on, as an optional language. The layout mirrors and the command stays left to right.</p></div>`;
+
+/* ---------- components ---------- */
+document.getElementById('b-seal').outerHTML=sealBtn('Seal');
+document.getElementById('c-status').innerHTML=[['','Idle'],['thinking','Thinking'],['working','Working'],['waiting','Waiting for you'],['blocked','Blocked'],['done','Done']].map(([s,l])=>`<span class="badge">${st(s)}${l}</span>`).join('');
+document.getElementById('c-rows').innerHTML=rows(agents.slice(1,3))+`<div class="li" style="gap:8px">${agents.map(a=>tile(a,34)).join('')}<span class="note" style="margin-inline-start:6px">one tile per agent</span></div>`;
+document.getElementById('c-q').innerHTML=qcard;
+document.getElementById('c-task').innerHTML=`<div class="tk"><div class="row"><span class="tag">API-14</span><span class="num" style="margin-inline-start:auto">2 files</span></div><div>Move sessions table to the new schema</div><div class="row">${st('working')}${tile(agents[1],20)}<span class="note">Sami</span></div></div>`;
+
+function swatches(){
+  const fill=(id,list)=>{document.getElementById(id).innerHTML=list.map(([v,n,m])=>`<div><i style="background:var(--${v})"></i><span>${n}</span><em>${m}</em><code>${cssv(v)}</code></div>`).join('');};
+  const night=state.theme==='dark';
+  fill('sw1',[['bg','Page',night?'Layl, night':'Hajar, stone'],['panel','Panel',night?'Nila, indigo':'Jiss, plaster'],['inset','Inset, hover',''],['term','Terminal',''],['text','Text',night?'Plaster':'Hibr, ink'],['text-2','Secondary text',''],['muted','Muted text','']].map(x=>[x[0],x[1],x[2]||' ']));
+  fill('sw2',[['accent','Accent',{fayruz:'Fayruz, turquoise',lapis:'Lazward, lapis',rumman:'Rumman, pomegranate'}[state.accent]],['accent-soft','Accent tint',' '],['attn','Needs you','Zaʻfaran, saffron'],['attn-soft','Saffron tint',' ']]);
+  fill('sw3',[['s-idle','Idle','Ramad, ash'],['s-thinking','Thinking',' '],['s-working','Working',' '],['s-waiting','Waiting for you','Zaʻfaran'],['s-blocked','Blocked',' '],['s-done','Done','Zaytun, olive']]);}
+function apply(){R.dataset.theme=state.theme;R.dataset.accent=state.accent;
+  document.querySelectorAll('.seg').forEach(s=>s.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===state[s.dataset.k])));swatches();}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{state[b.parentElement.dataset.k]=b.dataset.v;apply();});
+lattice();apply();show('home');
+</script>
+</body>
+</html>

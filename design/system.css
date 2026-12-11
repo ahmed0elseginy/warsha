@@ -1,0 +1,153 @@
+/* Design system: tokens and components.
+   Paper and ink chrome, one yellow accent, a hard offset shadow on anything you can press.
+   The factory scene is the one colourful surface; everything around it stays quiet. */
+
+/* ---------- 1. tokens ---------- */
+:root{
+  /* surfaces */
+  --bg:#FAF6EA; --panel:#FFFDF5; --inset:#F3ECD6; --term:#FCFAF0;
+  /* text */
+  --text:#1A1320; --text-2:#4A3D57; --muted:#6B5878;
+  /* lines */
+  --line:rgba(26,19,32,.16); --line-strong:rgba(26,19,32,.55);
+  /* accent */
+  --accent:#E9B43C; --on-accent:#1A1320; --accent-text:#7A5A0E; --accent-soft:#F6E9C2;
+  /* agent status: the same six everywhere, in the chrome and on the floor */
+  --s-idle:#A199AB; --s-working:#DCAB3C; --s-waiting:#6D87D6; --s-failed:#D96A62; --s-done:#5CA97A; --s-talking:#4F9FAF;
+  --s-failed-soft:#F8DEDA; --s-waiting-soft:#DEE5F8; --s-done-soft:#DCEFE3;
+  /* factory scene */
+  --f-sky:#DDEBEC; --f-floor:#D8CCAE; --f-floor-2:#CFC2A2; --f-wall:#EEE5CD; --f-wall-2:#CDBF9F; --f-ink:#1A1320;
+  --f-belt:#565C6E; --f-steel:#7E8AA8; --f-wood:#C9A97A; --f-crate:#D2A86A; --f-glass:#9FD8E3; --f-lamp:#FFE7A0;
+  /* robot body colours, one per role */
+  --r-lead:#E9B43C; --r-planner:#E8A15C; --r-backend:#5B8DEF; --r-frontend:#E56B9A; --r-tests:#4FB286; --r-docs:#9A7BE0;
+  /* shape */
+  --r:6px; --r-sm:4px;
+  --shadow:3px 3px 0 rgba(26,19,32,.16); --shadow-lg:5px 5px 0 rgba(26,19,32,.16);
+  /* space: a 4 px grid */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px; --sp-10:40px;
+  /* type */
+  --f-ui:"IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  /* motion */
+  --ease:cubic-bezier(.2,.7,.2,1); --t-press:90ms; --t-move:180ms; --t-sheet:260ms;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#17171B; --panel:#1D1D22; --inset:#26262C; --term:#141418;
+  --text:#DEDBD6; --text-2:#B3B0AC; --muted:#96919F;
+  --line:rgba(222,219,214,.14); --line-strong:rgba(222,219,214,.5);
+  --accent:#D8B052; --on-accent:#1A1320; --accent-text:#E2C27A; --accent-soft:#332C1D;
+  --s-idle:#6F6C77; --s-working:#D8B052; --s-waiting:#8095DC; --s-failed:#DF8078; --s-done:#6FB88B; --s-talking:#64ACBB;
+  --s-failed-soft:#3A2422; --s-waiting-soft:#232A40; --s-done-soft:#1F3027;
+  --f-sky:#10131F; --f-floor:#3A3644; --f-floor-2:#34303D; --f-wall:#4A4557; --f-wall-2:#3A3646;
+  --shadow:3px 3px 0 rgba(0,0,0,.5); --shadow-lg:5px 5px 0 rgba(0,0,0,.5);}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#17171B; --panel:#1D1D22; --inset:#26262C; --term:#141418;
+  --text:#DEDBD6; --text-2:#B3B0AC; --muted:#96919F;
+  --line:rgba(222,219,214,.14); --line-strong:rgba(222,219,214,.5);
+  --accent:#D8B052; --on-accent:#1A1320; --accent-text:#E2C27A; --accent-soft:#332C1D;
+  --s-idle:#6F6C77; --s-working:#D8B052; --s-waiting:#8095DC; --s-failed:#DF8078; --s-done:#6FB88B; --s-talking:#64ACBB;
+  --s-failed-soft:#3A2422; --s-waiting-soft:#232A40; --s-done-soft:#1F3027;
+  --f-sky:#10131F; --f-floor:#3A3644; --f-floor-2:#34303D; --f-wall:#4A4557; --f-wall-2:#3A3646;
+  --shadow:3px 3px 0 rgba(0,0,0,.5); --shadow-lg:5px 5px 0 rgba(0,0,0,.5);}
+
+/* ---------- 2. base ---------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/20px var(--f-ui)}
+h1,h2,h3,h4,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-size:12px}
+.num{font-family:var(--f-mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.note{font-size:12px;line-height:16px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+
+/* type scale */
+.t-display{font:600 32px/40px var(--f-ui);letter-spacing:-.01em}
+.t-title{font:600 22px/28px var(--f-ui)}
+.t-heading{font:500 16px/24px var(--f-ui)}
+.t-body{font:400 14px/20px var(--f-ui)}
+.t-small{font:400 12px/16px var(--f-ui)}
+.t-code{font:400 12px/16px var(--f-mono)}
+
+/* ---------- 3. components ---------- */
+/* button: the hard shadow appears on hover, the press pushes it flat */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel);cursor:pointer;font:500 13px/20px var(--f-ui);white-space:nowrap;transition:transform var(--t-press) var(--ease),box-shadow var(--t-press) var(--ease)}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:var(--shadow)}
+.btn:active{transform:translate(1px,1px);box-shadow:none}
+.btn.primary{background:var(--text);color:var(--panel);border-color:var(--text)}
+.btn.accent{background:var(--accent);color:var(--on-accent)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--inset);box-shadow:none;transform:none}
+.btn.danger{color:var(--s-failed)}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.btn.lg{height:44px;padding:0 16px;font-size:14px}
+.btn.icon{width:32px;padding:0}
+.btn[disabled]{opacity:.45;pointer-events:none}
+
+/* field */
+.field{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);min-width:0}
+.field input{border:0;background:transparent;outline:0;flex:1;min-width:0;font-size:13px}
+.field:focus-within{border-color:var(--line-strong);box-shadow:var(--shadow)}
+
+/* tag, count, key */
+.tag{font:500 11px/16px var(--f-mono);color:var(--muted);padding:0 6px;border:1px solid var(--line);border-radius:3px;white-space:nowrap}
+.count{font:500 11px/16px var(--f-mono);background:var(--accent);color:var(--on-accent);padding:0 5px;border-radius:3px}
+.key{font:500 11px/16px var(--f-mono);padding:0 5px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:3px}
+
+/* status glyph: a small screen. Lit when the state is live, outline only when it is not */
+.scr{--c:var(--s-idle);display:inline-block;width:14px;height:10px;border:1.5px solid var(--c);border-radius:2px;position:relative;flex:none;margin-bottom:3px}
+.scr::after{content:"";position:absolute;left:3px;right:3px;bottom:-4.5px;height:1.5px;background:var(--c)}
+.scr.working{--c:var(--s-working);background:var(--c)}
+.scr.waiting{--c:var(--s-waiting);background:var(--c)}
+.scr.failed{--c:var(--s-failed);background:var(--c)}
+.scr.done{--c:var(--s-done);background:var(--c)}
+.scr.talking{--c:var(--s-talking);background:var(--c)}
+
+/* chip: a status count that also filters */
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 8px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);font:500 12px/16px var(--f-ui);color:var(--text-2);cursor:pointer;white-space:nowrap}
+.chip b{font:500 12px/16px var(--f-mono);color:var(--text)}
+.chip[aria-pressed="true"]{border-color:var(--line-strong);background:var(--inset);color:var(--text)}
+
+/* tabs: one per factory */
+.tabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tab{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;cursor:pointer;font:500 13px/20px var(--f-ui);color:var(--text-2);white-space:nowrap}
+.tab:hover{background:var(--inset)}
+.tab[aria-selected="true"]{background:var(--panel);border-color:var(--line-strong);color:var(--text);box-shadow:var(--shadow)}
+.tab .pip{width:8px;height:8px;border-radius:2px;background:var(--s-idle)}
+
+/* card and panel */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card.raised{border-color:var(--line-strong);box-shadow:var(--shadow)}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+.pn>header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-weight:500}
+.pn>header .num{margin-left:auto}
+
+/* list row */
+.li{display:flex;align-items:center;gap:10px;padding:6px 12px;min-height:44px;border-bottom:1px solid var(--line);line-height:18px;cursor:pointer;width:100%;text-align:left;background:transparent;border-width:0 0 1px}
+.li:hover{background:var(--inset)}
+.li[aria-current="true"]{background:var(--inset);box-shadow:inset 3px 0 0 var(--accent)}
+.li .sub{font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .end{margin-left:auto;flex:none}
+.swatch{width:20px;height:20px;border-radius:var(--r-sm);border:1px solid var(--line-strong);flex:none;display:grid;place-items:center}
+.swatch::after{content:"";width:10px;height:4px;border-radius:1px;background:#151821;box-shadow:inset 3px 0 0 #FFE7A0,inset -3px 0 0 #FFE7A0}
+
+/* alert banner: used for failed and waiting, never for decoration */
+.alert{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);box-shadow:var(--shadow);font-size:13px;line-height:20px;cursor:pointer;text-align:left}
+.alert.failed{background:var(--s-failed-soft);border-color:var(--s-failed)}
+.alert.waiting{background:var(--s-waiting-soft);border-color:var(--s-waiting)}
+
+/* progress */
+.bar{height:6px;border-radius:3px;background:var(--inset);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--s-working);border-radius:3px}
+
+/* definition list */
+.dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px;line-height:20px}
+.dl dt{color:var(--muted)}.dl dd{margin:0;min-width:0}
+
+/* log */
+.log{font:400 12px/18px var(--f-mono);background:var(--term);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;display:grid;gap:2px;color:var(--text-2)}
+.log time{color:var(--muted);margin-right:8px}
+
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
