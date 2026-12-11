@@ -14,7 +14,7 @@ Open [design/index.html](design/index.html) in a browser. It is one file with fi
 
 | Tab | What it is |
 |---|---|
-| Screens | Mock-ups of fifteen screens at desktop and phone width, plus the phone menu, project switcher and notification |
+| Screens | Mock-ups of every screen at desktop and phone width, in light and dark, plus the phone menu, project switcher, notification, command search and an Arabic right-to-left screen |
 | Factory simulation | A working simulation with up to 50 agents: zoom, pan, click a robot |
 | Design system | Colours, type, components, the factory art kit, motion and layout rules |
 | Identity | Logo, app icons, the six robots, illustrations and animations |

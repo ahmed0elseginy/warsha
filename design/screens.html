@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Warsha screens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Pixelify+Sans:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Pixelify+Sans:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="system.css">
 <style>
 /* Layout: one section per screen. Each shows the same markup in a 1180 px desktop frame and a 390 px phone frame;
@@ -26,6 +26,21 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 .why div{font-size:13px;line-height:20px;color:var(--text-2)}.why b{display:block;color:var(--text);font-weight:500}
 @media(max-width:900px){.pair{grid-template-columns:1fr}.fit.phone{max-width:300px}}
 
+/* panels: one section of a screen shown on its own, two to a row */
+.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.panels figure{margin:0;display:grid;gap:8px;align-content:start}.panels figcaption{font:500 13px/20px var(--f-ui);color:var(--text-2)}
+@media(max-width:900px){.panels{grid-template-columns:1fr}}
+.vp.pnl{width:720px;height:480px;padding:24px;background:var(--panel)}
+.tog{width:32px;height:18px;border-radius:9px;background:var(--line-strong);position:relative;flex:none}.tog::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:50%;background:var(--panel)}.tog.on{background:var(--text)}.tog.on::after{inset-inline-start:16px}
+/* command search */
+.cmd{position:absolute;top:88px;left:50%;transform:translateX(-50%);width:600px;background:var(--panel);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow);display:grid;overflow:hidden;padding-bottom:4px}
+.cmdin{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:15px}.cmdin i{width:1.5px;height:18px;background:var(--accent);margin-inline-start:-7px}
+.cmd .sec{font:500 11px/16px var(--f-mono);color:var(--muted);padding:10px 16px 4px}.cmd .li{padding:6px 16px;min-height:40px;border:0}.cmd .li[aria-current]{background:var(--inset);box-shadow:inset 3px 0 0 var(--accent)}
+.cmdft{display:flex;gap:16px;padding:8px 16px;margin-top:4px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.cmdft span{display:inline-flex;gap:4px;align-items:center}
+/* right to left */
+[dir=rtl]{font-family:"IBM Plex Sans Arabic","IBM Plex Sans",system-ui,sans-serif}[dir=rtl] .pback svg{transform:rotate(-90deg)}[dir=rtl] .mono{font-family:var(--f-mono)}
+[dir=rtl] .num,[dir=rtl] .sec,[dir=rtl] .tag{font-family:inherit;letter-spacing:0}[dir=rtl] .tag[dir=ltr],[dir=rtl] .key{font-family:var(--f-mono)}
+[dir=rtl] .rail a,[dir=rtl] .card,[dir=rtl] .li,[dir=rtl] .btn,[dir=rtl] .chip,[dir=rtl] .field{font-size:14px}[dir=rtl] .sub,[dir=rtl] .note,[dir=rtl] .num{font-size:13px}
+[dir=rtl] .rail a.on,[dir=rtl] .li[aria-current]{box-shadow:inset -3px 0 0 var(--accent)}
 /* ---------- inside a frame ---------- */
 .vp{width:1320px;height:760px;container-type:inline-size;background:var(--bg);position:relative;font:400 14px/20px var(--f-ui);transform-origin:0 0;overflow:hidden}
 .vp.ph{width:390px;height:800px}
@@ -34,7 +49,7 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 .av{width:24px;height:24px;border-radius:var(--r-sm);border:1px solid var(--line-strong);display:grid;place-items:center;font:500 11px/1 var(--f-mono);color:#1A1320;flex:none}
 .msgs{display:grid;gap:12px;align-content:end;min-height:0;overflow:hidden;padding:12px}
 .msg{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}
-.msg .who{font-weight:500}.msg .who small{font:400 11px/16px var(--f-mono);color:var(--muted);margin-left:6px}
+.msg .who{font-weight:500}.msg .who small{font:400 11px/16px var(--f-mono);color:var(--muted);margin-inline-start:6px}
 .msg .to{color:var(--s-talking);font-weight:500}
 .msg.me{grid-template-columns:minmax(0,1fr);justify-items:end}
 .msg.me p{background:var(--text);color:var(--bg);padding:6px 10px;border-radius:var(--r);max-width:78%}
@@ -58,7 +73,7 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 @media(max-width:1000px){.phones{grid-template-columns:300px}}
 .vp svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .app{display:grid;grid-template-columns:224px minmax(0,1fr);height:100%}
-.rail{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;padding:12px 8px;gap:2px;min-height:0;font-size:13px}
+.rail{border-inline-end:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;padding:12px 8px;gap:2px;min-height:0;font-size:13px}
 .rail .brand{display:flex;gap:8px;align-items:center;padding:4px 8px 12px;font:600 15px/20px "Pixelify Sans",var(--f-mono)}
 .rail .mark{width:22px;height:22px;border-radius:4px;background:var(--accent);border:1.5px solid var(--text);display:grid;place-items:center}
 .rail .mark::after{content:"";width:13px;height:9px;border-radius:2px;background:linear-gradient(90deg,transparent 18%,#FFE7A0 18% 40%,transparent 40% 60%,#FFE7A0 60% 82%,transparent 82%) center/100% 46% no-repeat,#1A1320}
@@ -66,7 +81,7 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 .rail .proj small{display:block;color:var(--muted);font-size:11px;line-height:14px}
 .rail a{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-radius:var(--r-sm);color:var(--text-2)}
 .rail a.on{background:var(--inset);color:var(--text);font-weight:500;box-shadow:inset 2px 0 0 var(--accent)}
-.rail a .num,.rail a .count{margin-left:auto}
+.rail a .num,.rail a .count{margin-inline-start:auto}
 .rail .sec{font:500 11px/16px var(--f-mono);color:var(--muted);padding:16px 8px 6px}
 .rail .sp{flex:1}
 .tb a{display:grid;justify-items:center;gap:2px;font-size:10px;line-height:12px;color:var(--text-2);position:relative}
@@ -77,17 +92,17 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 .hbar{display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel);white-space:nowrap;min-width:0}
 .hbar h3{font:500 16px/24px var(--f-ui)}
 .fsel{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);font:500 13px/20px var(--f-ui);background:var(--panel)}
-.ptitle{font:600 16px/24px var(--f-ui);margin-right:4px}
+.ptitle{font:600 16px/24px var(--f-ui);margin-inline-end:4px}
 .pback{align-items:center;gap:2px;height:32px;font:500 14px/20px var(--f-ui);color:var(--text)}.pback svg{transform:rotate(90deg)}
 .fsel i{width:8px;height:8px;border-radius:2px;background:var(--s-working)}
-.hbar .end{margin-left:auto;display:flex;gap:8px;align-items:center}
+.hbar .end{margin-inline-start:auto;display:flex;gap:8px;align-items:center}
 .body{padding:16px;min-height:0;overflow:hidden;display:grid;gap:12px;align-content:start}
 .tb{display:none}
 .vp .li .sub{display:block}
 .mob{display:none!important}
 .g{display:grid;gap:12px;min-width:0;min-height:0}
 .h100{height:100%}
-.hd{display:flex;align-items:center;gap:8px}.hd .end{margin-left:auto;display:flex;gap:8px}
+.hd{display:flex;align-items:center;gap:8px}.hd .end{margin-inline-start:auto;display:flex;gap:8px}
 .bot{width:48px;height:48px;border-radius:var(--r);background:var(--f-sky);border:1px solid var(--line);display:grid;place-items:center;flex:none}
 .bot svg{width:44px;height:44px}
 .bot.lg{width:120px;height:120px}.bot.lg svg{width:100px;height:100px}
@@ -110,7 +125,7 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 .files{display:grid;font:400 12px/16px var(--f-mono)}.files div{display:flex;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line)}.files .on{background:var(--inset);box-shadow:inset 3px 0 0 var(--accent)}
 .plus{color:var(--s-done)}.minus{color:var(--s-failed)}
 .stat{display:grid;gap:4px}.stat b{font:500 28px/32px var(--f-ui);font-variant-numeric:tabular-nums}.stat small{font-size:12px;line-height:16px;color:var(--muted)}
-.rank{display:grid;gap:8px}.rank div{display:grid;grid-template-columns:90px 1fr 56px;gap:8px;align-items:center;font-size:13px}.rank i{height:6px;border-radius:3px;background:var(--line-strong)}.rank em{font:400 12px/16px var(--f-mono);font-style:normal;text-align:right}
+.rank{display:grid;gap:8px}.rank div{display:grid;grid-template-columns:90px 1fr 56px;gap:8px;align-items:center;font-size:13px}.rank i{height:6px;border-radius:3px;background:var(--line-strong)}.rank em{font:400 12px/16px var(--f-mono);font-style:normal;text-align:end}
 .opt{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
 .opt.on{border-color:var(--line-strong);box-shadow:var(--shadow)}
 .radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line-strong);flex:none;margin-top:2px;display:grid;place-items:center}.opt.on .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--text)}
@@ -143,7 +158,8 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
  .two{grid-template-columns:1fr 1fr!important}
  .btn{height:44px}.btn.sm{height:36px}
  .one{grid-template-columns:1fr!important}
- .li{flex-wrap:wrap}.li .scope{margin-left:0}
+ .li{flex-wrap:wrap}.li .scope{margin-inline-start:0;line-height:32px}.li .scope span{padding:0 12px}
+ .cmd{top:8px;left:8px;right:8px;width:auto;transform:none}.cmd .li{min-height:48px}
 }
 </style>
 </head>
@@ -158,7 +174,7 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 </div>
 <script>
 /* ---------- helpers ---------- */
-const I={chat:'<path d="M2.5 3h8v5.5H6L4 10.2V8.5H2.5z"/><path d="M12 6h1.5v5.5H12v1.7L10 11.5H7.5"/>',home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>',agents:'<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.4M10.5 4.2a2 2 0 0 1 0 3.6M12 10c1.1.5 1.7 1.5 2 3"/>',ask:'<path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z"/>',book:'<rect x="2.5" y="3" width="4.5" height="10"/><rect x="9" y="3" width="4.5" height="10"/>',floor:'<path d="M8 2 14 5v6l-6 3-6-3V5z"/><path d="M2 5l6 3 6-3M8 8v6"/>',tasks:'<rect x="2" y="3" width="3.5" height="10"/><rect x="6.3" y="3" width="3.5" height="6"/><rect x="10.5" y="3" width="3.5" height="8"/>',review:'<path d="M3 13V6h10v7M2 6h12M5.5 9.5l1.8 1.8 3.2-3.5"/>',globe:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',gauge:'<path d="M2.5 12a6 6 0 1 1 11 0M8 10l3-4"/>',dev:'<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4"/>',gear:'<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',more:'<circle cx="3.5" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12.5" cy="8" r="1"/>',lock:'<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',branch:'<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 1.5-7 4"/>',shield:'<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/>',down:'<path d="m4 6 4 4 4-4"/>',send:'<path d="M2.5 8 13.5 3 10 13.5 8 9z"/>',wifi:'<path d="M2 6.5a9 9 0 0 1 12 0M4.2 9a6 6 0 0 1 7.6 0M8 12h.01M2 2l12 12"/>'};
+const I={search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',chat:'<path d="M2.5 3h8v5.5H6L4 10.2V8.5H2.5z"/><path d="M12 6h1.5v5.5H12v1.7L10 11.5H7.5"/>',home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>',agents:'<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.4M10.5 4.2a2 2 0 0 1 0 3.6M12 10c1.1.5 1.7 1.5 2 3"/>',ask:'<path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z"/>',book:'<rect x="2.5" y="3" width="4.5" height="10"/><rect x="9" y="3" width="4.5" height="10"/>',floor:'<path d="M8 2 14 5v6l-6 3-6-3V5z"/><path d="M2 5l6 3 6-3M8 8v6"/>',tasks:'<rect x="2" y="3" width="3.5" height="10"/><rect x="6.3" y="3" width="3.5" height="6"/><rect x="10.5" y="3" width="3.5" height="8"/>',review:'<path d="M3 13V6h10v7M2 6h12M5.5 9.5l1.8 1.8 3.2-3.5"/>',globe:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',gauge:'<path d="M2.5 12a6 6 0 1 1 11 0M8 10l3-4"/>',dev:'<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4"/>',gear:'<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',more:'<circle cx="3.5" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12.5" cy="8" r="1"/>',lock:'<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',branch:'<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 1.5-7 4"/>',shield:'<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/>',down:'<path d="m4 6 4 4 4-4"/>',send:'<path d="M2.5 8 13.5 3 10 13.5 8 9z"/>',wifi:'<path d="M2 6.5a9 9 0 0 1 12 0M4.2 9a6 6 0 0 1 7.6 0M8 12h.01M2 2l12 12"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 16 16">${I[n]}</svg>`;
 const scr=s=>`<span class="scr ${s||''}"></span>`;
 const C={lead:'#E9B43C',planner:'#E8A15C',backend:'#5B8DEF',frontend:'#E56B9A',tests:'#4FB286',docs:'#9A7BE0'};
@@ -185,7 +201,7 @@ function shell(active,title,body,end='',who=''){
  <div class="proj">${ic('dev')}<div><div style="font-weight:500">storefront-api</div><small>Laptop · 3 projects</small></div></div>
  ${NAV.map(a).join('')}<div class="sec">Agents</div>${CREW.map(c=>`<a class="${c[0]===who?'on':''}">${scr(c[2])}${c[0]}<span class="num">${c[1]}</span></a>`).join('')}
  <span class="sp"></span>${a(['devices','Devices','dev','3'])}${a(['settings','Settings','gear'])}</nav>
- <div class="main"><header class="hbar">${BACK[title]?`<span class="pback mob" style="display:none">${ic('down')}${BACK[title]}</span>`:`${title==='Home'?'':`<b class="ptitle mob" style="display:none">${title}</b>`}<span class="fsel mob" style="display:none"><i></i>storefront-api ${ic('down')}</span>`}<span class="crumb dsk">${title==='Home'?'Laptop / <b>storefront-api</b>':`Laptop / storefront-api / <b>${title}</b>`}</span><span class="end"><span class="srch dsk">Search or run a command<span class="key" style="margin-left:auto">Ctrl K</span></span>${end}</span></header><div class="body">${body}</div></div>
+ <div class="main"><header class="hbar">${BACK[title]?`<span class="pback mob" style="display:none">${ic('down')}${BACK[title]}</span>`:`${title==='Home'?'':`<b class="ptitle mob" style="display:none">${title}</b>`}<span class="fsel mob" style="display:none"><i></i>storefront-api ${ic('down')}</span>`}<span class="crumb dsk">${title==='Home'?'Laptop / <b>storefront-api</b>':`Laptop / storefront-api / <b>${title}</b>`}</span><span class="end"><span class="srch dsk">Search or run a command<span class="key" style="margin-inline-start:auto">Ctrl K</span></span>${end}</span></header><div class="body">${body}</div></div>
  <nav class="tb">${TABS.map(t).join('')}${t([onTab?'more':active,'More','more','2!'])}</nav></div>`;}
 const out=[];
 function screen(id,name,lead,html,why,phone){out.push({id,name,lead,html,why,phone});}
@@ -197,8 +213,8 @@ screen('home','Home','The first screen. The factory floor is the main thing, the
 shell('floor','Home',`<div class="g one" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
  <div class="g"><div class="pn" style="overflow:hidden"><header>Factory floor<span class="num">2 in progress · 1 waiting for you</span></header><div class="floor">${FLOOR}</div></div>
   <div class="pn dsk"><header>Agents<span class="num">5</span></header>${arow('Uqab','Lead','lead','talking','Splitting API-14 into three tasks','28%')}${arow('Naml','Backend','backend','working','Running the test suite','41%')}</div></div>
- <div class="g"><div class="hd"><b style="font:500 16px/24px var(--f-ui)">Waiting for you</b><span class="count" style="margin-left:auto">2</span></div>
-  <div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<b style="font-weight:500">Ankabut asks</b><span class="num" style="margin-left:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn accent">Remove it</button><button class="btn">Keep behind flag</button></div></div>
+ <div class="g"><div class="hd"><b style="font:500 16px/24px var(--f-ui)">Waiting for you</b><span class="count" style="margin-inline-start:auto">2</span></div>
+  <div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<b style="font-weight:500">Ankabut asks</b><span class="num" style="margin-inline-start:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn accent">Remove it</button><button class="btn">Keep behind flag</button></div></div>
   <div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<b style="font-weight:500">Naml wants to run</b></div><div class="mono" style="background:var(--inset);padding:8px;border-radius:4px">git push origin feat/sessions</div><div class="row"><button class="btn accent">Allow once</button><button class="btn">Deny</button></div></div>
   <div class="pn dsk"><header>Today<span class="num">$4.18</span></header><div style="padding:10px 12px;display:grid;gap:8px"><div class="kv"><span>Project budget</span><span class="mono">$4.18 of $20.00</span></div><div class="bar"><i style="width:21%;background:var(--text)"></i></div></div></div></div></div>`,
  `<span class="chip dsk">${scr('working')}3 working</span>`),
@@ -213,7 +229,7 @@ const thread=`<div class="msgs"><div class="day">Today</div>
  ${m('Saluqi','tests','09:21','Noted. I will switch them to <code>expiresAt</code> after your migration lands.','Naml')}
  <div class="msg me"><p>Keep the old column until Friday, the mobile app still reads it</p></div>
  ${m('Naml','backend','09:24','Understood. I will keep <code>expires</code> and add a task to remove it on Friday.')}
- <div class="msg"><span class="av" style="background:${C.frontend}">A</span><div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<b style="font-weight:500">Ankabut asks</b><span class="num" style="margin-left:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn accent">Remove it</button><button class="btn">Keep behind flag</button></div></div></div></div>`;
+ <div class="msg"><span class="av" style="background:${C.frontend}">A</span><div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<b style="font-weight:500">Ankabut asks</b><span class="num" style="margin-inline-start:auto">2 min ago</span></div><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div><div class="row"><button class="btn accent">Remove it</button><button class="btn">Keep behind flag</button></div></div></div></div>`;
 screen('chat','Chat','Talk to the whole factory or to one agent, and read what the agents say to each other. Each project has its own chat.',
 shell('chat','Chat',`<div class="g one h100" style="grid-template-columns:260px minmax(0,1fr);grid-template-rows:minmax(0,1fr)">
  <div class="pn dsk" style="align-self:start"><header>Conversations<span class="num">6</span></header>
@@ -228,8 +244,8 @@ const who=a=>`<span class="hd" style="min-width:0">${scr(a[3])}<span class="av" 
 screen('agents','Agents','Every agent in this factory in one list: what it is doing, where it stands on the line, what it may do without asking, and what it cost today.',
 shell('agents','Agents',`<div class="g" style="align-content:start">
  <div class="hd"><span class="row" style="flex-wrap:nowrap"><span class="chip" aria-pressed="true">All <b>5</b></span><span class="chip">${scr('working')}Working <b>3</b></span><span class="chip">${scr('waiting')}Waiting <b>1</b></span><span class="chip dsk">${scr('')}Idle <b>1</b></span><span class="chip dsk">${scr('failed')}Failed <b>0</b></span></span></div>
- <div class="pn dsk"><div class="atab head"><span>Agent</span><span>Doing now</span><span>Station</span><span>Progress</span><span>Permission</span><span style="text-align:right">Today</span></div>
-  ${AG.map(a=>`<div class="atab">${who(a)}<span style="min-width:0">${a[4]}${a[5]?`<span class="sub mono">${a[5]}</span>`:''}</span><span>${a[6]}</span><span>${a[7]?`<div class="bar"><i style="width:${a[7]}%"></i></div>`:'<span class="note">No task</span>'}</span><span><span class="tag">${a[8]}</span></span><span class="mono" style="text-align:right">${a[9]}</span></div>`).join('')}</div>
+ <div class="pn dsk"><div class="atab head"><span>Agent</span><span>Doing now</span><span>Station</span><span>Progress</span><span>Permission</span><span style="text-align:end">Today</span></div>
+  ${AG.map(a=>`<div class="atab">${who(a)}<span style="min-width:0">${a[4]}${a[5]?`<span class="sub mono">${a[5]}</span>`:''}</span><span>${a[6]}</span><span>${a[7]?`<div class="bar"><i style="width:${a[7]}%"></i></div>`:'<span class="note">No task</span>'}</span><span><span class="tag">${a[8]}</span></span><span class="mono" style="text-align:end">${a[9]}</span></div>`).join('')}</div>
  <div class="pn mob">${AG.map(a=>`<div class="li">${scr(a[3])}<span class="av" style="background:${C[a[2]]}">${a[0][0]}</span><span class="grow">${a[0]} <span class="tag">${a[1]}</span><span class="sub">${a[4]}</span></span><span class="num">${a[7]?a[7]+'%':''}</span></div>`).join('')}</div>
  </div>`,`<button class="btn sm primary">Add an agent</button>`),
 [['One row per agent','Status, name and role first, then what it is doing right now and on which task.'],['Where it stands','The station is the same one you see on the floor. Clicking a row opens the agent with its terminal.'],['Limits in view','The permission of each agent is on its row, so a wider one stands out.'],['On a phone','Each agent is one line with its status and progress. The rest is on its own screen.']]);
@@ -246,7 +262,7 @@ shell('agents','Naml',`<div class="g one h100" style="grid-template-columns:minm
  </div>
  <div class="g dsk" style="align-content:start">
   <div class="card raised g" style="gap:8px"><div class="note">Naml wants to run</div><div class="mono">pnpm db:migrate</div><div class="row"><button class="btn accent">Allow once</button><button class="btn">Deny</button></div></div>
-  <div class="card g" style="gap:8px"><div class="hd"><b style="font-weight:500">API-14</b><span class="num" style="margin-left:auto">62%</span></div><div class="bar"><i style="width:62%"></i></div><div class="kv"><span>Branch</span><span class="mono">warsha/API-14</span></div><div class="kv"><span>Worktree</span><span class="mono">.warsha/wt/API-14</span></div><div class="kv"><span>Sandbox</span><span>${ic('shield')} Enforced</span></div></div>
+  <div class="card g" style="gap:8px"><div class="hd"><b style="font-weight:500">API-14</b><span class="num" style="margin-inline-start:auto">62%</span></div><div class="bar"><i style="width:62%"></i></div><div class="kv"><span>Branch</span><span class="mono">warsha/API-14</span></div><div class="kv"><span>Worktree</span><span class="mono">.warsha/wt/API-14</span></div><div class="kv"><span>Sandbox</span><span>${ic('shield')} Enforced</span></div></div>
   <div class="pn"><header>Checkpoints<span class="num">6</span></header><div class="li" style="cursor:default"><span class="grow">Turn 6 <span class="sub">2 files · +73 −9</span></span><button class="btn sm">Restore</button></div><div class="li" style="cursor:default"><span class="grow">Turn 5 <span class="sub">1 file · +12 −2</span></span><button class="btn sm">Restore</button></div><div class="li" style="cursor:default"><span class="grow">Turn 4 <span class="sub">Plan only</span></span></div></div>
  </div></div>`,`<button class="btn sm dsk">Message</button>`,'Naml'),
 [['Terminal first','The live terminal takes the most room. Thread, changes and activity are tabs beside it.'],['Approvals in place','A command that needs you appears as a card with Allow once and Deny, here and on the floor.'],['Checkpoints','Every turn is saved as a hidden Git ref. Restore puts the worktree back without touching your branch.'],['On a phone','Terminal and composer fill the screen. The approval arrives as a notification and a sheet.']]);
@@ -255,7 +271,7 @@ shell('agents','Naml',`<div class="g one h100" style="grid-template-columns:minm
 const T=(k,t,r,n,x='')=>`<div class="tk ${x}"><div class="hd"><span class="tag">${k}</span>${x==='back'?'<span class="tag" style="color:var(--s-failed);border-color:var(--s-failed)">Sent back</span>':''}</div><div>${t}</div>${r?`<div class="who">${mini(r)}${n}</div>`:'<div class="who">Not started</div>'}</div>`;
 const cols=[['Backlog','',[T('API-17','Rate-limit the login route'),T('WEB-9','Empty state for orders'),T('DOC-4','Session endpoints')]],['Planning','working',[T('API-16','Refresh tokens','lead','Uqab')]],['Build','working',[T('API-14','Move sessions to the new schema','backend','Naml'),T('WEB-7','Flag the old checkout page','frontend','Ankabut','back')]],['Test','working',[T('API-15','Cases for sessions.expire','tests','Saluqi')]],['Docs','',[]],['Review','waiting',[T('API-12','Index sessions by expiry','backend','Fil','gate'),T('WEB-6','Cart totals','frontend','Ankabut','gate')]],['Shipped','done',[T('API-11','Add expires_at to sessions','backend','Naml')]]];
 screen('tasks','Tasks','The same crates as on the floor, as a board. Columns are the stations of this factory, so the board and the belt always agree.',
-shell('tasks','Tasks',`<div class="dsk g" style="grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:start">${cols.map(c=>`<div class="col"><header>${scr(c[1])}${c[0]}<span class="num" style="margin-left:auto">${c[2].length}</span></header>${c[2].join('')||'<div class="note" style="padding:4px">Empty</div>'}</div>`).join('')}</div>
+shell('tasks','Tasks',`<div class="dsk g" style="grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:start">${cols.map(c=>`<div class="col"><header>${scr(c[1])}${c[0]}<span class="num" style="margin-inline-start:auto">${c[2].length}</span></header>${c[2].join('')||'<div class="note" style="padding:4px">Empty</div>'}</div>`).join('')}</div>
  <div class="mob g"><div class="row" style="flex-wrap:nowrap;overflow:hidden">${cols.map((c,i)=>`<span class="chip" aria-pressed="${i===2}">${c[0]} <b>${c[2].length}</b></span>`).join('')}</div>${cols[2][2].join('')}${cols[3][2].join('')}</div>`,
  `<span class="chip dsk">Line <b>All</b></span><button class="btn primary">New task</button>`),
 [['Columns are stations','Each project sets its own stages. The board is generated from them, like the factory.'],['Sent back','A task returned from a later stage keeps a red outline and the reason, so rework is visible.'],['Review column','Tasks at the gate carry the hard shadow: they are waiting for you.'],['On a phone','One stage at a time, chosen from a row of chips, as a list.']]);
@@ -274,7 +290,7 @@ shell('review','Review',`<div class="g one h100" style="grid-template-columns:26
 [['The Git moment','Branch, files and line counts are in the header. The diff is the main thing on the screen.'],['Checks before you read','Tests, build and docs show as passed or failed chips, with who did each stage.'],['Two outcomes','Approve opens the pull request and the crate ships. Send back asks for a reason and a station.'],['On a phone','The list is a previous screen. The diff scrolls, and the two actions stay at the bottom.']]);
 
 /* ---------- questions ---------- */
-const qc=(n,role,kind,t,task,body,btns,extra='')=>`<div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<span class="av" style="background:${C[role]}">${n[0]}</span><b style="font-weight:500">${n} ${kind}</b><span class="tag dsk">${task}</span><span class="num" style="margin-left:auto">${t}</span></div>${body}<div class="row">${btns}</div>${extra}</div>`;
+const qc=(n,role,kind,t,task,body,btns,extra='')=>`<div class="card raised g" style="gap:8px"><div class="hd">${scr('waiting')}<span class="av" style="background:${C[role]}">${n[0]}</span><b style="font-weight:500">${n} ${kind}</b><span class="tag dsk">${task}</span><span class="num" style="margin-inline-start:auto">${t}</span></div>${body}<div class="row">${btns}</div>${extra}</div>`;
 screen('questions','Questions','Everything that is stopped until you answer, oldest first. An agent with a question here is the one standing still on the floor.',
 shell('ask','Questions',`<div class="g one" style="grid-template-columns:minmax(0,1fr) 300px;align-items:start">
  <div class="g"><div class="row" style="flex-wrap:nowrap"><span class="chip" aria-pressed="true">Waiting <b>2</b></span><span class="chip">Answered today <b>6</b></span></div>
@@ -294,7 +310,7 @@ shell('previews','Previews',`<div class="g one h100" style="grid-template-column
   <div class="pn"><header>Share links<span class="num">1</span></header><div class="li" style="cursor:default">${scr('working')}<span class="grow">:3000 for review<span class="sub">Expires in 47 min · opened 2 times</span></span><button class="btn sm danger">Revoke</button></div></div>
   <div class="pn"><header>Agent browser</header><div class="li" style="cursor:default">${mini('frontend')}<span class="grow">Ankabut is testing checkout<span class="sub">Live view</span></span><button class="btn sm">Take over</button></div></div></div>
  <div class="g" style="grid-template-rows:auto minmax(0,1fr)"><div class="mob row" style="flex-wrap:nowrap"><span class="chip" aria-pressed="true">:3000 web</span><span class="chip">:8787 api</span><span class="chip">Agent browser</span></div>
-  <div class="browser"><header><div class="url">${ic('lock')}laptop:3000/checkout <span class="tag" style="margin-left:auto">private</span></div><button class="btn sm dsk">On phone</button><button class="btn sm primary">Share</button></header>
+  <div class="browser"><header><div class="url">${ic('lock')}laptop:3000/checkout <span class="tag" style="margin-inline-start:auto">private</span></div><button class="btn sm dsk">On phone</button><button class="btn sm primary">Share</button></header>
    <div style="background:var(--inset);min-height:0;overflow:hidden"><div class="site"><b style="font:600 18px/24px var(--f-ui)">Checkout</b><div class="f"></div><div class="f"></div><div class="g" style="grid-template-columns:1fr 100px;gap:10px"><div class="f"></div><div class="f"></div></div><div class="p">Pay $86.40</div></div></div>
    <div class="hd" style="padding:6px 10px;border-top:1px solid var(--line);font-size:12px">${scr('done')}Live · reloaded 4 s ago after Ankabut edited <span class="mono">checkout.tsx</span></div></div></div></div>`),
 [['Ports list','Every port open on the device, who started it, and whether it is forwarded. Databases are never forwarded.'],['Share links','Opt-in, expiring, countable and revocable.'],['Agent browser','Watch the browser an agent is driving and take the controls when it gets stuck.'],['On a phone','The site fills the screen. Ports become chips above it.']]);
@@ -317,7 +333,7 @@ shell('devices','Devices',`<div class="g one" style="grid-template-columns:minma
 const days=[3.1,4.4,2.2,5.9,6.3,1.2,0.8,4.9,5.6,7.2,6.1,3.9,4.6,4.18];
 screen('usage','Usage','What the agents cost and what they shipped, per factory. Budgets are enforced by the device, not suggested.',
 shell('usage','Usage',`<div class="g two" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="card stat"><small>Cost today</small><b>$4.18</b><small>of $20.00 budget</small></div><div class="card stat"><small>Tasks shipped today</small><b>23</b><small>5 more than yesterday</small></div><div class="card stat"><small>Tokens today</small><b>1.84M</b><small>62% from cache</small></div><div class="card stat"><small>Cost per shipped task</small><b>$0.18</b><small>$0.22 last week</small></div></div>
- <div class="g one" style="grid-template-columns:minmax(0,1fr) 320px"><div class="card g"><div class="hd"><b style="font-weight:500">Cost per day</b><span class="num" style="margin-left:auto">last 14 days</span></div>
+ <div class="g one" style="grid-template-columns:minmax(0,1fr) 320px"><div class="card g"><div class="hd"><b style="font-weight:500">Cost per day</b><span class="num" style="margin-inline-start:auto">last 14 days</span></div>
   <svg viewBox="0 0 700 210" style="width:100%;height:auto;display:block">${[0,2.5,5,7.5].map(v=>`<path d="M36 ${180-v*22}H700" stroke="var(--line)"/><text x="0" y="${184-v*22}" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--muted)">$${v}</text>`).join('')}${days.map((d,i)=>`<rect x="${46+i*47}" y="${180-d*22}" width="30" height="${d*22}" rx="2" fill="${i===13?'var(--accent)':'var(--line-strong)'}"/>`).join('')}<text x="${46+13*47+15}" y="200" text-anchor="middle" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--muted)">today</text><text x="61" y="200" text-anchor="middle" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--muted)">28 Nov</text></svg></div>
   <div class="card g" style="align-content:start"><b style="font-weight:500">By agent today</b><div class="rank">${[['Naml',1.02],['Ankabut',.88],['Saluqi',.71],['Uqab',.64],['Fil',.49]].map(r=>`<div><span>${r[0]}</span><i style="width:${r[1]*95}%"></i><em>$${r[1].toFixed(2)}</em></div>`).join('')}</div><div class="kv" style="border-top:1px solid var(--line);padding-top:8px"><span>Stops new tasks at</span><span class="mono">$20.00 a day</span></div></div></div>`,
  `<span class="chip">Today</span>`),
@@ -350,8 +366,22 @@ shell('settings','Settings',`<div class="g one" style="grid-template-columns:180
   <div class="pn"><header>Sandbox on this device</header><div class="li" style="cursor:default">${ic('shield')}<span class="grow">Claude Code<span class="sub">Limited to the worktree and the network allow list</span></span><span class="chip">${scr('done')}Enforced</span></div><div class="li" style="cursor:default">${ic('shield')}<span class="grow">Codex<span class="sub">This system has no sandbox for it yet</span></span><span class="chip">${scr('failed')}Not sandboxed</span></div></div></div></div>`),
 [['Four modes','Each says in one line what the agent may do without asking.'],['Safe default','Supervised is preselected. Wider modes are a deliberate choice per agent.'],['Honest sandbox','Per engine, the screen says Enforced or Not sandboxed. The same tag shows on the agent.'],['On a phone','Sections are a list on a previous screen; each opens full width.']]);
 
+/* ---------- settings: the other sections ---------- */
+const srow=(t,s,ctl='')=>`<div class="li" style="cursor:default"><span class="grow">${t}${s?`<span class="sub">${s}</span>`:''}</span>${ctl}</div>`;
+const seg=(a,on)=>`<span class="scope">${a.map((x,i)=>`<span class="${i===on?'on':''}">${x}</span>`).join('')}</span>`;
+const tog=on=>`<span class="tog${on?' on':''}"></span>`;
+const sect=(t,d,rows)=>`<div class="g" style="gap:12px"><div><div style="font:500 16px/24px var(--f-ui)">${t}</div><div class="note">${d}</div></div><div class="pn">${rows}</div></div>`;
+out.push({id:'settings-more',ph:424,name:'Settings: the other sections',lead:'The six remaining sections, each shown as the panel that opens beside the section list. They use the same row, switch and segmented button throughout.',panels:[
+['General',sect('This factory','Name, folder and the stages a task passes through.',srow('Name','Shown in the sidebar and in notifications','<span class="inp" style="width:220px">storefront-api</span>')+srow('Folder','Agents work in copies of it, never in this folder','<span class="mono">~/code/storefront-api</span>')+srow('Base branch','Protected: only the review gate merges into it',`<span class="chip">${ic('lock')}main</span>`)+srow('Stages','The board columns and the stations come from this list','<span class="row" style="gap:4px"><span class="tag">Planning</span><span class="tag">Build</span><span class="tag">Test</span><span class="tag">Docs</span><span class="tag">Review</span></span>')+srow('Language','',seg(['English','العربية'],0))+srow('Appearance','',seg(['System','Light','Dark'],0)))],
+['Engines',sect('Engines on this device','What each engine can do here. Warsha hides what an engine cannot do.',srow('Claude Code','2.1.4 · signed in · resume, usage and sandbox available',`<span class="chip">${scr('done')}Ready</span>`)+srow('Codex','0.48 · signed in · resume and usage available, no sandbox',`<span class="chip">${scr('waiting')}Not sandboxed</span>`)+srow('Default for new agents','',seg(['Claude Code','Codex'],0))+srow('Default model','Each agent can use its own','<span class="inp" style="width:180px">Engine default</span>'))+`<div class="note" style="margin-top:12px">More engines are added through the same adapter. An engine that is not installed is listed with how to install it.</div>`],
+['Budgets',sect('Spending limits','When a limit is reached the lead stops assigning tasks, and the floor says why.',`<div class="li" style="cursor:default;display:grid;gap:6px"><div class="hd"><span class="grow">Daily budget for this factory</span><span class="mono">$4.18 of $20.00</span></div><div class="bar"><i style="width:21%"></i></div></div>`+srow('Limit per agent per day','An agent at its limit finishes its turn and stops','<span class="inp" style="width:96px">$6.00</span>')+srow('Warn at 80%','A notification before the limit, not only at it',tog(1))+srow('When the budget is reached','',seg(['Pause assigning','Ask me'],0))+srow('Engines without a usage reader','A limit cannot be enforced for them, so none is offered','<span class="tag">None here</span>'))],
+['Notifications',sect('What reaches you','Sent to every paired device that has the Answer or Operate scope.',srow('An agent asks a question','',tog(1))+srow('A command is waiting for approval','',tog(1))+srow('A task reaches the review gate','',tog(1))+srow('An agent failed','',tog(1))+srow('The budget is reached','',tog(1))+srow('A task shipped','',tog(0))+srow('Quiet hours','Held and delivered together afterwards','<span class="mono">23:00 to 07:00</span>'))],
+['Security',sect('Access and secrets','Nothing here is on unless you turned it on.',srow('Network access','Who can reach this device',seg(['Off','Same network','Anywhere'],1))+srow('Paired devices','A device unused for 30 days must pair again','<span class="chip">3 paired</span>')+srow('Secrets','Stored sealed. Values are never shown again','<span class="chip">3 stored</span>')+srow('Network allow list for agents','registry.npmjs.org, github.com','<button class="btn sm">Edit</button>')+srow('Public preview links','Each one needs your approval and expires',tog(0))+srow('Session record','Every remote session and approval is kept','<button class="btn sm">Open</button>'))],
+['About',sect('This installation','Version, health and backup.',srow('Warsha','0.1.0 · running for 3 days','<button class="btn sm">Check for updates</button>')+srow('Self-test','Session, message, reply, usage and worktree',`<span class="chip">${scr('done')}5 of 5 passed</span>`)+srow('Services','Scheduler, tool server, event store',`<span class="chip">${scr('done')}All running</span>`)+srow('Back up this factory','One file with tasks, memory and history','<button class="btn sm">Export</button>')+srow('Licences','Apache-2.0, and the licences of what Warsha uses','<button class="btn sm">Open</button>'))]],
+why:[['Language and appearance','Both are in General. Appearance offers System, Light and Dark.'],['Honest capability','Engines lists what each engine can do on this device, with Not sandboxed stated plainly.'],['Limits that act','A budget says what happens when it is reached, and is not offered where it cannot be enforced.'],['Off by default','Network access and public links start off. Turning one on is a visible choice.']]});
+
 /* ---------- 8. onboarding ---------- */
-const crew=(n,d,rs,on)=>`<div class="opt ${on?'on':''}" style="display:grid;gap:8px;align-content:start;height:100%"><div class="hd"><span class="radio"></span><b style="font-weight:500">${n}</b><span class="num" style="margin-left:auto">${rs.length} agents</span></div><div class="row" style="gap:4px">${rs.map((r,i)=>bot(r,'idle',i%3)).join('')}</div><div class="note">${d}</div></div>`;
+const crew=(n,d,rs,on)=>`<div class="opt ${on?'on':''}" style="display:grid;gap:8px;align-content:start;height:100%"><div class="hd"><span class="radio"></span><b style="font-weight:500">${n}</b><span class="num" style="margin-inline-start:auto">${rs.length} agents</span></div><div class="row" style="gap:4px">${rs.map((r,i)=>bot(r,'idle',i%3)).join('')}</div><div class="note">${d}</div></div>`;
 screen('onboarding','First run','Four short steps from install to a running factory. Shown here is step 3, choosing the crew.',
 `<div class="center"><div class="card raised g" style="width:min(100%,760px);gap:16px;padding:24px">
  <div class="steps"><span class="hd"><b>1</b><span class="dsk">Folder</span></span><i></i><span class="hd"><b>2</b><span class="dsk">Engines</span></span><i></i><span class="hd on"><b>3</b>Crew</span><i></i><span class="hd"><b>4</b><span class="dsk">Phone</span></span></div>
@@ -360,10 +390,19 @@ screen('onboarding','First run','Four short steps from install to a running fact
  <div class="hd"><span class="note dsk">Claude Code and Codex were found on this device.</span><span class="end"><button class="btn">Back</button><button class="btn primary">Build the factory</button></span></div></div></div>`,
 [['Step 1, folder','Choose the project folder. It becomes one factory.'],['Step 2, engines','Warsha finds Claude Code and Codex and says what is missing.'],['Step 3, crew','A starting team shown as the agents you will get.'],['Step 4, phone','Optional pairing, with the QR code from the devices screen.']]);
 
+/* ---------- first run: steps 1, 2 and 4 ---------- */
+const stp=n=>`<div class="steps">${['Folder','Engines','Crew','Phone'].map((s,i)=>`<span class="hd${i+1===n?' on':''}"><b>${i+1}</b>${s}</span>`).join('<i></i>')}</div>`;
+const ob=(n,t,d,body,next,back=1,note='')=>`<div style="display:flex;flex-direction:column;gap:16px;height:100%">${stp(n)}<div><div class="t-title">${t}</div><div class="note" style="font-size:13px;line-height:20px">${d}</div></div>${body}<div class="hd" style="margin-top:auto"><span class="note">${note}</span><span class="end">${back?'<button class="btn">Back</button>':''}<button class="btn primary">${next}</button></span></div></div>`;
+out.push({id:'onboarding-steps',ph:392,name:'First run: the other steps',lead:'Steps 1, 2 and 4. Step 3, choosing the crew, is shown above.',panels:[
+['Step 1, folder',ob(1,'Choose the project folder','It becomes one factory. Agents work in copies of it, never in the folder itself.',`<div class="hd"><span class="inp grow mono">~/code/storefront-api</span><button class="btn">Browse</button></div><div class="pn">${srow('Git repository','Branch main · 214 commits',`<span class="chip">${scr('done')}Found</span>`)+srow('Package manager','pnpm, from the lock file',`<span class="chip">${scr('done')}Found</span>`)+srow('Test command','pnpm test','<button class="btn sm">Change</button>')}</div>`,'Continue',0,'A folder without Git works, without the review gate.')],
+['Step 2, engines',ob(2,'Engines on this device','Warsha runs the coding tools you already have. One is enough to start.',`<div class="pn">${srow('Claude Code','2.1.4 · signed in',`<span class="chip">${scr('done')}Ready</span>`)+srow('Codex','0.48 · not signed in','<button class="btn sm">Sign in</button>')}</div><div class="note">Warsha never sees your password. Signing in happens in the engine itself.</div>`,'Continue',1,'1 of 2 ready')],
+['Step 4, phone',ob(4,'Pair your phone','Optional. Answer questions and approve commands when you are away from this device.',`<div class="hd" style="gap:20px;align-items:center"><div class="qr" id="qr" style="width:132px;height:132px;flex:none"></div><div class="g" style="gap:8px"><div class="mono" style="font-size:20px;line-height:28px;letter-spacing:.08em">4729-18</div><div class="note">Scan the code, or type it on the phone. It expires in 5 minutes.</div><div class="hd"><span class="note">This phone may</span>${seg(['View','Answer','Operate'],1)}</div></div></div>`,'Build the factory',1,'You can pair later from Devices.')]],
+why:[['Folder','Warsha reports what it found in the folder before anything is created.'],['Engines','Sign-in happens in the engine. A missing sign-in does not block the step if another engine is ready.'],['Phone','The scope is chosen while pairing. Answer is preselected.'],['Skippable','Only step 1 is required. Every other choice can be changed later.']]});
+
 /* ---------- 9. add an agent ---------- */
 screen('addagent','Add an agent','A form on the left and the agent it will make on the right. The name is suggested from the animal list.',
 shell('agents','Add an agent',`<div class="g one" style="grid-template-columns:minmax(0,1fr) 280px;align-items:start;max-width:900px">
- <div class="g"><div class="g one" style="grid-template-columns:1fr 1fr"><label class="lab">Name<div class="inp">Hirba <span class="tag" style="margin-left:auto">chameleon</span></div></label><label class="lab">Role<div class="inp">Frontend ${ic('down')}</div></label><label class="lab">Engine<div class="inp">Claude Code ${ic('down')}</div></label><label class="lab">Station<div class="inp">Build, line 2 ${ic('down')}</div></label></div>
+ <div class="g"><div class="g one" style="grid-template-columns:1fr 1fr"><label class="lab">Name<div class="inp">Hirba <span class="tag" style="margin-inline-start:auto">chameleon</span></div></label><label class="lab">Role<div class="inp">Frontend ${ic('down')}</div></label><label class="lab">Engine<div class="inp">Claude Code ${ic('down')}</div></label><label class="lab">Station<div class="inp">Build, line 2 ${ic('down')}</div></label></div>
   <label class="lab">Permission<div class="inp">Supervised ${ic('down')}</div></label>
   <label class="lab">Instructions<div class="inp" style="height:88px;align-items:start;padding-top:8px;line-height:20px">Owns the web app in apps/web. Follows the design system. Asks before adding a package.</div></label>
   <div class="hd"><button class="btn primary">Add to the floor</button><button class="btn">Cancel</button></div></div>
@@ -393,16 +432,43 @@ const pSwitch=out[0].html+`<div class="scrim"></div><div class="sheet"><span cla
  <div class="sec">${ic('dev')}Build server · offline since 09:12</div>${fac('nightly-builds','Last known state','')}
  <div style="padding:8px 16px 0"><button class="btn" style="width:100%;justify-content:center;min-height:44px">New factory</button></div></div>`;
 const pNotif=`<div class="lock"><div class="clock">9:41</div><div class="date">Friday 11 December</div>
- <div class="ntf"><div class="app"><i></i>Warsha · storefront-api<span style="margin-left:auto">now</span></div><div><b style="font-weight:500">Naml wants to run</b><div class="mono" style="background:var(--inset);padding:6px 8px;border-radius:4px;margin-top:4px">git push origin feat/sessions</div></div><div class="hd"><button class="btn accent">Allow once</button><button class="btn">Deny</button><button class="btn">Open</button></div></div>
- <div class="ntf"><div class="app"><i></i>Warsha · storefront-api<span style="margin-left:auto">2 min</span></div><div><b style="font-weight:500">Ankabut asks</b><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div></div></div>
- <div class="ntf"><div class="app"><i></i>Warsha · docs-site<span style="margin-left:auto">14 min</span></div><div><b style="font-weight:500">All 6 tasks shipped</b><div class="note">The factory is idle.</div></div></div></div>`;
+ <div class="ntf"><div class="app"><i></i>Warsha · storefront-api<span style="margin-inline-start:auto">now</span></div><div><b style="font-weight:500">Naml wants to run</b><div class="mono" style="background:var(--inset);padding:6px 8px;border-radius:4px;margin-top:4px">git push origin feat/sessions</div></div><div class="hd"><button class="btn accent">Allow once</button><button class="btn">Deny</button><button class="btn">Open</button></div></div>
+ <div class="ntf"><div class="app"><i></i>Warsha · storefront-api<span style="margin-inline-start:auto">2 min</span></div><div><b style="font-weight:500">Ankabut asks</b><div>The old checkout page has no tests. Remove it, or keep it behind a flag?</div></div></div>
+ <div class="ntf"><div class="app"><i></i>Warsha · docs-site<span style="margin-inline-start:auto">14 min</span></div><div><b style="font-weight:500">All 6 tasks shipped</b><div class="note">The factory is idle.</div></div></div></div>`;
 out.push({id:'phone',name:'Phone: menu, project switcher and notification',lead:'Three pieces that exist only on a phone. They replace the sidebar and bring a question to you when the app is closed.',phones:[pMore,pSwitch,pNotif],
  why:[['More','Everything the sidebar holds that is not one of the four tabs, with the same counts.'],['Project switcher','Opens from the project name. Factories are grouped by the device they run on, each with its most urgent state.'],['Notification','A command can be allowed or denied from the lock screen. A question opens the app on its card.'],['Scope applies','A phone paired as View gets the notification without the Allow button.']]});
+
+/* ---------- command search ---------- */
+const cr=(i,n,s,k='',on=0)=>`<div class="li"${on?' aria-current="true"':''}>${i}<span class="grow">${n}${s?`<span class="sub">${s}</span>`:''}</span>${k?`<span class="key">${k}</span>`:''}</div>`;
+const cmdk=`<div class="scrim"></div><div class="cmd"><div class="cmdin">${ic('search')}<span>sess</span><i></i><span class="key dsk" style="margin-inline-start:auto">Esc</span></div>
+ <div class="sec">Tasks</div>${cr(scr('working'),'API-14 · Move sessions to the new schema','Build · Naml','Enter',1)}${cr(scr('working'),'API-15 · Cases for sessions.expire','Test · Saluqi')}${cr(scr('done'),'API-11 · Add expires_at to sessions','Shipped')}
+ <div class="sec">Memory</div>${cr(ic('book'),'Sessions expire after 30 days','Rule from you · used 4 times')}
+ <div class="sec">Commands</div>${cr(ic('tasks'),'New task','','N')}${cr(ic('agents'),'Send a message to an agent')}${cr(ic('dev'),'Pair a device')}
+ <div class="cmdft dsk"><span><span class="key">↑</span><span class="key">↓</span> move</span><span><span class="key">Enter</span> open</span><span><span class="key">Ctrl</span><span class="key">Enter</span> open beside</span></div></div>`;
+screen('search','Command search','One box for finding and doing, opened with Ctrl K from any screen. Results are grouped by kind and the first one is selected.',
+out[0].html+cmdk,
+[['Find and do','Tasks, agents, memory and screens are found here. Commands run from the same list.'],['Keyboard first','Arrows move, Enter opens, Esc closes. Each command shows its own shortcut.'],['Scoped by default','It searches the open factory. Other factories appear under their own heading.'],['On a phone','It opens from the search icon and fills the top of the screen, with rows tall enough to tap.']]);
+
+/* ---------- Arabic, right to left ---------- */
+const AR=[['Search or run a command','ابحث أو نفّذ أمرًا'],['Laptop · 3 projects','الحاسوب · 3 مشاريع'],['Laptop / storefront-api / ','الحاسوب / storefront-api / '],['Questions','الأسئلة'],['Previews','المعاينات'],['Settings','الإعدادات'],['Frontend','الواجهة'],['Backend','الخلفية'],['Ankabut','عنكبوت'],['Devices','الأجهزة'],['Review','المراجعة'],['Memory','الذاكرة'],['Agents','الوكلاء'],['Saluqi','سلوقي'],['Warsha','ورشة'],['Usage','الاستهلاك'],['Tasks','المهام'],['Tests','الاختبارات'],['Home','الرئيسية'],['Chat','المحادثة'],['Docs','التوثيق'],['Lead','القائد'],['Uqab','عُقاب'],['Naml','نمل'],['More','المزيد'],['Fil','فيل']];
+const toAr=h=>AR.reduce((s,[a,b])=>s.split('>'+a).join('>'+b).split(a+'<').join(b+'<'),h).replace('<div class="app">','<div class="app" dir="rtl" lang="ar">');
+const ltr=t=>`<span dir="ltr" class="mono">${t}</span>`;
+screen('arabic','Arabic: right to left','The Questions screen in Arabic. The layout mirrors, the wordmark becomes ورشة, and the agents use their Arabic names.',
+toAr(shell('ask','Questions',`<div class="g one" style="grid-template-columns:minmax(0,1fr) 300px;align-items:start">
+ <div class="g"><div class="row" style="flex-wrap:nowrap"><span class="chip" aria-pressed="true">بانتظارك <b>2</b></span><span class="chip">أُجيب اليوم <b>6</b></span></div>
+  ${qc('عنكبوت','frontend','يسأل','منذ دقيقتين','WEB-7','<div>صفحة الدفع القديمة بلا اختبارات. أحذفها، أم أبقيها خلف مفتاح تفعيل؟</div>','<button class="btn accent">احذفها</button><button class="btn">أبقِها خلف المفتاح</button>','<span class="field" style="color:var(--muted)">أو اكتب إجابتك</span>')}
+  ${qc('نمل','backend','يريد تنفيذ','منذ دقيقة','API-14','<div class="mono" dir="ltr" style="background:var(--inset);padding:8px;border-radius:4px">git push origin feat/sessions</div><div class="note dsk">وضع الإشراف: الدفع إلى مستودع بعيد يحتاج إذنك دائمًا.</div>','<button class="btn accent">اسمح مرة واحدة</button><button class="btn">اسمح دائمًا في هذا المصنع</button><button class="btn">ارفض</button>')}</div>
+ <div class="pn dsk"><header>أُجيب اليوم<span class="num">6</span></header>
+  <div class="li" style="cursor:default"><span class="grow">سلوقي سأل عن بيانات الاختبار<span class="sub">أنت: استخدم ملف البيانات الأولية · 09:40</span></span></div>
+  <div class="li" style="cursor:default"><span class="grow">نمل أراد تنفيذ ${ltr('pnpm install')}<span class="sub">سُمح مرة واحدة · 09:31</span></span></div>
+  <div class="li" style="cursor:default"><span class="grow">عُقاب سأل أي مهمة تبدأ أولًا<span class="sub">أنت: ${ltr('API-14')} · 09:10</span></span></div>
+  <div class="li" style="cursor:default"><span class="grow">فيل أراد حذف ${ltr('docs/old')}<span class="sub">رُفض · 09:04</span></span></div></div></div>`)),
+[['Mirrored, not translated only','The sidebar moves to the right, lists start from the right, and the back arrow points the other way.'],['Code stays left to right','Commands, file paths, branch names and task keys keep their direction inside Arabic text.'],['Digits','Latin digits are used, so numbers match the terminal and the code. This can become a setting.'],['One build','Layout uses start and end instead of left and right, so Arabic is a translation file and not a second interface.']]);
 
 /* ---------- render ---------- */
 document.getElementById('toc').innerHTML=out.map(s=>`<a href="#${s.id}">${s.name.split(':')[0]}</a>`).join('');
 document.getElementById('out').innerHTML=out.map((s,i)=>`<section class="sc" id="${s.id}"><h2>${s.name}</h2><p>${s.lead}</p>
- ${s.phones?`<div class="phones">${s.phones.map(p=>`<div class="fit phone" data-w="390" data-h="800"><div class="vp ph">${p}</div></div>`).join('')}</div>`:`<div class="pair"><div class="fit" data-w="1320" data-h="760"><div class="vp">${s.html}</div></div><div class="fit phone" data-w="390" data-h="800"><div class="vp ph">${s.phone||s.html}</div></div></div>`}
+ ${s.panels?`<div class="panels">${s.panels.map(p=>`<figure><figcaption>${p[0]}</figcaption><div class="fit" data-w="720" data-h="${s.ph}"><div class="vp pnl" style="height:${s.ph}px">${p[1]}</div></div></figure>`).join('')}</div>`:s.phones?`<div class="phones">${s.phones.map(p=>`<div class="fit phone" data-w="390" data-h="800"><div class="vp ph">${p}</div></div>`).join('')}</div>`:`<div class="pair"><div class="fit" data-w="1320" data-h="760"><div class="vp">${s.html}</div></div><div class="fit phone" data-w="390" data-h="800"><div class="vp ph">${s.phone||s.html}</div></div></div>`}
  <div class="why">${s.why.map(w=>`<div><b>${w[0]}</b>${w[1]}</div>`).join('')}</div></section>`).join('');
 /* the states screen passes a separate phone body as a 6th argument */
 /* a QR-like code: fixed finder squares, the rest pseudo-random. It is a picture, not a working code. */

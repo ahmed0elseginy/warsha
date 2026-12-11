@@ -62,8 +62,19 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 ## 5. What is left
 
 **Before anything is public**
-- Check that the name "Warsha" and the logo are free to use: trademark, domain, GitHub and
-  package names. Not done. Looking is free; the owner cannot buy a domain yet.
+- The name "Warsha" was searched on 2026-12-12. Results:
+  - npm: `warsha`, `warsha-cli` and the `@warsha` scope returned "not found", so they look free.
+  - GitHub: the account name `warsha` is taken by a user with no repositories. No known
+    software project uses the name.
+  - Domains: `warsha.com`, `.dev`, `.app`, `.io` and `.ai` already point somewhere, so they
+    are taken. `warsha.sh`, `warsha.tools` and `warsha.work` did not resolve, which suggests
+    they are free but does not prove it; a registrar must confirm.
+  - App stores: an iPhone app called "ورشة Warsha" exists, a marketplace for home
+    maintenance services (seller: Earthlink Telecommunications, copyright "Warsha 2024").
+    It is a different field, but the same name in both scripts.
+  - AI coding tools: none found with this name.
+  - Not done: trademark registers were not searched. That needs a search in the registers
+    of the countries where Warsha will be sold, or a lawyer.
 
 **Before stage 1 of the build**
 - The owner's go-ahead to start writing code. The design, the architecture (plan section 3)
@@ -72,11 +83,10 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 **Design leftovers, each needed only when its stage arrives**
 - The simulation page does not have the sidebar that the screens have.
 - Tasks sent back from review are not shown moving backward on the floor.
-- Arabic right-to-left versions of the screens.
-- Settings sections other than permissions; first-run steps 1, 2 and 4; the command search.
+- Arabic right-to-left: one screen (Questions) is designed and sets the rules. The other
+  screens are not drawn in Arabic; they follow the same rules.
 - Logo files that include the wordmark (the fonts must be converted to outlines), the macOS
   `.icns` bundle, separate Android layers, tray icons, the social card as a PNG.
-- The scope buttons on the phone Devices screen are too small for a finger.
 
 **Never verified**
 - The animations were checked as still frames only, not in motion.
