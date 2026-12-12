@@ -2,6 +2,7 @@ import type { AgentView, MessageView, ThreadItemRecord } from '@warsha/contracts
 import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Markdown } from '../markdown.js';
 import { doingNow, liveAgents, openPermissions, openQuestions } from '../derive.js';
 import { timeOf } from '../format.js';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
@@ -117,7 +118,7 @@ function Conversation({ agent }: { agent: AgentView }) {
                     <bdi>{agent.name}</bdi>
                     <small>{timeOf(entry.at)}</small>
                   </div>
-                  <p dir="auto">{entry.text}</p>
+                  <Markdown text={entry.text} />
                 </div>
               </div>
             );
@@ -150,9 +151,9 @@ function Conversation({ agent }: { agent: AgentView }) {
                   <small>{timeOf(message.at)}</small>
                 </div>
                 <p dir="auto">
-                  {message.to.kind === 'agent' ? <span className="to">@{nameOf(message.to.agentId)} </span> : null}
-                  {message.body}
+                  {message.to.kind === 'agent' ? <span className="to">@{nameOf(message.to.agentId)}</span> : null}
                 </p>
+                <Markdown text={message.body} />
               </div>
             </div>
           );

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import {
   BACKLOG,
   SHIPPED,
@@ -103,6 +103,66 @@ export function ensureThread(tx: ProjectTx, agentId: string, taskId: string | nu
   const threadId = randomUUID();
   tx.append('thread.created', { threadId, agentId, taskId }, { actor });
   return threadId;
+}
+
+/**
+ * A permission request in words a person reads at a glance: the file, relative to the task
+ * folder, and the start of what would be written. Anything else falls back to its arguments.
+ */
+export function describeRequest(input: unknown, folder: string): string {
+  const fields = (input ?? {}) as Record<string, unknown>;
+  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+  const file = text(fields.file_path) ?? text(fields.notebook_path) ?? text(fields.path);
+  const preview = (body: string, lines = 12): string => {
+    const all = body.split('\n');
+    return all.slice(0, lines).join('\n') + (all.length > lines ? `\n… ${all.length - lines} more lines` : '');
+  };
+  if (file) {
+    const shown = relative(folder, file) || file;
+    const where = shown.startsWith('..') || isAbsolute(shown) ? file : shown;
+    const content = text(fields.content);
+    if (content !== null) return `${where}\n\n${preview(content)}`;
+    const before = text(fields.old_string);
+    const after = text(fields.new_string);
+    if (before !== null && after !== null) return `${where}\n\n- ${preview(before, 6).replace(/\n/g, '\n- ')}\n+ ${preview(after, 6).replace(/\n/g, '\n+ ')}`;
+    return where;
+  }
+  return JSON.stringify(input ?? {}, null, 1).slice(0, 1500);
+}
+
+/** Said to a worker before a message that is not about a task. */
+const CHAT_ONLY =
+  'From the workshop:\nThis is a conversation, not a task, so you have no folder to change here. Answer, but do not edit files or run commands that change anything. Work reaches you as a task, in its own folder, when it arrives at your station.';
+
+/**
+ * Where a task moving forward by itself lands: the first stage from `key` on where an agent
+ * works, or the owner's review. A station nobody staffs would otherwise hold it with nothing
+ * happening. A person moving a task by hand goes exactly where they asked.
+ */
+export function staffedFrom(state: ProjectState, key: string): { to: string; passed: string[] } {
+  const gate = gateStage(state);
+  const passed: string[] = [];
+  for (const stage of state.stages.slice(Math.max(0, state.stages.findIndex((s) => s.key === key)))) {
+    if (stage.key === gate || state.agents.some((a) => !a.removed && a.stageKey === stage.key)) return { to: stage.key, passed };
+    passed.push(stage.name);
+  }
+  return { to: key, passed: [] };
+}
+
+/** Moves a task forward by itself, passing over stations nobody works at, and says so. */
+export function advanceTask(
+  tx: ProjectTx,
+  task: TaskView,
+  key: string,
+  note: string | null,
+  by: { kind: 'human' } | { kind: 'node' } | { kind: 'agent'; agentId: string },
+  actor: Actor,
+  commandId?: string,
+): string {
+  const { to, passed } = staffedFrom(tx.state, key);
+  const skip = passed.length > 0 ? `No agent works at ${passed.join(', ')}, so it went on to ${tx.state.stages.find((s) => s.key === to)?.name ?? to}.` : null;
+  moveTask(tx, task, to, [note, skip].filter(Boolean).join(' ') || null, by, actor, commandId);
+  return to;
 }
 
 /** Moves a task and queues its workspace when it needs one. */
@@ -539,7 +599,7 @@ export class ProjectRuntime {
     const toolUrl = this.deps.toolUrl();
     const turn = adapter.startTurn({
       cwd,
-      prompt: [...(task && !holds ? [this.notYours(task)] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
+      prompt: [...(task && !holds ? [this.notYours(task)] : []), ...(!task && agent.role !== 'lead' ? [CHAT_ONLY] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
       systemPrompt: this.systemPrompt(agent),
       resumeRef: thread.engineRef,
       model: agent.model,
@@ -681,7 +741,7 @@ export class ProjectRuntime {
     const lines = [
       `You are ${agent.name}, the ${agent.role} robot in a Warsha workshop: a team of coding agents working on one project.`,
       agent.role === 'lead'
-        ? 'You are the lead. When the owner gives you a goal, split it into small tasks with create_task. You plan and coordinate; you do not edit files yourself.'
+        ? 'You are the lead. When the owner gives you a goal, split it into small tasks with create_task. You plan and coordinate; you do not edit files yourself. A task you create goes on the line by itself: the workshop gives it its own folder and hands it to the agent at each station in turn. Do not hand tasks out or tell agents to start by message, and do not move tasks; when details change, put them in a message to the owner or create a new task.'
         : 'You work on one task at a time, in your own copy of the repository. Stay inside it. The workshop saves your changes after every turn, so do not commit. Do not switch branches, push, or open pull requests: the workshop does that after the owner has reviewed the work.',
       'Report through the warsha tools: update_task when your part is finished or must go back, send_message to talk to another robot, ask_human when only the owner can decide. After ask_human, end your turn; the answer arrives as a new message.',
       `Stages of this project: ${stages}. The last one is the owner's review.`,
@@ -804,8 +864,7 @@ export class ProjectRuntime {
             throw new Rejected('not_assigned', `${task.key} is not assigned to you at its current stage.`);
           }
           if (input.outcome === 'done') {
-            const to = nextStage(tx.state, task.stage);
-            moveTask(tx, task, to, input.note ?? null, self, actor);
+            const to = advanceTask(tx, task, nextStage(tx.state, task.stage), input.note ?? null, self, actor);
             const name = tx.state.stages.find((s) => s.key === to)?.name ?? to;
             return `${task.key} moved on to "${name}".`;
           }
@@ -826,7 +885,7 @@ export class ProjectRuntime {
           tx.append('task.created', { taskId, key, title: input.title, description: input.description, by: self }, { actor });
           if (input.start) {
             const first = tx.state.stages[0];
-            if (first) moveTask(tx, findTask(tx.state, taskId), first.key, null, self, actor);
+            if (first) advanceTask(tx, findTask(tx.state, taskId), first.key, null, self, actor);
           }
           return `Created ${key}: ${input.title}`;
         });
@@ -852,7 +911,8 @@ export class ProjectRuntime {
       return { behavior: 'allow', updatedInput: input };
     }
     const requestId = randomUUID();
-    const summary = command ?? JSON.stringify(input ?? {}).slice(0, 1500);
+    const task = context.taskId ? this.state.tasks.find((t) => t.id === context.taskId) : undefined;
+    const summary = command ?? describeRequest(input, task?.workspace.path ?? this.deps.projectPath);
     const decided = new Promise<{ decision: 'allow' | 'deny'; reason: string | null }>((resolve) => {
       this.approvals.set(requestId, resolve);
     });

@@ -2,6 +2,7 @@ import type { AgentView, ThreadItemRecord, ThreadView } from '@warsha/contracts'
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Markdown } from '../markdown.js';
 import { confinement, doingNow, stageName, tokensToday, usageOf } from '../derive.js';
 import { timeOf, usageText } from '../format.js';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
@@ -45,8 +46,8 @@ function Transcript({ thread }: { thread: ThreadView }) {
           <div key={record.seq} style={{ display: 'contents' }}>
             {head}
             {item.kind === 'text' ? (
-              <div className="say" dir="auto">
-                {item.text}
+              <div className="say">
+                <Markdown text={item.text} />
               </div>
             ) : item.kind === 'thinking' ? (
               <div className="dim">{item.text}</div>

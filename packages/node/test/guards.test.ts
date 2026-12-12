@@ -253,3 +253,12 @@ describe('token caps and the breaker (stage 7)', () => {
     }
   });
 });
+
+describe('approval requests in plain words', () => {
+  it('shows a file change as its path in the task folder and the start of its content', async () => {
+    const { describeRequest } = await import('../src/runtime.js');
+    expect(describeRequest({ file_path: '/w/T-1/index.html', content: '<h1>Hi</h1>' }, '/w/T-1')).toBe('index.html\n\n<h1>Hi</h1>');
+    expect(describeRequest({ file_path: '/w/T-1/a.css', old_string: 'red', new_string: 'blue' }, '/w/T-1')).toBe('a.css\n\n- red\n+ blue');
+    expect(describeRequest({ file_path: '/etc/hosts', content: 'x' }, '/w/T-1')).toBe('/etc/hosts\n\nx');
+  });
+});

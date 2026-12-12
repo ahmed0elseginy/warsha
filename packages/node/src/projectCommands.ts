@@ -13,7 +13,7 @@ import {
 import { gateStage, stageIndex } from '@warsha/model';
 import type { z } from 'zod';
 import type { EngineRegistry } from './engines/registry.js';
-import { ensureThread, findAgent, findTask, moveTask, Rejected, type ProjectRuntime, type ProjectTx } from './runtime.js';
+import { advanceTask, ensureThread, findAgent, findTask, moveTask, Rejected, type ProjectRuntime, type ProjectTx } from './runtime.js';
 
 export type ProjectCommandType = {
   [K in CommandType]: (typeof commandDefs)[K]['target'] extends 'project' ? K : never;
@@ -115,7 +115,7 @@ export const projectHandlers: ProjectHandlers = {
     const key = `T-${tx.state.nextTaskNumber}`;
     tx.append('task.created', { taskId, key, title: payload.title, description: payload.description, by: HUMAN }, { actor, commandId });
     const first = tx.state.stages[0];
-    if (payload.start && first) moveTask(tx, findTask(tx.state, taskId), first.key, null, HUMAN, actor, commandId);
+    if (payload.start && first) advanceTask(tx, findTask(tx.state, taskId), first.key, null, HUMAN, actor, commandId);
     return { taskId, key };
   },
 
@@ -124,7 +124,7 @@ export const projectHandlers: ProjectHandlers = {
     if (task.stage !== BACKLOG) throw new Rejected('already_started', `${task.key} has already left the backlog.`);
     const first = tx.state.stages[0];
     if (!first) throw new Rejected('no_stages', 'This project has no stages.');
-    moveTask(tx, task, first.key, null, HUMAN, actor, commandId);
+    advanceTask(tx, task, first.key, null, HUMAN, actor, commandId);
     return {};
   },
 

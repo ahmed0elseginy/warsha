@@ -291,16 +291,21 @@ describe('messaging and the line (stage 4)', () => {
     expect(kickoff?.body).toContain('Say hello on the home page.');
   });
 
-  it('waits at a station nobody staffs, and moves on when an agent arrives', async () => {
+  it('passes over stations nobody staffs, but waits where the owner puts it by hand', async () => {
     const w = await openWorkshop();
     w.addAgent('Nahl', 'planner', 'planning');
     startTask(w, 'Add a greeting');
     await w.settled();
-    expect(task(w)).toMatchObject({ stage: 'build', assigneeId: null });
+    // Only planning has an agent: after it, the task goes straight to the owner's review.
+    expect(task(w)).toMatchObject({ stage: 'review', assigneeId: null });
 
+    // Put back by hand at a station with nobody, it waits there until an agent arrives.
+    w.run({ type: 'task.move', payload: { projectId: w.projectId, taskId: task(w).id, to: 'build' } });
+    await w.settled();
+    expect(task(w)).toMatchObject({ stage: 'build', assigneeId: null });
     w.addAgent('Naml', 'backend', 'build');
     await w.settled();
-    expect(task(w).stage).toBe('test');
+    expect(task(w).stage).toBe('review');
   });
 
   it('lets the owner ask an agent about a task that has moved on, without failing it', async () => {
@@ -308,16 +313,14 @@ describe('messaging and the line (stage 4)', () => {
     const naml = w.addAgent('Naml', 'backend', 'build');
     startTask(w, 'Write a profile page');
     await w.settled();
-    // Planning has nobody, so the owner moves it on; Naml builds it and it waits at Test.
-    w.run({ type: 'task.move', payload: { projectId: w.projectId, taskId: task(w).id, to: 'build' } });
-    await w.settled();
-    expect(task(w)).toMatchObject({ stage: 'test', assigneeId: null });
+    // Naml is the only agent: the task skips Planning, Naml builds it, and it reaches review.
+    expect(task(w)).toMatchObject({ stage: 'review', assigneeId: null });
 
     const thread = w.state().threads.find((th) => th.taskId === task(w).id);
     w.run({ type: 'message.send', payload: { projectId: w.projectId, agentId: naml, body: 'Can I see a preview?', taskId: task(w).id } });
     await w.settled();
     expect(agent(w, 'Naml').status).not.toBe('failed');
-    expect(task(w).stage).toBe('test');
+    expect(task(w).stage).toBe('review');
     const said = w.runtime.threadItems(thread?.id ?? '', 50).items.map((i) => JSON.stringify(i.item));
     expect(said.some((line) => line.includes('has moved on from my station'))).toBe(true);
   });
