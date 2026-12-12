@@ -1,7 +1,7 @@
 import type { Identity } from '@warsha/client-runtime';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { pair } from '../session.js';
+import { loadIdentity, pair } from '../session.js';
 
 /** Shown to a browser the node does not know yet. */
 export function Pair({ initialCode, notice, onPaired }: { initialCode: string | null; notice: string | null; onPaired: (identity: Identity) => void }) {
@@ -17,10 +17,25 @@ export function Pair({ initialCode, notice, onPaired }: { initialCode: string | 
     try {
       onPaired(await pair(value));
     } catch (failure) {
+      // The same link opened twice: the other tab used the code and paired this browser.
+      const existing = loadIdentity();
+      if (existing) {
+        onPaired(existing);
+        return;
+      }
       setError(failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
     }
   };
+  useEffect(() => {
+    // Another tab of this browser paired: carry on with that pairing here too.
+    const seen = () => {
+      const existing = loadIdentity();
+      if (existing) onPaired(existing);
+    };
+    window.addEventListener('storage', seen);
+    return () => window.removeEventListener('storage', seen);
+  }, [onPaired]);
   useEffect(() => {
     // A link from `warsha open` carries the code, so the person does not type it.
     if (initialCode && !tried.current) {
