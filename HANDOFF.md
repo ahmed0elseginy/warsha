@@ -80,10 +80,11 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   - Not done: trademark registers were not searched. That needs a search in the registers
     of the countries where Warsha will be sold, or a lawyer.
 
-**Before stage 9 of the build**
-- The owner tries stage 8 on a real phone (section 10), approves or changes the screens
-  that had no mock-up, and says what to change.
-- Stages 1 to 8 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
+**Before stage 10 of the build**
+- The owner tries stages 8 and 9 on a real phone and a real relay (sections 10 and 11),
+  approves or changes the screens that had no mock-up, and says what to change.
+- The agent browser view (stage 9's last part) is still to build, as its own step.
+- Stages 1 to 9 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
   CI has never run. macOS and Windows are untested until it does.
 
 **Design leftovers, each needed only when its stage arrives**
@@ -315,3 +316,74 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
 The mock-ups cover Devices with a QR code, the Notifications settings and Previews. These
 were added without a mock-up: the setup page served to phones, the Trust then Pair steps
 on Devices, and the row for this device's notifications.
+
+## 11. Stage 9 as built (2026-12-12): the relay and many computers
+
+Owner decisions on 2026-12-12: the relay serves the app to phones away from home; preview
+pages pass through the relay, which can read them; the agent browser view is its own step
+after this one (not built yet).
+
+**What exists**
+
+| Part | What it does | Where |
+|---|---|---|
+| Relay | A small service the owner runs on a server: `warsha-relay --secret-file FILE [--port 8443] [--cert --key \| behind a proxy]`. A node keeps one connection out to it and proves it holds the identity key its route is named after, and gives the relay's secret. A device asks for a node by route; the relay joins it to a fresh connection from that node and passes bytes. It also serves the web app. Limits: 16 clients waiting and 64 open per computer, 32 at once per address (IPv6 by /64), 4 MB frames | `packages/relay` |
+| End-to-end encryption | Device and node agree on fresh keys for each connection (P-256 ECDH, HKDF, AES-256-GCM with counters, so a frame dropped, repeated or reordered ends it). The node signs its side with its identity key, which the device learned when pairing, so a relay cannot pose as the node. Inside, the same protocol and sign-in as at home; the node hands the connection to its own local socket, so every check applies unchanged | `client-runtime/src/tunnel.ts`, `node/src/network/relay.ts` |
+| Node identity | Each node has an Ed25519 identity key, kept in its database, sent to devices when they pair and sign in. Each node reports its computer's name | `core.ts` |
+| From anywhere | Devices has "From anywhere, through your relay": address, secret (never sent back to devices), state. When connected, the pairing QR code points at the relay and carries the node's key: a phone opens the app from the relay's address and pairs at once, with no certificate to install | `web/src/screens/Devices.tsx`, `session.ts`, `Pair.tsx` |
+| Many computers | A browser can be paired with several computers. Devices shows the others above the one open now, reached live, with their projects, to open or forget. A computer with no project yet offers the others from its first-run steps | `web/src/session.ts`, `Devices.tsx`, `Onboarding.tsx` |
+| Previews from anywhere | Through the relay each forwarded port gets an address of its own, `p<route><id>.<relay>`. A paired Operate device gets a one-time link; Previews uses it on a phone away from home | `node/src/network/relayPreviews.ts`, `web/src/screens/Previews.tsx` |
+| Share links | For someone without a paired device: one port, 15 minutes to a day, counts opens, revocable (which also ends every browser that came in through it). Previews has a Share button and the Share links panel from the mock-up. All end when the node leaves the relay or restarts | same |
+| Tests | 164 in all. The tunnel refuses a wrong key and altered or repeated frames; a phone pairs and works through a real relay with its scope enforced, and is cut off when revoked or when the node leaves; a wrong secret is refused; the per-address cap; previews and share links through the relay, with cookies kept apart | `node/test/relay.test.ts` |
+
+**Tried by hand**
+
+- A relay on this computer, the trial node connected to it from Devices, a fresh browser
+  at phone width that opened only the QR link: it paired through the relay, showed the
+  factory floor, Devices and Previews, and kept working after a reload. The service worker
+  ran on the relay's address.
+- A second node on the same relay, paired with the same phone: both computers listed,
+  switching both ways, the empty one offering the other from its first-run steps.
+- A device link and a share link through the relay opened the dev server's page at the top
+  level; the share link in a browser with no pairing at all.
+
+**Not verified**
+
+- A relay on a real server with a real domain and certificate, and a real phone. On this
+  computer the relay ran at `http://localhost:8443`.
+- The preview inside the app's frame through the relay. Its cookie is same-site only; on a
+  real domain `p….relay.example.org` and `relay.example.org` are the same site, but two
+  `*.localhost` names are not, so in the trial the frame said "not open" while the same
+  link opened at the top level.
+- macOS and Windows, as before.
+
+**Limits, said plainly**
+
+- Whoever runs the relay could change the app it serves, and can read preview pages and
+  share-link pages. Chat, code, commands and sign-in pass it encrypted end to end. The
+  owner runs the relay.
+- The relay needs a domain name with a wildcard (`*.relay.example.org`) for previews, and
+  a certificate that covers it. Without the wildcard everything else works.
+- Previews' own WebSockets (live reload) do not pass the relay yet.
+- Share links and relay previews live in the node's memory: a restart ends them.
+- The waiting cap per computer (16) can still be filled by strangers who know a computer's
+  route, for ten seconds at a time; the route is in pairing links, not published.
+- Pairing a further computer works from the relay's address (scan its QR code). The app at
+  home on `localhost` lists only its own computer.
+
+**Setting up a relay (for the owner)**
+
+1. On a server with a domain, say `relay.example.org`, and a wildcard DNS record
+   `*.relay.example.org` pointing at it.
+2. A secret: `node -e "console.log(crypto.randomBytes(32).toString('base64url'))" > relay-secret`.
+3. Run `warsha-relay --secret-file relay-secret --port 8443 --behind-proxy` behind a proxy
+   on the same machine (Caddy or nginx) that holds a certificate for both names, or give
+   `--cert` and `--key` directly.
+4. On each computer, Devices → From anywhere: the address and the secret.
+
+**New screens the owner has not approved**
+
+No mock-up covered: the From anywhere row and its form on Devices, the "From anywhere /
+Same Wi-Fi only" switch on the pairing card, the panels for other computers (the mock-up
+has a version of them), the "Or open another computer" line on the first-run steps, the
+share duration picker, and the "This phone does not trust Warsha yet" banner from stage 8.
