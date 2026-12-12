@@ -5,10 +5,11 @@ each project is a factory, each agent is a robot at a station, and each task is 
 moves along a production line. It is a rebuild from scratch that takes the idea of Munder
 Difflin, the architecture lessons of T3 Code, and its own identity.
 
-**Status on 2026-12-12: design finished, stages 1 to 7 of 14 built.** There is a node, agents
+**Status on 2026-12-12: design finished, stages 1 to 8 of 14 built.** There is a node, agents
 on real engines, a branch and folder per task, a line of stages, and a web app with the
-factory floor, with token caps, a breaker and a sandbox for agents on Linux. It runs on one
-computer only. [HANDOFF.md](HANDOFF.md) sections 7 to 9 list what exists and its limits.
+factory floor, with token caps, a breaker and a sandbox for agents on Linux. Phones on the
+same Wi-Fi can pair by QR code over the node's own certificate, get push notices, and
+preview dev servers. [HANDOFF.md](HANDOFF.md) sections 7 to 10 list what exists and its limits.
 
 ## Run it
 

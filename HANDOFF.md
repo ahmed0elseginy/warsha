@@ -80,10 +80,10 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   - Not done: trademark registers were not searched. That needs a search in the registers
     of the countries where Warsha will be sold, or a lawyer.
 
-**Before stage 8 of the build**
-- The owner tries the app (section 8 says how), including the guard rails of section 9,
-  and says what to change.
-- Stages 1 to 7 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
+**Before stage 9 of the build**
+- The owner tries stage 8 on a real phone (section 10), approves or changes the screens
+  that had no mock-up, and says what to change.
+- Stages 1 to 8 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
   CI has never run. macOS and Windows are untested until it does.
 
 **Design leftovers, each needed only when its stage arrives**
@@ -265,3 +265,51 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
 - After a restart, turns could start before engines were detected, and fail as "not
   installed". Turns now wait for detection.
 
+
+## 10. Stage 8 as built (2026-12-12): same-network access
+
+**What exists**
+
+| Part | What it does | Where |
+|---|---|---|
+| Network switch | Off by default. Devices has a switch; turned on, the node listens on one more port (4518 unless the config says otherwise) on every address. It accepts connections from private addresses only (10/8, 172.16/12, 192.168/16, link-local) and never serves the tool server there. The node checks its addresses every 30 s | `node/src/network/lan.ts`, `node.ts` (`watchNetwork`), `server.ts` |
+| Own certificate | The node makes its own certificate authority once (ECDSA P-256, 10 years), limited by name constraints to private addresses and `localhost`, so even a stolen key cannot vouch for a public site. The server certificate (397 days) names `localhost`, `127.0.0.1` and the current addresses, and is remade when they change or it nears expiry | `node/src/network/tls.ts` |
+| Setup page | The same port speaks plain HTTP for `/setup` only: how to install the certificate on iPhone, Android and computers, a `.mobileconfig` for iPhone, the fingerprint to compare, and a live check that the phone trusts it. English or Arabic from the browser's language | `node/src/network/setup.ts` |
+| QR pairing | Devices shows two steps: a QR code for the setup page with the fingerprint, then a QR code that pairs the phone over HTTPS. A phone that opens the pairing link gets the scopes the code was made with | `web/src/screens/Devices.tsx`, `Pair.tsx` |
+| Install | Manifest, icons and a service worker, so the app can be added to the Home Screen | `web/public/` |
+| Push notices | Web push, end to end encrypted, through the browser makers' push services only (Google, Apple, Mozilla, Microsoft; others are refused). Kinds: questions, approvals, ready for review, failed turns, budget stops, shipped (off by default). Settings has a Notifications section; each device turns it on for itself, and View-only devices cannot. Notices carry the project and task name, never code or diffs. A revoked device loses its subscription | `node/src/network/push.ts`, `core.ts` (`notify`), `web/src/screens/Notify.tsx` |
+| Port previews | Previews lists dev servers running from the project or task folders, and nothing else on the computer. Databases, browsers and coding engines are listed and never forwarded. On the computer a port opens directly; on a phone it opens through a forward of its own on its own port and the node's certificate. The link is one-time and made for one device; it is traded for a cookie, so the site is an origin apart from Warsha and never sees the node's cookies. Forwards close when network access goes off, the device is revoked, or after 12 hours | `node/src/network/ports.ts`, `web/src/screens/Previews.tsx` |
+| Tests | 157 in all. The certificate and its constraints (checked with OpenSSL), the port's refusals, pairing over `wss`, the setup page, restart, push payloads and refusals, and a full port preview: link exchange, one use only, cookies kept apart | `node/test/network.test.ts`, `push.test.ts` |
+
+**Tried by hand**
+
+- On this computer at 192.168.1.13: the switch opens the port, the QR codes and the
+  fingerprint show, the setup page says "Not trusted yet" until the phone trusts the
+  certificate.
+- A headless Chrome as the phone, trusting only the node's key: paired with Answer scope,
+  the app was a secure context with the service worker in control, the Notifications
+  screen rendered, and Previews showed a task's page served from a dev server on port 5173.
+  Phone width throughout.
+
+**Not verified**
+
+- A real phone. The certificate install on iPhone and Android, a real push arriving, and
+  the Home Screen install were never tried. Headless Chrome cannot grant notification
+  permission, so the "on" state of push was not reached.
+- Apple may refuse the VAPID contact `mailto:push@warsha.invalid`.
+- macOS (port listing uses `lsof`) is untested. On Windows no dev servers are listed,
+  because the system does not say which folder a program runs in.
+
+**Limits, said plainly**
+
+- Anyone on the same Wi-Fi can reach the port and see the setup page. Everything else needs
+  a paired device. A shared or public Wi-Fi is not a place to turn this on.
+- A previewed site runs with whatever the dev server serves. Its scripts run in the phone's
+  browser on an origin of its own, apart from Warsha, but not in a sandbox.
+- Share links for people without a paired device are stage 9, as is the agent browser.
+
+**New screens the owner has not approved**
+
+The mock-ups cover Devices with a QR code, the Notifications settings and Previews. These
+were added without a mock-up: the setup page served to phones, the Trust then Pair steps
+on Devices, and the row for this device's notifications.
