@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative } from 'node:path';
+import { files } from './paths.js';
 import {
   BACKLOG,
   SHIPPED,
@@ -932,7 +933,7 @@ export class ProjectRuntime {
   // ---- Side effects: workspaces, publishing, shipping ----------------------------------
 
   private worktreePath(task: TaskView): string {
-    return join(this.deps.dataDir, 'worktrees', this.deps.projectId, task.key);
+    return join(files.worktreesDir(this.deps.dataDir), this.deps.projectId, task.key);
   }
 
   private async prepareWorkspace(taskId: string): Promise<(tx: ProjectTx) => void> {

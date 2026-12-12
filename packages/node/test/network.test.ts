@@ -11,6 +11,7 @@ import { generateKeyPair, nodeUrl, NodeClient } from '@warsha/client-runtime';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect as netConnect } from 'node:net';
+import { createServer as createPlainServer } from 'node:http';
 import { WebSocket as RawSocket } from 'ws';
 import { readLocalIdentity } from '../src/localClient.js';
 import { startNode, type RunningNode } from '../src/node.js';
@@ -248,5 +249,72 @@ describe('reaching the node from the same network', () => {
     const second = await startNode({ dataDir, port: 0, networkPort: 0, addresses: () => [] });
     onCleanup(() => second.stop());
     await waitFor(() => second.core.networkStatus().running, 'the network port to open again');
+  });
+});
+
+describe('previews of dev servers, over the network', () => {
+  it.skipIf(process.platform !== 'linux')('lists a dev server, and opens it only for the browser that got the link', async () => {
+    const dev = createPlainServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY', 'x-seen-host': req.headers.host ?? '', 'x-seen-cookie': req.headers.cookie ?? '' });
+      res.end('<h1>Checkout</h1>');
+    });
+    await new Promise<void>((r) => dev.listen(0, '127.0.0.1', r));
+    // This test process runs from the repository; a project there makes its servers count.
+    onCleanup(() => new Promise<void>((r) => dev.close(() => r())));
+    const devPort = (dev.address() as AddressInfo).port;
+
+    const { node, operator } = await lanNode();
+    expect(((await operator.query('ports.list', {})) as { ports: Array<{ port: number }> }).ports.some((p) => p.port === devPort)).toBe(false);
+    await operator.command({ type: 'project.create', payload: { name: 'Here', path: process.cwd() } });
+    const listed = (await operator.query('ports.list', {})) as { ports: Array<{ port: number; process: string | null; blocked: string | null }> };
+    expect(listed.ports.find((p) => p.port === devPort)).toMatchObject({ blocked: null });
+    // The node's own ports are not offered.
+    expect(listed.ports.some((p) => p.port === node.port)).toBe(false);
+
+    await expect(operator.query('ports.open', { port: devPort, host: '127.0.0.1' })).rejects.toThrow(/Wi-Fi/);
+    await turnOn(operator);
+    await expect(operator.query('ports.open', { port: devPort, host: '8.8.8.8' })).rejects.toThrow(/address/);
+    const { url } = (await operator.query('ports.open', { port: devPort, host: '127.0.0.1' })) as { url: string };
+    const link = new URL(url);
+    const port = Number(link.port);
+    const ca = readFileSync(join(node.core.dataDir, 'tls', 'ca.crt'), 'utf8');
+
+    // Without the link: nothing.
+    expect((await fetchOn(true, port, '/', { ca })).status).toBe(403);
+    // The link trades its key for a cookie, once.
+    const first = await fetchOn(true, port, `${link.pathname}${link.search}`, { ca });
+    expect(first.status).toBe(303);
+    const cookie = String(first.headers['set-cookie']).split(';')[0]!;
+    expect(String(first.headers['set-cookie'])).toMatch(/HttpOnly; Secure/);
+    expect((await fetchOn(true, port, `${link.pathname}${link.search}`, { ca })).status).toBe(403);
+
+    const page = await new Promise<Reply>((done, fail) => {
+      const req = httpsRequest({ host: '127.0.0.1', port, path: '/', ca, checkServerIdentity: () => undefined, headers: { host: `127.0.0.1:${port}`, cookie: `${cookie}; theirs=1` } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', fail);
+      req.end();
+    });
+    expect(page.status).toBe(200);
+    expect(page.body.toString()).toBe('<h1>Checkout</h1>');
+    // A browser with no cookies of the site's own: the request goes through, and the node stays up.
+    const bare = await new Promise<number>((done, fail) => {
+      const req = httpsRequest({ host: '127.0.0.1', port, path: '/', ca, checkServerIdentity: () => undefined, headers: { host: `127.0.0.1:${port}`, cookie } }, (res) => {
+        res.resume();
+        res.on('end', () => done(res.statusCode ?? 0));
+      });
+      req.on('error', fail);
+      req.end();
+    });
+    expect(bare).toBe(200);
+    expect(page.headers['x-frame-options']).toBeUndefined();
+    expect(page.headers['x-seen-host']).toBe(`localhost:${devPort}`);
+    // The dev server sees its own cookies, never ours.
+    expect(page.headers['x-seen-cookie']).toBe('theirs=1');
+
+    await operator.command({ type: 'network.set', payload: { lan: false } });
+    await waitFor(() => !node.core.ports.forwarded(devPort), 'the forward to close');
   });
 });

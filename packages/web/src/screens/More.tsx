@@ -24,6 +24,10 @@ export function More() {
           <span className="grow">{t('nav.agents')}</span>
           <span className="num">{liveAgents(state).length}</span>
         </Link>
+        <Link className="li" to="/p/$projectId/previews" params={{ projectId: id }}>
+          <Icon name="globe" />
+          <span className="grow">{t('nav.previews')}</span>
+        </Link>
         <Link className="li" to="/p/$projectId/devices" params={{ projectId: id }}>
           <Icon name="dev" />
           <span className="grow">{t('nav.devices')}</span>

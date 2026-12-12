@@ -61,10 +61,13 @@ function watchNetwork(core: NodeCore, api: ApiServer, dataDir: string, port: num
         if (lan && running === null) {
           tls = await ensureTls(dataDir, addresses());
           running = await api.startLan(port, tls);
+          core.ports.setTls(tls);
           problem = tls.addresses.length === 0 ? 'This computer has no address on a private network. Is it on Wi-Fi?' : null;
           log(`Phones on the same network can reach this node on port ${running}.`);
         } else if (!lan && running !== null) {
           await api.stopLan();
+          core.ports.setTls(null);
+          await core.ports.closeAll();
           running = null;
           problem = null;
           log('The node no longer listens on the network.');
@@ -84,6 +87,7 @@ function watchNetwork(core: NodeCore, api: ApiServer, dataDir: string, port: num
       if (now.join(',') === tls.addresses.join(',')) return;
       tls = await ensureTls(dataDir, now);
       api.setLanTls(tls);
+      core.ports.setTls(tls);
       problem = now.length === 0 ? 'This computer has no address on a private network. Is it on Wi-Fi?' : null;
       log(`The network address changed to ${now.join(', ') || 'none'}; the certificate was renewed.`);
     }).catch(() => undefined);
@@ -95,6 +99,7 @@ function watchNetwork(core: NodeCore, api: ApiServer, dataDir: string, port: num
     clearInterval(timer);
     stopListening();
     await chain;
+    await core.ports.closeAll();
   };
 }
 
@@ -111,6 +116,7 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
     await ensureLocalIdentity(core);
     const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log, webDir: options.webDir });
     const running = core;
+    running.ownPorts = () => [api.port, ...(running.networkStatus().port !== null ? [running.networkStatus().port!] : [])];
     const stopNetwork = watchNetwork(core, api, options.dataDir, options.networkPort ?? config.networkPort, options.addresses ?? lanAddresses, options.log ?? (() => undefined));
     let stopped = false;
     return {

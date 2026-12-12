@@ -479,6 +479,33 @@ export const queryDefs = {
       problem: z.string().nullable(),
     }),
   },
+  /** Ports open on the node's computer, for previews of dev servers. */
+  'ports.list': {
+    scope: 'view',
+    payload: z.object({}),
+    result: z.object({
+      ports: z.array(
+        z.object({
+          port: z.number().int(),
+          process: z.string().nullable(),
+          /** Databases, browsers and coding engines are listed and never forwarded. */
+          blocked: z.enum(['database', 'control']).nullable(),
+          forwarded: z.boolean(),
+        }),
+      ),
+    }),
+  },
+  /** A one-time link that opens a forwarded port on a phone. Needs network access on. */
+  'ports.open': {
+    scope: 'answer',
+    payload: z.object({ port: z.number().int().min(1024).max(65535), host: z.string().max(64) }),
+    result: z.object({ url: z.string(), expiresAt: Timestamp }),
+  },
+  'ports.close': {
+    scope: 'operate',
+    payload: z.object({ port: z.number().int().min(1).max(65535) }),
+    result: z.object({}),
+  },
   'push.config': {
     scope: 'view',
     payload: z.object({}),

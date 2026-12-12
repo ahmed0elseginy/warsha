@@ -1,6 +1,6 @@
 export const en = {
   nav: {
-    label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', devices: 'Devices', settings: 'Settings', more: 'More',
+    label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', previews: 'Previews', devices: 'Devices', settings: 'Settings', more: 'More',
     projects: 'Projects · {{count}}', add_project: 'Add a project',
   },
   conn: { loading: 'Reading from the node', connecting: 'Connecting to the node. This shows what was last known', offline: 'The node cannot be reached. This shows what was last known' },
@@ -108,6 +108,15 @@ export const en = {
     code_note_phone: 'Scan it with the phone camera. Works once, until {{time}}. Gives: {{scope}}.',
   },
   engines: { found: 'Found', missing: 'Not found', ready: 'Ready to use.', asks: 'Asks you before commands, when the agent’s mode says so.', no_asks: 'Cannot ask before a command.', sandboxed: 'Sandboxed' },
+  previews: {
+    ports: 'Ports on this computer', here: 'Opens directly on this computer', forwarded: 'Forwarded to your paired devices', not_forwarded: 'Not forwarded yet', never_database: 'A database: never forwarded', never_control: 'A browser or coding engine: never forwarded',
+    stop: 'Stop', private: 'private', frame: 'The site on port {{port}}',
+    pick: 'Pick a port', pick_note: 'Choose a dev server on the left to see it here.',
+    none: 'Nothing to preview', none_note: 'No dev server is running from your project folders. Start one there, or ask an agent to, and it shows up here.',
+    note_computer: 'Only this computer can open these. To see them on a phone, turn on access from the Wi-Fi under Devices.',
+    note_computer_lan: 'Paired phones on this Wi-Fi can open these too, each through a private link.',
+    note_phone: 'Only your paired devices can open a preview. Each port opens as a site of its own, apart from Warsha. Share links are not available yet.',
+  },
   notify: {
     this_device: 'This device', on_device: 'Notifications here',
     state_checking: 'Checking…', state_busy: 'One moment…',

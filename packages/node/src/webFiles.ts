@@ -37,7 +37,8 @@ export function serveWebFile(webDir: string, request: IncomingMessage, response:
       "img-src 'self' data:",
       `connect-src 'self' ${secure ? 'wss' : 'ws'}://${host}`,
       // Task previews, which are served from this node with a policy of their own.
-      "frame-src 'self'",
+      // and dev servers on this computer: directly here, through their forwards on the network.
+      secure ? `frame-src 'self' https://${host.replace(/:\d+$/, '')}:*` : "frame-src 'self' http://localhost:* http://127.0.0.1:*",
       // Installing the app, and the service worker that shows push notifications.
       "manifest-src 'self'",
       "worker-src 'self'",

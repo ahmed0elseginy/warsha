@@ -32,6 +32,7 @@ import {
   PAIRING_CODE_TTL_MS,
   verifyAuth,
 } from './auth.js';
+import { listeningPorts, PortForwards } from './network/ports.js';
 import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
@@ -140,6 +141,10 @@ export class NodeCore {
   private readonly sinks = new Map<Topic, Set<Sink>>();
   private readonly revokedListeners = new Set<(clientId: string) => void>();
   private readonly networkListeners = new Set<(lan: boolean) => void>();
+  /** Dev servers on this computer, forwarded to phones on the network. */
+  readonly ports = new PortForwards();
+  /** Ports the node itself listens on, never offered as previews. Set by the node. */
+  ownPorts: () => number[] = () => [];
   /** Set by the node once the network side exists. */
   networkStatus: () => NetworkStatus = () => ({ running: false, port: null, addresses: [], caName: null, caFingerprint: null, problem: null });
   private readonly vapid: VapidKeys;
@@ -532,6 +537,24 @@ export class NodeCore {
     if (type === 'node.network') {
       return { ok: true, data: { lan: this.lan, ...this.networkStatus() } };
     }
+    if (type === 'ports.list') {
+      const open = await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots());
+      return { ok: true, data: { ports: open.map((p) => ({ ...p, forwarded: this.ports.forwarded(p.port) })) } };
+    }
+    if (type === 'ports.open') {
+      const { port, host } = queryDefs['ports.open'].payload.parse(payload);
+      const status = this.networkStatus();
+      if (!this.lan || !status.running) return { ok: false, code: 'bad_message', message: 'Turn on access from the Wi-Fi first, under Devices.' };
+      if (!['127.0.0.1', 'localhost', ...status.addresses].includes(host)) return bad('That is not an address of this computer.');
+      const target = (await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).find((p) => p.port === port);
+      if (!target) return bad(`No dev server of your projects listens on port ${port}.`);
+      if (target.blocked) return bad(target.blocked === 'database' ? 'Databases are never forwarded.' : 'Browsers and coding engines are never forwarded.');
+      return { ok: true, data: await this.ports.open(target, client.id, host) };
+    }
+    if (type === 'ports.close') {
+      await this.ports.close(queryDefs['ports.close'].payload.parse(payload).port);
+      return { ok: true, data: {} };
+    }
     if (type === 'push.config') {
       return { ok: true, data: { publicKey: this.vapid.publicKey, subscribed: hasPushSubscription(this.nodeStore.db, client.id) } };
     }
@@ -555,6 +578,21 @@ export class NodeCore {
     }
     if ('threadId' in parsed.data) return { ok: true, data: runtime.threadItems(parsed.data.threadId, parsed.data.limit) };
     return bad(`Unknown query "${type}".`);
+  }
+
+  /** Folders a dev server may run in to be offered as a preview: projects and task folders. */
+  private portRoots(): string[] {
+    const roots = listProjects(this.nodeStore.db)
+      .filter((p) => p.status !== 'archived')
+      .map((p) => p.path);
+    roots.push(files.worktreesDir(this.dataDir));
+    return roots.map((root) => {
+      try {
+        return realpathSync(root);
+      } catch {
+        return root;
+      }
+    });
   }
 
   /** Sends push notices for what happened, to every device that may still hear of it. */
@@ -605,6 +643,7 @@ export class NodeCore {
     for (const event of events) {
       if (event.type === 'client.revoked') {
         this.previews.revoke(event.payload.clientId);
+        void this.ports.revoke(event.payload.clientId);
         for (const listener of this.revokedListeners) listener(event.payload.clientId);
       }
       if (event.type === 'network.set') for (const listener of this.networkListeners) listener(event.payload.lan);

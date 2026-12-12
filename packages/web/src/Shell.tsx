@@ -5,7 +5,7 @@ import { gateTasks, liveAgents, waitingCount } from './derive.js';
 import { useProject, useWarsha } from './hooks.js';
 import { Icon, Scr, type IconName } from './ui.js';
 
-type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'devices' | 'settings' | 'more';
+type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'previews' | 'devices' | 'settings' | 'more';
 
 const PATHS = {
   home: '/p/$projectId',
@@ -14,6 +14,7 @@ const PATHS = {
   tasks: '/p/$projectId/tasks',
   review: '/p/$projectId/review',
   questions: '/p/$projectId/questions',
+  previews: '/p/$projectId/previews',
   devices: '/p/$projectId/devices',
   settings: '/p/$projectId/settings',
   more: '/p/$projectId/more',
@@ -46,7 +47,7 @@ export function Shell() {
     </Link>
   );
   const tab = (key: Section, icon: IconName, dot = 0) => (
-    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
+    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
       <Icon name={icon} />
       {t(`nav.${key}`)}
       {dot > 0 ? <span className="dotn">{dot}</span> : null}
@@ -92,6 +93,7 @@ export function Shell() {
         {item('tasks', 'tasks', state.tasks.filter((task) => task.stage !== 'shipped').length)}
         {item('review', 'review', atGate, true)}
         {item('questions', 'ask', waiting, true)}
+        {item('previews', 'globe')}
         <div className="sec">{t('nav.agents')}</div>
         {agents.map((agent) => (
           <Link

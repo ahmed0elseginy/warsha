@@ -35,9 +35,21 @@ export function fromPrivateNetwork(remote: string | undefined): boolean {
  * first byte. A connection from outside the private ranges is closed before a byte is read.
  */
 export async function startLanServer(port: number, tls: NodeTls, handlers: LanHandlers): Promise<LanServer> {
-  const https = createHttps({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' }, (req, res) => handlers.request(req, res));
-  https.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => handlers.upgrade(req, socket, head));
-  const http = createHttp((req, res) => handlers.setup(req, res));
+  // A request that throws must never take the node down: it fails alone.
+  const guard = <A extends unknown[]>(fn: (...args: A) => void, fail: (...args: A) => void) => (...args: A) => {
+    try {
+      fn(...args);
+    } catch {
+      fail(...args);
+    }
+  };
+  const failed = (_req: IncomingMessage, res: ServerResponse): void => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  };
+  const https = createHttps({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' }, guard(handlers.request.bind(handlers), failed));
+  https.on('upgrade', guard(handlers.upgrade.bind(handlers), (_req: IncomingMessage, socket: Duplex, _head: Buffer) => void socket.destroy()));
+  const http = createHttp(guard(handlers.setup.bind(handlers), failed));
   const sockets = new Set<Socket>();
 
   const raw = createNet({ pauseOnConnect: true }, (socket) => {

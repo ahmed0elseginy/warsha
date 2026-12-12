@@ -25,6 +25,7 @@ import { FloorScreen, Home } from './screens/Home.js';
 import { More } from './screens/More.js';
 import { Onboarding } from './screens/Onboarding.js';
 import { Pair } from './screens/Pair.js';
+import { Previews } from './screens/Previews.js';
 import { Questions } from './screens/Questions.js';
 import { Review } from './screens/Review.js';
 import { Settings } from './screens/Settings.js';
@@ -101,6 +102,7 @@ const routeTree = rootRoute.addChildren([
     child('/review', Review),
     child('/review/$taskId', Review),
     child('/questions', Questions),
+    child('/previews', Previews),
     child('/devices', Devices),
     child('/settings', Settings),
     child('/more', More),
