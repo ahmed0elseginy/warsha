@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { autoAllowed } from '../src/autoAllow.js';
 
 describe('what Auto mode runs without asking', () => {
-  it.each(['git status', 'git status --short', 'git diff --stat', 'git log --oneline -5', 'git show HEAD:src/a.ts', 'git branch --show-current', 'ls -la src', 'cat README.md', 'head -20 src/a.ts', 'wc -l src/a.ts', 'grep -rn TODO src', 'pwd', 'git diff -- src/a.ts'])(
+  it.each(['ls -la src', 'cat README.md', 'head -20 src/a.ts', 'tail -n5 log.txt', 'wc -l src/a.ts', 'grep -rn TODO src', 'pwd', 'cat -- src/a.ts'])(
     'allows %s',
     (command) => expect(autoAllowed(command)).toBe(true),
   );
 
   it.each([
     'npm test',
+    'git status',
+    'git diff --stat',
     'npm run build',
     'find . -exec rm {} +',
     'find . -delete',
