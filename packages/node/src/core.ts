@@ -39,7 +39,7 @@ import { RelayLink, relayUrlProblem } from './network/relay.js';
 import { RelayPreviews } from './network/relayPreviews.js';
 import { AgentBrowsers, OwnerInput } from './browser/agentBrowser.js';
 import type { FoundBrowser } from './browser/findBrowser.js';
-import { webGuard } from './browser/guard.js';
+import { hostDecider } from './browser/guard.js';
 import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
@@ -184,7 +184,7 @@ export class NodeCore {
     this.dataDir = options.dataDir;
     this.browsers = new AgentBrowsers(
       files.browsersDir(this.dataDir),
-      webGuard(async () => new Set((await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).filter((p) => !p.blocked).map((p) => p.port))),
+      hostDecider(async () => new Set((await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).filter((p) => !p.blocked).map((p) => p.port))),
       options.findBrowser,
     );
     this.now = options.now ?? (() => new Date());

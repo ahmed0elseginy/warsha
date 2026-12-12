@@ -396,7 +396,7 @@ takes over, the person and the agent both act at once.
 
 | Part | What it does | Where |
 |---|---|---|
-| Browser | Chrome, Chromium, Edge or Brave found on the computer (`WARSHA_BROWSER` names another), run headless at 1280 by 800, one per agent, at most four, in a fresh profile deleted when it closes; closed after 15 minutes unused and unwatched. Controlled over a pipe (`--remote-debugging-pipe`), so no port exists that an agent or another program could reach. Downloads are refused; pop-ups and new tabs open in the one page | `node/src/browser/` |
+| Browser | Chrome, Chromium, Edge or Brave found on the computer, connecting only through the node's checking proxy (`WARSHA_BROWSER` names another), run headless at 1280 by 800, one per agent, at most four, in a fresh profile deleted when it closes; closed after 15 minutes unused and unwatched. Controlled over a pipe (`--remote-debugging-pipe`), so no port exists that an agent or another program could reach. Downloads are refused; pop-ups and new tabs open in the one page | `node/src/browser/` |
 | Agent tools | `browser_open`, `browser_read` (the page as text with a ref per thing to act on), `browser_click`, `browser_type`, `browser_press`, `browser_back`, `browser_screenshot` (a picture), `browser_close`. Offered only when a browser is installed. Only http and https: never files on the computer, nor the browser's own pages | `runtime.ts`, `toolServer.ts` |
 | Live view | Previews has the mock-up's Agent browser panel (and a chip on phones). The picture streams as JPEG, about five a second while someone watches, nothing while nobody does | `web/src/screens/AgentBrowser.tsx` |
 | Take over | Operate devices click, scroll, press keys and type into the page, alongside the agent. On a phone a field sends text | same |
@@ -404,14 +404,16 @@ takes over, the person and the agent both act at once.
 
 **Limits, said plainly**
 
-- The browser runs outside the agent's sandbox and its tools need no approval, so every
-  request it makes, redirects, frames and a page's own fetches included, is checked inside
-  Chrome first: the open internet, and on this computer only the projects' dev servers
-  that are not databases or debuggers. Never the node's own ports, another device on the
-  local network, or a cloud's metadata address. It cannot read files.
-- What is still open: a page's WebSockets are not checked (Chrome's own debugger refuses
-  them from web pages); a name that resolves differently between the check and Chrome's
-  own lookup (DNS rebinding) could slip past once.
+- The browser runs outside the agent's sandbox and its tools need no approval, so it
+  connects only through a proxy in the node (WebSockets and this computer's own addresses
+  included; WebRTC and QUIC off). The proxy looks each name up once, checks the address by
+  its bytes (IPv6 forms that carry an IPv4 address are judged by it), and connects to
+  exactly that address, so a name cannot point elsewhere afterwards. Allowed: the open
+  internet, and on this computer only the projects' dev servers that are not databases or
+  debuggers. Never the node's own ports, another device on the local network, a link-local
+  or cloud metadata address, or a name that cannot be found. It cannot read files.
+- A site on another device of the local network is refused too, which "any web site" did
+  not intend; a list of approved local addresses could be added.
 - When both act at once the agent is not told the person clicked; its next
   `browser_read` shows the page as it is.
 - Pictures go through the relay encrypted like the rest of the app, but they are large:

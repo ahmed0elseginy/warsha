@@ -5,7 +5,8 @@ import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import { CdpPipe } from './cdp.js';
 import { findBrowser, type FoundBrowser } from './findBrowser.js';
-import type { HostCheck } from './guard.js';
+import type { Decide } from './guard.js';
+import { startBrowserProxy, type BrowserProxy } from './proxy.js';
 
 /** The page size an agent's browser works at. */
 export const VIEW = { width: 1280, height: 800 } as const;
@@ -153,7 +154,7 @@ export class AgentBrowser {
     private readonly dir: string,
     private readonly emit: (view: BrowserView) => void,
     private readonly onEnd: () => void,
-    private readonly check: HostCheck,
+    private readonly decide: Decide,
   ) {
     this.exited = new Promise((done) => (this.markExited = done));
   }
@@ -161,7 +162,17 @@ export class AgentBrowser {
   async start(): Promise<void> {
     remove(this.dir);
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    const child = spawn(this.found.path, [...FLAGS, `--user-data-dir=${this.dir}`, 'about:blank'], {
+    this.proxy = await startBrowserProxy(this.decide, (reason) => (this.refused = reason));
+    const network = [
+      // Every connection goes through the node's proxy, this computer's own addresses too.
+      `--proxy-server=http://127.0.0.1:${this.proxy.port}`,
+      '--proxy-bypass-list=<-loopback>',
+      // WebRTC could otherwise send UDP straight out, around the proxy.
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--disable-quic',
+    ];
+    const child = spawn(this.found.path, [...FLAGS, ...network, `--user-data-dir=${this.dir}`, 'about:blank'], {
       stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
     });
     this.process = child;
@@ -175,9 +186,6 @@ export class AgentBrowser {
     this.cdp = cdp;
     await Promise.race([cdp.send('Browser.getVersion'), failed]);
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined);
-    // Every request of every page and frame, redirects included, is checked before it leaves.
-    cdp.on('Fetch.requestPaused', (params, sessionId) => void this.vet(params, sessionId));
-    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     const { targetInfos } = (await cdp.send('Target.getTargets')) as { targetInfos: Array<{ targetId: string; type: string }> };
     const page = targetInfos.find((t) => t.type === 'page');
     this.targetId = page ? page.targetId : ((await cdp.send('Target.createTarget', { url: 'about:blank' })) as { targetId: string }).targetId;
@@ -210,23 +218,9 @@ export class AgentBrowser {
     if (this.watched) await this.screencast(true);
   }
 
-  private async vet(params: Record<string, unknown>, sessionId: string | undefined): Promise<void> {
-    const requestId = params.requestId as string;
-    const raw = (params.request as { url?: string } | undefined)?.url ?? '';
-    let reason: string | null;
-    try {
-      reason = await this.check(new URL(raw));
-    } catch {
-      reason = 'not a web address';
-    }
-    if (reason) this.refused = reason;
-    await this.cdp
-      ?.send(reason ? 'Fetch.failRequest' : 'Fetch.continueRequest', reason ? { requestId, errorReason: 'AccessDenied' } : { requestId }, sessionId)
-      .catch(() => undefined);
-  }
-
-  /** Why the last request was refused, told to the agent with the page. */
+  /** Why the last connection was refused, told to the agent with the page. */
   private refused: string | null = null;
+  private proxy: BrowserProxy | null = null;
 
   private onTarget(info: TargetInfo | undefined): void {
     if (!info || info.type !== 'page') return;
@@ -251,6 +245,7 @@ export class AgentBrowser {
     if (this.closed) return;
     this.closed = true;
     if (this.ackTimer) clearTimeout(this.ackTimer);
+    this.proxy?.close();
     if (this.process && this.process.exitCode === null && this.process.pid !== undefined) {
       this.process.kill();
     } else {
@@ -327,8 +322,9 @@ export class AgentBrowser {
 
   async open(raw: string): Promise<void> {
     const url = webAddress(raw);
-    const reason = await this.check(new URL(url));
-    if (reason) throw new Error(reason);
+    const parsed = new URL(url);
+    const decision = await this.decide(parsed.hostname, Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80)));
+    if (!decision.ok) throw new Error(decision.reason);
     const result = (await this.call('Page.navigate', { url })) as { errorText?: string };
     if (result.errorText) throw new Error(`Could not open ${url}: ${result.errorText}.`);
     await this.settle();
@@ -484,7 +480,7 @@ export class AgentBrowsers {
 
   constructor(
     private readonly dir: string,
-    private readonly check: HostCheck,
+    private readonly decide: Decide,
     private readonly find: () => FoundBrowser | null = () => findBrowser(),
   ) {
     remove(dir);
@@ -542,7 +538,7 @@ export class AgentBrowsers {
           if (this.browsers.get(key) === browser) this.browsers.delete(key);
           this.notify();
         },
-        this.check,
+        this.decide,
       );
       if (this.viewers.get(key)?.size) await browser.setWatched(true);
       try {

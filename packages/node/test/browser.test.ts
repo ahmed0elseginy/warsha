@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AgentBrowsers, webAddress, type BrowserView } from '../src/browser/agentBrowser.js';
 import { findBrowser } from '../src/browser/findBrowser.js';
-import { kindOf, webGuard } from '../src/browser/guard.js';
+import { hostDecider, kindOf } from '../src/browser/guard.js';
 import { onCleanup, tempDir, waitFor } from './helpers.js';
 
 const PAGE = `<!doctype html><title>Checkout</title>
@@ -20,6 +20,8 @@ async function site(page = PAGE, seen?: string[]): Promise<string> {
     res.writeHead(200, { 'content-type': 'text/html', 'access-control-allow-origin': '*' });
     res.end(req.url === '/second' ? '<title>Terms</title><h1>Terms of sale</h1>' : page);
   });
+  // Every connection counts, a WebSocket's included, not only finished requests.
+  server.on('connection', () => seen?.push('connection'));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   onCleanup(() => new Promise<void>((done) => server.close(() => done())));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -32,7 +34,7 @@ describe('the agent browser', () => {
   });
 
   it('says plainly when no browser is installed', async () => {
-    const browsers = new AgentBrowsers(join(tempDir(), 'b'), webGuard(() => Promise.resolve(new Set())), () => null);
+    const browsers = new AgentBrowsers(join(tempDir(), 'b'), hostDecider(() => Promise.resolve(new Set())), () => null);
     onCleanup(() => browsers.closeAll());
     expect(browsers.available()).toBeNull();
     const result = await browsers.tool('p', 'a', 'browser_open', { url: 'http://localhost' });
@@ -43,7 +45,7 @@ describe('the agent browser', () => {
   // Needs Chrome, Chromium, Edge or Brave on the computer running the tests.
   it.skipIf(!findBrowser())('lets an agent read, type and click, and someone watch and click too', { timeout: 60_000 }, async () => {
     const url = await site();
-    const browsers = new AgentBrowsers(join(tempDir(), 'b'), webGuard(() => Promise.resolve(new Set([Number(new URL(url).port)]))));
+    const browsers = new AgentBrowsers(join(tempDir(), 'b'), hostDecider(() => Promise.resolve(new Set([Number(new URL(url).port)]))));
     onCleanup(() => browsers.closeAll());
     const views: BrowserView[] = [];
     const stop = browsers.watch('p', 'a', (view) => views.push(view));
@@ -92,31 +94,38 @@ describe('the agent browser', () => {
     await browsers.closeAll();
   });
 
-  it('knows loopback, private and link-local addresses', () => {
-    expect(['127.0.0.1', '::1', '0.0.0.0', '::ffff:127.0.0.1'].map(kindOf)).toEqual(['loopback', 'loopback', 'loopback', 'loopback']);
-    expect(['10.1.2.3', '192.168.1.1', '172.20.0.1', 'fd00::1', '100.100.100.200'].map(kindOf)).toEqual(['private', 'private', 'private', 'private', 'private']);
-    expect(['169.254.169.254', 'fe80::1'].map(kindOf)).toEqual(['link-local', 'link-local']);
-    expect(['93.184.216.34', '2606:4700::1'].map(kindOf)).toEqual(['public', 'public']);
+  it('knows loopback, private and link-local addresses, however they are written', () => {
+    const kinds = (list: string[]) => list.map(kindOf);
+    expect(kinds(['127.0.0.1', '::1', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::'])).toEqual(Array(8).fill('loopback'));
+    expect(kinds(['10.1.2.3', '192.168.1.1', '172.20.0.1', 'fd00::1', 'fec0::1', '::ffff:c0a8:101', '100.100.100.200'])).toEqual(Array(7).fill('private'));
+    expect(kinds(['169.254.169.254', 'fe80::1', '::ffff:a9fe:a9fe', '64:ff9b::a9fe:a9fe'])).toEqual(Array(4).fill('link-local'));
+    expect(kinds(['0.0.0.0', '::', 'ff02::1', '224.0.0.1', '255.255.255.255', 'not-an-address', '2001:db8::1', '2001::1'])).toEqual(Array(8).fill('never'));
+    expect(kinds(['93.184.216.34', '2606:4700::1'])).toEqual(['public', 'public']);
   });
 
-  it('opens the internet and this computer\'s dev servers only', async () => {
-    const check = webGuard(() => Promise.resolve(new Set([5173])), (host) => Promise.resolve(host === 'evil.example' ? ['127.0.0.1'] : ['93.184.216.34']));
-    expect(await check(new URL('https://example.org/'))).toBeNull();
-    expect(await check(new URL('http://localhost:5173/'))).toBeNull();
-    expect(await check(new URL('http://127.0.0.1:9222/json'))).toMatch(/dev servers/);
-    expect(await check(new URL('http://[::1]:5432/'))).toMatch(/dev servers/);
+  it('opens the internet and this computer\'s dev servers only, at the address it checked', async () => {
+    const decide = hostDecider(
+      () => Promise.resolve(new Set([5173])),
+      (host) => (host === 'evil.example' ? Promise.resolve(['127.0.0.1']) : host === 'nowhere.example' ? Promise.reject(new Error('ENOTFOUND')) : Promise.resolve(['93.184.216.34'])),
+    );
+    expect(await decide('example.org', 443)).toEqual({ ok: true, address: '93.184.216.34' });
+    expect(await decide('localhost', 5173)).toEqual({ ok: true, address: '127.0.0.1' });
+    expect(await decide('127.0.0.1', 9222)).toMatchObject({ ok: false, reason: expect.stringMatching(/dev servers/) as unknown });
+    expect(await decide('[::ffff:7f00:1]', 5432)).toMatchObject({ ok: false });
     // A name that points back at this computer is held to the same rule.
-    expect(await check(new URL('http://evil.example:9222/'))).toMatch(/dev servers/);
-    expect(await check(new URL('http://169.254.169.254/latest/meta-data/'))).toMatch(/link-local/);
-    expect(await check(new URL('http://192.168.1.1/'))).toMatch(/private network/);
+    expect(await decide('evil.example', 9222)).toMatchObject({ ok: false });
+    expect(await decide('169.254.169.254', 80)).toMatchObject({ ok: false, reason: expect.stringMatching(/link-local/) as unknown });
+    expect(await decide('192.168.1.1', 80)).toMatchObject({ ok: false, reason: expect.stringMatching(/private network/) as unknown });
+    expect(await decide('nowhere.example', 80)).toMatchObject({ ok: false, reason: expect.stringMatching(/could not be found/) as unknown });
   });
 
   it.skipIf(!findBrowser())('stops a page from reaching anything else on this computer', { timeout: 60_000 }, async () => {
     const seen: string[] = [];
     const forbidden = await site('<p>secret</p>', seen);
     const page = await site(`<title>Probe</title><p id="r">waiting</p><iframe src="${forbidden}frame"></iframe>
-<script>fetch('${forbidden}fetch').then(() => r.textContent = 'reached', () => r.textContent = 'blocked'); location.hash = 'x'</script>`);
-    const browsers = new AgentBrowsers(join(tempDir(), 'b'), webGuard(() => Promise.resolve(new Set([Number(new URL(page).port)]))));
+<script>try { new WebSocket('${forbidden.replace('http', 'ws')}socket') } catch {}
+fetch('${forbidden}fetch').then(() => r.textContent = 'reached', () => r.textContent = 'blocked'); location.hash = 'x'</script>`);
+    const browsers = new AgentBrowsers(join(tempDir(), 'b'), hostDecider(() => Promise.resolve(new Set([Number(new URL(page).port)]))));
     onCleanup(() => browsers.closeAll());
     const opened = await browsers.tool('p', 'a', 'browser_open', { url: forbidden });
     expect(opened.ok).toBe(false);
@@ -129,7 +138,8 @@ describe('the agent browser', () => {
       text = (await browsers.tool('p', 'a', 'browser_read', {})).text;
     }
     expect(text).toContain('blocked');
-    // Neither the frame nor the fetch ever reached the other server.
+    // Neither the frame, the fetch nor the WebSocket ever reached the other server.
+    await new Promise((done) => setTimeout(done, 500));
     expect(seen).toEqual([]);
     await browsers.closeAll();
   });
