@@ -18,6 +18,10 @@ function textOf(data: RawData): string {
 }
 
 const REFUSED = 4403;
+/** Relayed connections open at once. More are turned away until some end. */
+const MAX_STREAMS = 64;
+/** A relayed client must finish the encrypted handshake within this. Sign-in has its own limit. */
+const HANDSHAKE_MS = 10_000;
 const MAX_DELAY_MS = 60_000;
 const REFUSED_DELAY_MS = 5 * 60_000;
 
@@ -159,6 +163,7 @@ export class RelayLink {
 
   /** Takes one client the relay is holding, and joins it to the node's own socket. */
   private accept(url: string, stream: string): void {
+    if (this.streams.size >= MAX_STREAMS) return;
     const remote = new WebSocket(relaySocket(url, `/accept/${stream}`), { handshakeTimeout: 10_000 });
     let local: WebSocket | null = null;
     let cipher: TunnelCipher | null = null;
@@ -177,6 +182,8 @@ export class RelayLink {
       }
     };
     this.streams.add(end);
+    const handshake = setTimeout(() => !cipher && end(), HANDSHAKE_MS);
+    remote.on('close', () => clearTimeout(handshake));
     remote.on('error', end);
     remote.on('close', end);
     remote.on('message', (data: RawData, isBinary) => {

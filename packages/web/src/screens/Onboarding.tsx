@@ -3,7 +3,8 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ROLE_NAMES } from '../derive.js';
-import { useRun, useScope, useWarsha } from '../hooks.js';
+import { useRun, useScope, useSession, useWarsha } from '../hooks.js';
+import { loadComputers, switchComputer } from '../session.js';
 import { Bot, Scr } from '../ui.js';
 
 const STAGE: Partial<Record<AgentRole, string>> = { planner: 'planning', backend: 'build', frontend: 'build', tests: 'test', docs: 'docs' };
@@ -194,7 +195,26 @@ export function Onboarding() {
             </div>
           </div>
         ) : null}
+        <OtherComputers />
       </div>
+    </div>
+  );
+}
+
+/** A computer with no project yet is not a dead end: the others stay one tap away. */
+function OtherComputers() {
+  const { t } = useTranslation();
+  const { computer } = useSession();
+  const others = loadComputers(false).filter((c) => c.id !== computer.id);
+  if (others.length === 0) return null;
+  return (
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+      <span className="note">{t('welcome.other_computers')}</span>
+      {others.map((other) => (
+        <button key={other.id} className="btn sm" onClick={() => switchComputer(other.id)}>
+          <bdi>{other.name || t('devices.computer')}</bdi>
+        </button>
+      ))}
     </div>
   );
 }

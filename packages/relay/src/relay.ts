@@ -31,6 +31,8 @@ export const RELAY_CLOSE = {
 const MAX_FRAME = 4 * 1024 * 1024;
 const ACCEPT_MS = 10_000;
 const MAX_STREAMS_PER_NODE = 64;
+/** Connections from one address at once, signed in or not. */
+const MAX_PER_ADDRESS = 32;
 const MAX_WAITING_FRAMES = 32;
 const HEARTBEAT_MS = 25_000;
 
@@ -43,6 +45,8 @@ export interface RelayOptions {
   webDir?: string;
   /** Serve HTTPS directly. Without it the relay speaks plain HTTP, for a proxy in front. */
   tls?: { key: string; cert: string };
+  /** Behind a proxy, take the client's address from X-Forwarded-For, as the proxy set it. */
+  behindProxy?: boolean;
   log?: (line: string) => void;
 }
 
@@ -55,7 +59,6 @@ export interface Relay {
 
 interface NodeLink {
   control: WebSocket;
-  streams: number;
 }
 
 interface Waiting {
@@ -102,6 +105,19 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const secret = digest(options.secret);
   const nodes = new Map<string, NodeLink>();
   const waiting = new Map<string, Waiting>();
+  // Counted by route and by address, apart from any one link, so a node that reconnects
+  // keeps its count and a client waiting for an answer counts as much as one connected.
+  const streams = new Map<string, number>();
+  const perAddress = new Map<string, number>();
+  const bump = (map: Map<string, number>, key: string, by: number) => {
+    const next = (map.get(key) ?? 0) + by;
+    if (next <= 0) map.delete(key);
+    else map.set(key, next);
+  };
+  const addressOf = (request: IncomingMessage): string => {
+    const forwarded = options.behindProxy ? String(request.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : '';
+    return forwarded || request.socket.remoteAddress || 'unknown';
+  };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME });
 
   const server: Server = options.tls ? createHttps({ key: options.tls.key, cert: options.tls.cert, minVersion: 'TLSv1.2' }) : createHttp();
@@ -114,10 +130,18 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       return;
     }
+    const address = addressOf(request);
+    if (route && (perAddress.get(address) ?? 0) >= MAX_PER_ADDRESS) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+      return;
+    }
     wss.handleUpgrade(request, socket, head, (ws) => {
       if (path === '/node') nodeConnected(ws);
-      else if (route) clientConnected(ws, route);
-      else if (stream) nodeAccepted(ws, stream);
+      else if (route) {
+        bump(perAddress, address, 1);
+        ws.on('close', () => bump(perAddress, address, -1));
+        clientConnected(ws, route);
+      } else if (stream) nodeAccepted(ws, stream);
     });
   });
 
@@ -169,7 +193,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         route = await relayRoute(message.key);
         const before = nodes.get(route);
         if (before) before.control.close(RELAY_CLOSE.replaced, 'The node connected again.');
-        nodes.set(route, { control: ws, streams: before?.streams ?? 0 });
+        nodes.set(route, { control: ws });
         ws.send(JSON.stringify({ t: 'registered', route }));
         log(`Node ${route} connected.`);
       })();
@@ -186,7 +210,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   function clientConnected(client: WebSocket, route: string): void {
     const node = nodes.get(route);
     if (!node) return client.close(RELAY_CLOSE.offline, 'That computer is not connected to the relay now.');
-    if (node.streams >= MAX_STREAMS_PER_NODE) return client.close(RELAY_CLOSE.busy, 'Too many connections to that computer.');
+    if ((streams.get(route) ?? 0) >= MAX_STREAMS_PER_NODE) return client.close(RELAY_CLOSE.busy, 'Too many connections to that computer.');
+    // Counted from now until the client leaves, whether or not the node ever takes it.
+    bump(streams, route, 1);
+    client.on('close', () => bump(streams, route, -1));
     const stream = randomBytes(24).toString('base64url');
     const entry: Waiting = {
       route,
@@ -221,7 +248,6 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       entry.client.close(RELAY_CLOSE.offline, 'That computer left.');
       return ws.close();
     }
-    node.streams += 1;
     const { client } = entry;
     client.removeAllListeners('message');
     for (const frame of entry.frames) ws.send(frame, { binary: true });
@@ -231,7 +257,6 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     const end = (code?: number, reason?: Buffer) => {
       if (ended) return;
       ended = true;
-      node.streams -= 1;
       const safe = code !== undefined && code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000;
       for (const side of [client, ws]) if (side.readyState <= side.OPEN) side.close(safe, reason?.toString().slice(0, 120));
     };

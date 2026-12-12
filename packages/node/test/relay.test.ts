@@ -4,11 +4,13 @@ import {
   NodeClient,
   nodeUrl,
   pairWithNode,
+  relayRoute,
   startClientHandshake,
   type RelayTarget,
 } from '@warsha/client-runtime';
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { WebSocket as RawSocket } from 'ws';
 import { startRelay, type Relay } from '../../relay/src/relay.js';
 import { readLocalIdentity } from '../src/localClient.js';
 import { startNode, type RunningNode } from '../src/node.js';
@@ -145,5 +147,34 @@ describe('reaching a node through a relay', () => {
     await waitFor(() => away.status !== 'ready', 'the relayed session to end');
     expect((await status(operator)).state).toBe('off');
     expect(running.core.nodeState().relay).toEqual({ url: null });
+  });
+});
+
+describe('relay limits', () => {
+  it('counts clients still waiting for the node, and caps connections from one address', async () => {
+    const r = await relay();
+    const { operator } = await node();
+    await operator.command({ type: 'relay.set', payload: { url: `http://127.0.0.1:${r.port}`, secret: SECRET } });
+    const live = await connected(operator);
+    const route = await relayRoute(live.nodeKey);
+    const sockets: RawSocket[] = [];
+    onCleanup(() => sockets.forEach((s) => s.terminate()));
+    // Clients that never say anything: they wait, and each one counts.
+    for (let i = 0; i < 32; i += 1) {
+      const socket = new RawSocket(`ws://127.0.0.1:${r.port}/c/${route}`);
+      sockets.push(socket);
+      await new Promise<void>((done, fail) => {
+        socket.once('open', () => done());
+        socket.once('error', fail);
+      });
+    }
+    const extra = new RawSocket(`ws://127.0.0.1:${r.port}/c/${route}`);
+    sockets.push(extra);
+    const refused = await new Promise<string>((done) => {
+      extra.once('unexpected-response', (_req, res) => done(String(res.statusCode)));
+      extra.once('open', () => done('open'));
+      extra.once('error', () => undefined);
+    });
+    expect(refused).toBe('429');
   });
 });

@@ -29,6 +29,8 @@ export type ClientSummary = z.infer<typeof ClientSummary>;
 /** Read model of the `node` topic. */
 export const NodeState = z.object({
   nodeId: Id,
+  /** The computer's name, as its system calls it. */
+  name: z.string(),
   projects: z.array(ProjectSummary),
   clients: z.array(ClientSummary),
   network: z.object({ lan: z.boolean() }),

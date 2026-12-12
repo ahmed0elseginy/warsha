@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { usePrefs, type Language, type Theme } from '../prefs.js';
-import { forgetIdentity } from '../session.js';
+import { forgetCurrent } from '../session.js';
 import { Page } from '../Shell.js';
 import { liveAgents, tokensToday } from '../derive.js';
 import { Av, Icon, Meter, Scr } from '../ui.js';
@@ -140,8 +140,7 @@ function General() {
             className="btn sm danger"
             onClick={() => {
               if (!confirm(t('settings.unpair_confirm'))) return;
-              forgetIdentity();
-              location.reload();
+              forgetCurrent();
             }}
           >
             {t('settings.unpair')}

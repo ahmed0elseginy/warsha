@@ -9,7 +9,6 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/pixelify-sans/600.css';
 import './app.css';
 import './i18n.js';
-import type { Identity } from '@warsha/client-runtime';
 import { createHashHistory, createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider, useParams } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -31,7 +30,7 @@ import { Questions } from './screens/Questions.js';
 import { Review } from './screens/Review.js';
 import { Settings } from './screens/Settings.js';
 import { Tasks } from './screens/Tasks.js';
-import { forgetIdentity, loadIdentity, openSession } from './session.js';
+import { activeComputer, forgetComputer, onComputersChanged, openSession, rememberName, servedByRelay, type Computer } from './session.js';
 import { Shell } from './Shell.js';
 import { useToasts } from './toast.js';
 import { Scr } from './ui.js';
@@ -145,31 +144,51 @@ if ('serviceWorker' in navigator && isSecureContext) {
   });
 }
 
-// A link from `warsha open` carries a one-time code after the #. It is taken out of the
-// address at once, so it is not kept in history.
-const linkCode = /^#pair=([A-Za-z0-9-]+)$/.exec(location.hash)?.[1] ?? null;
-if (linkCode) history.replaceState(null, '', location.pathname);
+// A link from `warsha open` carries a one-time code after the #, and a link through a
+// relay also the computer's key. It is taken out of the address at once, so it is not
+// kept in history.
+const link = /^#pair=([A-Za-z0-9-]+)(?:&node=([A-Za-z0-9_-]{43}))?$/.exec(location.hash);
+const linkCode = link?.[1] ?? null;
+const linkNode = link?.[2] ?? null;
+if (link) history.replaceState(null, '', location.pathname);
 
 function Root() {
-  const [identity, setIdentity] = useState<Identity | null>(() => (linkCode ? null : loadIdentity()));
+  const { t } = useTranslation();
+  const [onRelay, setOnRelay] = useState<boolean | null>(null);
+  const [computer, setComputer] = useState<Computer | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const session = useMemo(() => (identity ? openSession(identity) : null), [identity]);
+  useEffect(() => {
+    void servedByRelay().then((relay) => {
+      setOnRelay(relay);
+      if (!linkCode) setComputer(activeComputer(relay));
+    });
+  }, []);
+  useEffect(() => {
+    if (onRelay === null) return;
+    // Another computer chosen under Devices, or one forgotten.
+    return onComputersChanged(() => setComputer(activeComputer(onRelay)));
+  }, [onRelay]);
+  const session = useMemo(() => (computer ? openSession(computer) : null), [computer]);
   useEffect(() => {
     if (!session) return;
     const stop = session.client.onStatus((status) => {
       if (status !== 'rejected') return;
       // The node no longer knows this browser: it was revoked, or the node's data is new.
-      forgetIdentity();
       setNotice(session.client.lastError);
-      setIdentity(null);
+      forgetComputer(session.computer.id);
+    });
+    const named = session.warsha.store.subscribe((state) => {
+      if (state.node?.name) rememberName(session.computer.id, state.node.name);
     });
     return () => {
       stop();
+      named();
       session.warsha.dispose();
       session.client.close();
     };
   }, [session]);
-  if (!session) return <Pair initialCode={linkCode} notice={notice} onPaired={setIdentity} />;
+  if (onRelay === null) return <Loading text={t('conn.loading')} />;
+  if (!session) return <Pair initialCode={linkCode} nodeKey={linkNode} onRelay={onRelay} notice={notice} onPaired={setComputer} />;
   return (
     <SessionContext value={session}>
       <RouterProvider router={router} />

@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { createHash, generateKeyPairSync, randomUUID, type JsonWebKey } from 'node:crypto';
 import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
@@ -706,6 +707,7 @@ export class NodeCore {
   nodeState(): NodeState {
     return {
       nodeId: this.nodeId,
+      name: hostname(),
       projects: listProjects(this.nodeStore.db),
       clients: listClients(this.nodeStore.db),
       network: networkSetting(this.nodeStore.db),
