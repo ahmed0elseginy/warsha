@@ -1,5 +1,31 @@
 import type { EngineInfo, PermissionMode, ThreadItem, TurnOutcome, Usage } from '@warsha/contracts';
+import { lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SandboxPolicy } from '../sandbox.js';
+
+/**
+ * The part of an agent's home a turn may write. A confined turn gets a subfolder only, so it
+ * can never reach what an unconfined turn reads from the rest of the home.
+ */
+export function workHome(home: string, confined: boolean): string {
+  return confined ? join(home, 'confined') : home;
+}
+
+/**
+ * Makes sure `path` is a real folder of the node's: a link or file a turn left in its place
+ * is removed (never followed), and a missing folder is created.
+ */
+export function realDir(path: string): string {
+  try {
+    const found = lstatSync(path);
+    if (found.isDirectory() && !found.isSymbolicLink()) return path;
+    rmSync(path, { force: true });
+  } catch {
+    // Not there yet.
+  }
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  return path;
+}
 
 /** What an engine reports while it works, in one shape for every engine (plan 3.4). */
 export type EngineEvent =

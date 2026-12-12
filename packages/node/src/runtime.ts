@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BACKLOG,
@@ -18,7 +17,7 @@ import { dayOf, gateStage, nextStage, spentOn, stageIndex } from '@warsha/model'
 import { z } from 'zod';
 import { autoAllowed } from './autoAllow.js';
 import type { EngineRegistry } from './engines/registry.js';
-import type { EngineTurn, TurnResult } from './engines/types.js';
+import { realDir, workHome, type EngineTurn, type TurnResult } from './engines/types.js';
 import * as git from './git.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
@@ -502,12 +501,12 @@ export class ProjectRuntime {
       state.limits.sandbox && this.deps.engines.sandbox.available && adapter?.statePaths && info?.installed
         ? {
             // A turn without a task only talks: it reads the project but changes nothing in it.
-            writable: [...(task?.workspace.path ? [cwd] : []), home, ...adapter.statePaths(home)],
+            writable: [...(task?.workspace.path ? [cwd] : []), workHome(home, true), ...adapter.statePaths(home)],
             hidden: [this.deps.dataDir, ...(adapter.hiddenPaths?.() ?? [])],
             readable: [this.deps.projectPath],
           }
         : null;
-    if (sandbox) mkdirSync(home, { recursive: true, mode: 0o700 });
+    if (sandbox) realDir(workHome(realDir(home), true));
     this.store.transact((tx) => {
       tx.append(
         'turn.started',

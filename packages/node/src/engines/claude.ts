@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@warsha/contracts';
 import { runLineProcess, versionOf } from './process.js';
-import { clip, type EngineAdapter, type EngineEvent, type TurnOptions, type TurnResult } from './types.js';
+import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type TurnOptions, type TurnResult } from './types.js';
 
 /** The versions this adapter was written and run against. */
 const TESTED_MAJOR_MINOR = '2.1';
@@ -128,8 +128,7 @@ const credentialsOf = (): string => join(userConfig(), '.credentials.json');
  */
 function agentConfig(home: string, confined: boolean): string | null {
   if (process.platform !== 'linux') return null;
-  const dir = join(home, confined ? 'claude-confined' : 'claude');
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const dir = realDir(join(realDir(workHome(home, confined)), 'claude'));
   const link = join(dir, '.credentials.json');
   const points = (() => {
     try {
@@ -140,7 +139,12 @@ function agentConfig(home: string, confined: boolean): string | null {
   })();
   // A link that a turn replaced or pointed elsewhere is put back.
   if (points !== credentialsOf()) {
-    rmSync(link, { force: true, recursive: true });
+    // Not recursive: whatever sits there is removed itself, never anything it points into.
+    try {
+      rmSync(link, { force: true });
+    } catch {
+      rmSync(link, { force: true, recursive: true });
+    }
     if (existsSync(credentialsOf())) symlinkSync(credentialsOf(), link);
   }
   return dir;
@@ -169,10 +173,13 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
     },
     startTurn(options) {
       let mcpConfigFile: string | null = null;
-      mkdirSync(options.home, { recursive: true, mode: 0o700 });
-      const configDir = agentConfig(options.home, options.sandbox !== null);
+      const confined = options.sandbox !== null;
+      realDir(options.home);
+      const configDir = agentConfig(options.home, confined);
       if (options.tools) {
-        mcpConfigFile = join(options.home, 'mcp.json');
+        // Written fresh before every turn, where this turn can read it.
+        mcpConfigFile = join(realDir(workHome(options.home, confined)), 'mcp.json');
+        rmSync(mcpConfigFile, { force: true, recursive: true });
         const config = {
           mcpServers: {
             [MCP_SERVER]: {
