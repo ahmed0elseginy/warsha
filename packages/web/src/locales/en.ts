@@ -3,6 +3,7 @@ export const en = {
     label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', previews: 'Previews', devices: 'Devices', settings: 'Settings', more: 'More',
     projects: 'Projects · {{count}}', add_project: 'Add a project',
   },
+  trust: { banner: 'This phone does not trust Warsha yet, so the app cannot be installed or send notifications.', fix: 'Trust it' },
   conn: { loading: 'Reading from the node', connecting: 'Connecting to the node. This shows what was last known', offline: 'The node cannot be reached. This shows what was last known' },
   role: { lead: 'Lead', planner: 'Planner', backend: 'Backend', frontend: 'Frontend', tests: 'Tests', docs: 'Docs', general: 'General' },
   role_note: {
@@ -119,7 +120,7 @@ export const en = {
   },
   notify: {
     this_device: 'This device', on_device: 'Notifications here',
-    state_checking: 'Checking…', state_busy: 'One moment…',
+    state_checking: 'Checking…', state_untrusted: 'This phone does not trust Warsha yet. Notifications need that first.', state_busy: 'One moment…',
     state_unsupported: 'This browser cannot receive notifications from Warsha. Open it over the secure address, on this computer or from Devices.',
     state_install: 'On an iPhone or iPad, add Warsha to the Home Screen first (Share, then Add to Home Screen), open it from there, and come back here.',
     state_view: 'This device may only look, so it gets no notifications. Pair it again with Answer or Operate to get them.',

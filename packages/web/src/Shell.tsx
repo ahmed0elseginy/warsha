@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gateTasks, liveAgents, waitingCount } from './derive.js';
 import { useProject, useWarsha } from './hooks.js';
+import { setupUrl, useUntrusted } from './trust.js';
 import { Icon, Scr, type IconName } from './ui.js';
 
 type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'previews' | 'devices' | 'settings' | 'more';
@@ -130,6 +131,7 @@ export function Page(props: { title: string; back?: { to: Section; label: string
   const { t } = useTranslation();
   const { id, name } = useProject();
   const status = useWarsha((s) => s.status);
+  const untrusted = useUntrusted();
   return (
     <div className="main">
       <header className="hbar">
@@ -146,6 +148,15 @@ export function Page(props: { title: string; back?: { to: Section; label: string
         </span>
         <span className="end">{props.actions}</span>
       </header>
+      {untrusted ? (
+        <div className="offline" role="status">
+          <Icon name="lock" />
+          <span>
+            {t('trust.banner')}{' '}
+            <a href={setupUrl()}>{t('trust.fix')}</a>
+          </span>
+        </div>
+      ) : null}
       {status === 'ready' ? (
         <span />
       ) : (

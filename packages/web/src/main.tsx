@@ -26,6 +26,7 @@ import { More } from './screens/More.js';
 import { Onboarding } from './screens/Onboarding.js';
 import { Pair } from './screens/Pair.js';
 import { Previews } from './screens/Previews.js';
+import { markUntrusted } from './trust.js';
 import { Questions } from './screens/Questions.js';
 import { Review } from './screens/Review.js';
 import { Settings } from './screens/Settings.js';
@@ -134,7 +135,10 @@ function Toasts() {
 // The service worker lets the app be installed and receive push notifications. Browsers
 // allow it only on a secure origin: this computer, or the network port with its certificate.
 if ('serviceWorker' in navigator && isSecureContext) {
-  navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  navigator.serviceWorker.register('/sw.js').catch((failure: unknown) => {
+    // Chromium refuses the worker on a page whose certificate it does not trust.
+    if (location.protocol === 'https:' && /SSL|certificate/i.test(failure instanceof Error ? failure.message : String(failure))) markUntrusted();
+  });
   // A tapped notification brings the open app to what it was about.
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent<{ type?: string; route?: string }>) => {
     if (event.data.type === 'open' && typeof event.data.route === 'string' && /^\/[\w/-]*$/.test(event.data.route)) location.hash = event.data.route;

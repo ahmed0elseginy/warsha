@@ -2,6 +2,7 @@ import type { Notifications } from '@warsha/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRun, useScope, useSession, useWarsha } from '../hooks.js';
+import { setupUrl, useUntrusted } from '../trust.js';
 import { Toggle } from '../ui.js';
 
 const KINDS: (keyof Notifications)[] = ['question', 'approval', 'review', 'failed', 'budget', 'shipped'];
@@ -13,7 +14,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-type DeviceState = 'checking' | 'unsupported' | 'install' | 'view' | 'blocked' | 'dismissed' | 'off' | 'on' | 'busy';
+type DeviceState = 'checking' | 'untrusted' | 'unsupported' | 'install' | 'view' | 'blocked' | 'dismissed' | 'off' | 'on' | 'busy';
 
 /** Whether this device can and does receive push notifications, and the switch for it. */
 function useDevicePush() {
@@ -22,8 +23,11 @@ function useDevicePush() {
   const scope = useWarsha((s) => s.node?.clients.find((c) => c.id === identity.clientId)?.scope) ?? 'view';
   const [state, setState] = useState<DeviceState>('checking');
   const [error, setError] = useState<string | null>(null);
+  const untrusted = useUntrusted();
 
   const refresh = useCallback(async () => {
+    // Without trust the worker never starts, and waiting for it would never end.
+    if (untrusted) return setState('untrusted');
     if (!('serviceWorker' in navigator) || !isSecureContext) return setState('unsupported');
     // An iPhone offers push only to the app added to the Home Screen.
     if (!('PushManager' in window)) return setState(/iPhone|iPad/.test(navigator.userAgent) ? 'install' : 'unsupported');
@@ -33,7 +37,7 @@ function useDevicePush() {
     const subscription = await registration.pushManager.getSubscription();
     const config = await client.query('push.config', {});
     setState(subscription && config.subscribed ? 'on' : 'off');
-  }, [client, scope]);
+  }, [client, scope, untrusted]);
 
   useEffect(() => {
     void refresh().catch(() => setState('unsupported'));
@@ -92,6 +96,10 @@ export function NotificationSettings() {
             <button className="btn primary" onClick={() => void device.turnOn()}>
               {t('notify.turn_on')}
             </button>
+          ) : device.state === 'untrusted' ? (
+            <a className="btn primary" href={setupUrl()}>
+              {t('trust.fix')}
+            </a>
           ) : device.state === 'on' ? (
             <button className="btn" onClick={() => void device.turnOff()}>
               {t('notify.turn_off')}
