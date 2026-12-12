@@ -15,6 +15,7 @@ import {
 } from '@warsha/contracts';
 import { gateStage, nextStage, stageIndex } from '@warsha/model';
 import { z } from 'zod';
+import { autoAllowed } from './autoAllow.js';
 import type { EngineRegistry } from './engines/registry.js';
 import type { EngineTurn, TurnResult } from './engines/types.js';
 import * as git from './git.js';
@@ -30,9 +31,6 @@ const ITEM_FLUSH_MS = 40;
 const PR_CHECK_MS = 60_000;
 /** Plan 3.3: a cap on robots talking to each other without a person in the loop. */
 const AGENT_MESSAGES_PER_HOUR = 30;
-/** Commands an agent in Auto mode may run without asking. Anything else asks. */
-const AUTO_ALLOWED = [/^git (status|diff|log|show|branch)\b/, /^(ls|pwd|cat|head|tail|wc|grep|rg|find)\b/, /^(npm|pnpm|yarn|bun) (test|run (test|lint|typecheck|build|check))\b/];
-
 export interface RuntimeDeps {
   projectId: string;
   projectPath: string;
@@ -507,10 +505,10 @@ export class ProjectRuntime {
       try {
         const previous = task.checkpoints.at(-1)?.commit ?? 'HEAD';
         const ref = `refs/warsha/checkpoints/${task.key}/${running.turnId}`;
-        const saved = await git.saveCheckpoint(task.workspace.path, ref, `${task.key} after turn ${running.turnId}`);
-        if (saved.tree === (await git.treeOf(task.workspace.path, previous))) {
+        const saved = await git.saveCheckpoint(this.deps.projectPath, task.workspace.path, ref, `${task.key} after turn ${running.turnId}`);
+        if (saved.tree === (await git.treeOf(this.deps.projectPath, previous))) {
           // Nothing changed in this turn: no checkpoint to keep.
-          await git.deleteRefs(task.workspace.path, ref);
+          await git.deleteRefs(this.deps.projectPath, ref);
         } else {
           checkpoint = { taskId: task.id, ref, commit: saved.commit };
         }
@@ -733,7 +731,7 @@ export class ProjectRuntime {
     const command = typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : null;
     // The workshop's own tools carry their own checks; asking a person for each would only add noise.
     if (/^mcp__warsha__/.test(tool)) return { behavior: 'allow', updatedInput: input };
-    if (agent.permissionMode === 'auto' && command !== null && !/[;&|`$><\n]/.test(command) && AUTO_ALLOWED.some((rule) => rule.test(command.trim()))) {
+    if (agent.permissionMode === 'auto' && tool === 'Bash' && command !== null && autoAllowed(command)) {
       return { behavior: 'allow', updatedInput: input };
     }
     const requestId = randomUUID();
@@ -795,7 +793,7 @@ export class ProjectRuntime {
         const note = 'This project is not a Git repository, so there is no branch to publish.';
         return (tx) => tx.append('task.published', { taskId, commit: null, pushed: false, prUrl: null, note }, { actor: NODE });
       }
-      const commit = await git.commitAll(path, `${task.key}: ${task.title}`);
+      const commit = await git.commitAll(this.deps.projectPath, path, `${task.key}: ${task.title}`);
       const info = await git.repoInfo(this.deps.projectPath);
       let pushed = false;
       let prUrl: string | null = null;
@@ -803,7 +801,7 @@ export class ProjectRuntime {
       if (!info.hasRemote) {
         note = `This repository has no remote, so nothing was pushed. The work is committed on the branch ${branch}.`;
       } else {
-        await git.push(path, branch);
+        await git.push(this.deps.projectPath, branch);
         pushed = true;
         if (!baseBranch) {
           note = `Pushed ${branch}. No pull request was opened because the project was not on a branch when the task started.`;
@@ -811,7 +809,7 @@ export class ProjectRuntime {
           note = `Pushed ${branch}. No pull request was opened because the GitHub command line (gh) is not installed.`;
         } else {
           try {
-            prUrl = await git.openPullRequest(path, {
+            prUrl = await git.openPullRequest(this.deps.projectPath, {
               base: baseBranch,
               head: branch,
               title: `${task.key}: ${task.title}`,
@@ -847,7 +845,7 @@ export class ProjectRuntime {
         return shipped('merged');
       }
       const merged = task.publish.prUrl
-        ? await git.pullRequestMerged(path, task.publish.prUrl)
+        ? await git.pullRequestMerged(this.deps.projectPath, task.publish.prUrl)
         : await git.isMergedInto(this.deps.projectPath, branch, baseBranch);
       return merged ? shipped('merged') : failed(`${branch} is not merged into ${baseBranch} yet.`);
     } catch (error) {
@@ -860,7 +858,7 @@ export class ProjectRuntime {
     const checkpoint = task?.checkpoints.find((c) => c.ref === ref);
     if (!task?.workspace.path || !checkpoint) return () => undefined;
     try {
-      await git.restoreCheckpoint(task.workspace.path, checkpoint.commit);
+      await git.restoreCheckpoint(this.deps.projectPath, task.workspace.path, checkpoint.commit);
       return (tx) => tx.append('checkpoint.restored', { taskId, ref }, { actor: NODE });
     } catch (error) {
       const message = errorMessage(error);
@@ -882,7 +880,7 @@ export class ProjectRuntime {
     for (const task of this.state.tasks) {
       const url = task.publish.prUrl;
       if (task.stage !== gate || task.publish.state !== 'published' || !url || !task.workspace.path) continue;
-      git.pullRequestMerged(task.workspace.path, url).then(
+      git.pullRequestMerged(this.deps.projectPath, url).then(
         (merged) => {
           if (!merged || this.closed) return;
           this.store.transact((tx) => {
@@ -909,12 +907,12 @@ export class ProjectRuntime {
     if (state !== 'ready' || !path) return none('This task has no workspace yet.');
     if (!branch || !baseCommit) return none('This project is not a Git repository, so there is no diff to show.');
     if (task.stage === SHIPPED) return none('This task has shipped and its workspace was removed.');
-    if (turnId === undefined) return { available: true, note: null, ...(await git.diff(path, baseCommit)) };
+    if (turnId === undefined) return { available: true, note: null, ...(await git.diff(this.deps.projectPath, path, baseCommit)) };
     const index = task.checkpoints.findIndex((c) => c.turnId === turnId);
     const checkpoint = task.checkpoints[index];
     if (!checkpoint) return none('That turn changed no files.');
     const from = task.checkpoints[index - 1]?.commit ?? baseCommit;
-    return { available: true, note: null, ...(await git.diff(path, from, checkpoint.commit)) };
+    return { available: true, note: null, ...(await git.diff(this.deps.projectPath, path, from, checkpoint.commit)) };
   }
 
   threadItems(threadId: string, limit: number): QueryResult<'thread.items'> {

@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { devNull, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import type { DiffFile } from '@warsha/contracts';
 
 const MAX_OUTPUT = 64 * 1024 * 1024;
@@ -52,9 +52,49 @@ function run(command: string, args: string[], cwd: string, options: RunOptions =
   });
 }
 
+/** Git never starts a file-watcher program or a helper transport named by a repository's settings. */
+const HARDENED = ['-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never'];
+/** In a task's worktree the hooks may be files an agent wrote, so none run there. */
+const NO_HOOKS = ['-c', `core.hooksPath=${devNull}`];
+
 /** Git, always called with an argument array and never through a shell (plan 3.13). */
 async function git(cwd: string, args: string[], options?: RunOptions): Promise<string> {
-  return (await run('git', args, cwd, options)).stdout.trim();
+  return (await run('git', [...HARDENED, ...args], cwd, options)).stdout.trim();
+}
+
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    // The path does not exist; compare it as written.
+    return resolve(path);
+  }
+}
+
+/**
+ * Finds the worktree's administrative folder from the project's own repository. The
+ * `.git` file inside the worktree is never read: an agent works in that folder and could
+ * point the file at a repository of its own making, with settings that run programs.
+ */
+async function adminDir(root: string, worktree: string): Promise<string> {
+  const common = resolve(root, await git(root, ['rev-parse', '--git-common-dir']));
+  const base = join(common, 'worktrees');
+  const wanted = real(worktree);
+  for (const name of existsSync(base) ? readdirSync(base) : []) {
+    try {
+      const pointer = readFileSync(join(base, name, 'gitdir'), 'utf8').trim();
+      if (real(dirname(pointer)) === wanted) return join(base, name);
+    } catch {
+      // Not a worktree entry; look at the next one.
+    }
+  }
+  throw new GitError(`The project's repository does not list ${worktree} as one of its worktrees.`, null, '');
+}
+
+/** Git in a task's worktree: repository given explicitly, hooks off. */
+async function gitIn(root: string, worktree: string, args: string[], options?: RunOptions): Promise<string> {
+  const gitDir = await adminDir(root, worktree);
+  return git(worktree, [...NO_HOOKS, '--git-dir', gitDir, '--work-tree', worktree, ...args], options);
 }
 
 export async function isRepo(path: string): Promise<boolean> {
@@ -99,12 +139,12 @@ export async function removeWorktree(root: string, path: string): Promise<void> 
  * Writes the working tree (tracked and untracked, minus ignored files) as a tree object
  * without touching the real index, the branch or the files.
  */
-async function snapshotTree(worktree: string): Promise<string> {
+async function snapshotTree(root: string, worktree: string): Promise<string> {
   const scratch = await mkdtemp(join(tmpdir(), 'warsha-index-'));
   try {
     const env = { GIT_INDEX_FILE: join(scratch, 'index') };
-    await git(worktree, ['add', '-A'], { env });
-    return await git(worktree, ['write-tree'], { env });
+    await gitIn(root, worktree, ['add', '-A'], { env });
+    return await gitIn(root, worktree, ['write-tree'], { env });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -119,15 +159,16 @@ export interface Checkpoint {
  * Saves the worktree as a hidden ref. The commit hangs off HEAD but is on no branch, so
  * the task's branch and the user's branches never gain a commit from it.
  */
-export async function saveCheckpoint(worktree: string, ref: string, message: string): Promise<Checkpoint> {
-  const tree = await snapshotTree(worktree);
-  const commit = await git(worktree, [...NODE_IDENTITY, 'commit-tree', tree, '-p', 'HEAD', '-m', message]);
-  await git(worktree, ['update-ref', ref, commit]);
+export async function saveCheckpoint(root: string, worktree: string, ref: string, message: string): Promise<Checkpoint> {
+  const tree = await snapshotTree(root, worktree);
+  const head = await gitIn(root, worktree, ['rev-parse', 'HEAD']);
+  const commit = await git(root, [...NODE_IDENTITY, 'commit-tree', tree, '-p', head, '-m', message]);
+  await git(root, ['update-ref', ref, commit]);
   return { commit, tree };
 }
 
-export async function treeOf(worktree: string, commit: string): Promise<string> {
-  return git(worktree, ['rev-parse', `${commit}^{tree}`]);
+export async function treeOf(root: string, commit: string): Promise<string> {
+  return git(root, ['rev-parse', `${commit}^{tree}`]);
 }
 
 export interface Diff {
@@ -139,13 +180,13 @@ export interface Diff {
 const STATUS: Record<string, DiffFile['status']> = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed' };
 
 /** The change between two commits or trees. `to` omitted means the worktree as it is now. */
-export async function diff(worktree: string, from: string, to?: string): Promise<Diff> {
-  const target = to ?? (await snapshotTree(worktree));
+export async function diff(root: string, worktree: string, from: string, to?: string): Promise<Diff> {
+  const target = to ?? (await snapshotTree(root, worktree));
   const range = [from, target];
   const [names, stats, patch] = await Promise.all([
-    git(worktree, ['diff', '--name-status', '-M', '-z', ...range]),
-    git(worktree, ['diff', '--numstat', '-M', '-z', ...range]),
-    git(worktree, ['diff', '-M', '--no-color', ...range]),
+    git(root, ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-M', '-z', ...range]),
+    git(root, ['diff', '--no-ext-diff', '--no-textconv', '--numstat', '-M', '-z', ...range]),
+    git(root, ['diff', '--no-ext-diff', '--no-textconv', '-M', '--no-color', ...range]),
   ]);
 
   const counts = new Map<string, { additions: number; deletions: number }>();
@@ -176,32 +217,29 @@ export async function diff(worktree: string, from: string, to?: string): Promise
 }
 
 /** Puts the worktree's files back to a checkpoint, removing files made since. */
-export async function restoreCheckpoint(worktree: string, commit: string): Promise<void> {
-  const current = await snapshotTree(worktree);
-  const addedSince = await git(worktree, ['diff', '--name-only', '--diff-filter=A', '-z', commit, current]);
-  await git(worktree, ['checkout', commit, '--', '.']);
+export async function restoreCheckpoint(root: string, worktree: string, commit: string): Promise<void> {
+  const current = await snapshotTree(root, worktree);
+  const addedSince = await git(root, ['diff', '--no-ext-diff', '--name-only', '--diff-filter=A', '-z', commit, current]);
+  await gitIn(root, worktree, ['checkout', commit, '--', '.']);
   for (const path of addedSince.split('\0').filter((p) => p.length > 0)) {
     rmSync(join(worktree, path), { force: true });
   }
   // The checkout staged the old files; leave the index as the branch has it.
-  await git(worktree, ['reset', '--quiet']);
+  await gitIn(root, worktree, ['reset', '--quiet']);
 }
 
 /** Commits whatever is pending on the task's branch. Returns the new HEAD, or null if nothing changed. */
-export async function commitAll(worktree: string, message: string): Promise<string | null> {
-  await git(worktree, ['add', '-A']);
-  const staged = await run('git', ['diff', '--cached', '--quiet'], worktree, { allow: [1] });
-  if (staged.code === 0) return null;
-  await git(worktree, ['commit', '--quiet', '-m', message]);
-  return git(worktree, ['rev-parse', 'HEAD']);
+export async function commitAll(root: string, worktree: string, message: string): Promise<string | null> {
+  await gitIn(root, worktree, ['add', '-A']);
+  const staged = await gitIn(root, worktree, ['diff', '--no-ext-diff', '--cached', '--name-only']);
+  if (staged === '') return null;
+  await gitIn(root, worktree, ['commit', '--quiet', '--no-verify', '-m', message]);
+  return gitIn(root, worktree, ['rev-parse', 'HEAD']);
 }
 
-export async function push(worktree: string, branch: string): Promise<void> {
-  await git(worktree, ['push', '--quiet', '-u', 'origin', branch]);
-}
-
-export async function hasCommitsBeyond(worktree: string, base: string): Promise<boolean> {
-  return (await git(worktree, ['rev-list', '--count', `${base}..HEAD`])) !== '0';
+/** Pushes from the project's own folder: nothing in the task's worktree takes part. */
+export async function push(root: string, branch: string): Promise<void> {
+  await git(root, ['push', '--quiet', '-u', 'origin', `refs/heads/${branch}:refs/heads/${branch}`]);
 }
 
 export async function ghAvailable(): Promise<boolean> {
@@ -215,21 +253,21 @@ export async function ghAvailable(): Promise<boolean> {
 }
 
 export async function openPullRequest(
-  worktree: string,
+  root: string,
   pr: { base: string; head: string; title: string; body: string },
 ): Promise<string> {
   const { stdout } = await run(
     'gh',
     ['pr', 'create', '--base', pr.base, '--head', pr.head, '--title', pr.title, '--body', pr.body],
-    worktree,
+    root,
   );
   const url = stdout.trim().split('\n').at(-1) ?? '';
   if (!url.startsWith('http')) throw new GitError(`gh did not return a pull request address: ${stdout}`, null, '');
   return url;
 }
 
-export async function pullRequestMerged(worktree: string, url: string): Promise<boolean> {
-  const { stdout } = await run('gh', ['pr', 'view', url, '--json', 'state', '--jq', '.state'], worktree);
+export async function pullRequestMerged(root: string, url: string): Promise<boolean> {
+  const { stdout } = await run('gh', ['pr', 'view', url, '--json', 'state', '--jq', '.state'], root);
   return stdout.trim() === 'MERGED';
 }
 
