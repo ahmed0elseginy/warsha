@@ -21,22 +21,31 @@ const PATTERNS: RegExp[] = [
   /\bnpm_[A-Za-z0-9]{36}\b/g,
   // A JSON web token.
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  // Credentials inside an address: scheme://user:password@host
-  /(?<=[a-z][a-z0-9+.-]{0,20}:\/\/[^\s:/@]{1,100}:)[^\s@/]{1,200}(?=@)/gi,
   // A bearer token in a header.
   /(?<=\bbearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi,
 ];
 
-/** A name that says its value is a secret, then that value, quoted or bare. */
-// Bounded on both sides, so a long run of name-like characters costs linear time, not quadratic.
-const NAME = String.raw`([A-Za-z0-9_.-]{0,40}?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]{0,40})(\s{0,4}[:=]\s{0,4})`;
-const QUOTED = new RegExp(`${NAME}(["'])(?!\\[secret removed\\])([^"'\\n]{6,200}?)\\3`, 'gi');
-const BARE = new RegExp(`${NAME}(?!["'\\[])([^\\s"',;]{6,200})`, 'gi');
+// The patterns below start only where a run of their characters starts, and nothing in them
+// is capped: each run is scanned once, so long input costs linear time, and a long secret is
+// removed whole instead of in part or not at all.
+
+/** Credentials inside an address: scheme://user:password@host. */
+const ADDRESS = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)([^\s@/]+)@/gi;
+
+/** `name: value` or `name="value"`; whether the name says secret is decided after. */
+const PAIR = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)([ \t]*[:=][ \t]*)(?:(["'])([^"'\n]+)\3?|([^\s"',;]+))/g;
+const SECRET_NAME = /password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret/i;
 
 export function redactSecrets(text: string): string {
   let out = text;
   for (const pattern of PATTERNS) out = out.replace(pattern, REMOVED);
-  out = out.replace(QUOTED, (_all, name: string, sep: string, quote: string) => `${name}${sep}${quote}${REMOVED}${quote}`);
-  out = out.replace(BARE, (_all, name: string, sep: string) => `${name}${sep}${REMOVED}`);
+  out = out.replace(ADDRESS, (_all, head: string) => `${head}${REMOVED}@`);
+  out = out.replace(PAIR, (all, name: string, sep: string, quote: string | undefined, quoted: string | undefined, bare: string | undefined) => {
+    const value = quoted ?? bare ?? '';
+    if (!SECRET_NAME.test(name) || value.length < 6 || value.startsWith(REMOVED)) return all;
+    // An unclosed quote runs to the end of the line, and all of it goes.
+    const close = quote && all.endsWith(quote) && all.length > name.length + sep.length + 1 ? quote : '';
+    return `${name}${sep}${quote ?? ''}${REMOVED}${close}`;
+  });
   return out;
 }

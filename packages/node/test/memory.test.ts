@@ -150,9 +150,17 @@ describe('taking secrets out of notes', () => {
     expect(redactSecrets('DB_PASSWORD=s3cr3tpass')).toBe(`DB_PASSWORD=${REMOVED}`);
     expect(redactSecrets('Authorization: Bearer abcdefghijklmnop1234')).toBe(`Authorization: Bearer ${REMOVED}`);
     expect(redactSecrets('https://user:pa55word@example.com/x')).toBe(`https://user:${REMOVED}@example.com/x`);
+    // A long secret goes whole, and so does one behind a long name or an unclosed quote.
+    const long = 'Z'.repeat(500);
+    expect(redactSecrets(`API_KEY=${long} next`)).toBe(`API_KEY=${REMOVED} next`);
+    expect(redactSecrets(`token: "${long}" next`)).toBe(`token: "${REMOVED}" next`);
+    expect(redactSecrets(`password="${long}`)).toBe(`password="${REMOVED}`);
+    expect(redactSecrets(`https://u:${long}@host/x`)).toBe(`https://u:${REMOVED}@host/x`);
+    expect(redactSecrets('DB_PASSWORD_FOR_THE_PRODUCTION_SERVER_IN_EUROPE_WEST_ONE=hunter22x')).toBe(`DB_PASSWORD_FOR_THE_PRODUCTION_SERVER_IN_EUROPE_WEST_ONE=${REMOVED}`);
     // Long runs of name-like text cost linear time, not quadratic.
     const started = Date.now();
-    for (const hostile of ['a.'.repeat(4000) + 'password', `x://${'b'.repeat(8000)}`, `password="${'x'.repeat(8000)}`]) redactSecrets(hostile);
+    const hostile = ['a.'.repeat(4000) + 'password', `x://${'b'.repeat(8000)}`, `password="${'x'.repeat(8000)}`, 'password'.repeat(1000), 'a:'.repeat(4000), 'a="'.repeat(2600), 'h://u:'.repeat(1300)];
+    for (const text of hostile) redactSecrets(text);
     expect(Date.now() - started).toBeLessThan(200);
     expect(redactSecrets(`${'A_'.repeat(30)}DATABASE_PASSWORD=hunter22x`)).toBe(`${'A_'.repeat(30)}DATABASE_PASSWORD=${REMOVED}`);
     const plain = 'Run pnpm test; the token cache lives in src/auth/token.ts and sessions expire after 30 days.';
