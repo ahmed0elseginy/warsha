@@ -157,9 +157,16 @@ describe('taking secrets out of notes', () => {
     expect(redactSecrets(`password="${long}`)).toBe(`password="${REMOVED}`);
     expect(redactSecrets(`https://u:${long}@host/x`)).toBe(`https://u:${REMOVED}@host/x`);
     expect(redactSecrets('DB_PASSWORD_FOR_THE_PRODUCTION_SERVER_IN_EUROPE_WEST_ONE=hunter22x')).toBe(`DB_PASSWORD_FOR_THE_PRODUCTION_SERVER_IN_EUROPE_WEST_ONE=${REMOVED}`);
+    // A secret inside the value of a pair that is not one, and an address after punctuation.
+    expect(redactSecrets('URL=x?password=hunter22x')).toBe(`URL=x?password=${REMOVED}`);
+    expect(redactSecrets('env: API_KEY=abcdef123456')).toBe(`env: API_KEY=${REMOVED}`);
+    expect(redactSecrets('config: "token=abcdef123456"')).toBe(`config: "token=${REMOVED}"`);
+    expect(redactSecrets('...postgres://u:pw1234@h/db')).toBe(`...postgres://u:${REMOVED}@h/db`);
+    expect(redactSecrets('-postgres://u:pw1234@h/db')).toBe(`-postgres://u:${REMOVED}@h/db`);
+    expect(redactSecrets('a=b c: d mode=fast')).toBe('a=b c: d mode=fast');
     // Long runs of name-like text cost linear time, not quadratic.
     const started = Date.now();
-    const hostile = ['a.'.repeat(4000) + 'password', `x://${'b'.repeat(8000)}`, `password="${'x'.repeat(8000)}`, 'password'.repeat(1000), 'a:'.repeat(4000), 'a="'.repeat(2600), 'h://u:'.repeat(1300)];
+    const hostile = ['a.'.repeat(4000) + 'password', `x://${'b'.repeat(8000)}`, `password="${'x'.repeat(8000)}`, 'password'.repeat(1000), 'a:'.repeat(4000), 'a="'.repeat(2600), 'h://u:'.repeat(1300), 'a='.repeat(4000), 'x: '.repeat(2600), '://u:'.repeat(1600)];
     for (const text of hostile) redactSecrets(text);
     expect(Date.now() - started).toBeLessThan(200);
     expect(redactSecrets(`${'A_'.repeat(30)}DATABASE_PASSWORD=hunter22x`)).toBe(`${'A_'.repeat(30)}DATABASE_PASSWORD=${REMOVED}`);
