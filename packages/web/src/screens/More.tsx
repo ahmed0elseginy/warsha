@@ -1,0 +1,53 @@
+import { Link } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+import { liveAgents, openPermissions, openQuestions } from '../derive.js';
+import { useProject, useWarsha } from '../hooks.js';
+import { Page } from '../Shell.js';
+import { Icon } from '../ui.js';
+
+/** Phone only: the sections that do not fit in the tab bar, and the project switcher. */
+export function More() {
+  const { t } = useTranslation();
+  const { id, state } = useProject();
+  const projects = (useWarsha((s) => s.node?.projects) ?? []).filter((p) => p.status !== 'archived');
+  const waiting = openQuestions(state).length + openPermissions(state).length;
+  return (
+    <Page title={t('nav.more')}>
+      <div className="pn">
+        <Link className="li" to="/p/$projectId/questions" params={{ projectId: id }}>
+          <Icon name="ask" />
+          <span className="grow">{t('nav.questions')}</span>
+          {waiting > 0 ? <span className="count">{waiting}</span> : null}
+        </Link>
+        <Link className="li" to="/p/$projectId/agents" params={{ projectId: id }}>
+          <Icon name="agents" />
+          <span className="grow">{t('nav.agents')}</span>
+          <span className="num">{liveAgents(state).length}</span>
+        </Link>
+        <Link className="li" to="/p/$projectId/devices" params={{ projectId: id }}>
+          <Icon name="dev" />
+          <span className="grow">{t('nav.devices')}</span>
+        </Link>
+        <Link className="li" to="/p/$projectId/settings" params={{ projectId: id }}>
+          <Icon name="gear" />
+          <span className="grow">{t('nav.settings')}</span>
+        </Link>
+      </div>
+      <div className="pn">
+        <header>{t('nav.projects', { count: projects.length })}</header>
+        {projects.map((project) => (
+          <Link key={project.id} className="li" aria-current={project.id === id ? 'true' : undefined} to="/p/$projectId" params={{ projectId: project.id }}>
+            <Icon name="dev" />
+            <span className="grow">
+              <bdi>{project.name}</bdi>
+            </span>
+          </Link>
+        ))}
+        <Link className="li" to="/welcome">
+          <Icon name="plus" />
+          <span className="grow">{t('nav.add_project')}</span>
+        </Link>
+      </div>
+    </Page>
+  );
+}

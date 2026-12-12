@@ -15,6 +15,7 @@ import { newNonce } from './auth.js';
 import type { AuthedClient, NodeCore, Sink } from './core.js';
 import { errorMessage } from './health.js';
 import { handleToolRequest, TOOL_PATH } from './toolServer.js';
+import { DEFAULT_WEB_DIR, serveWebFile } from './webFiles.js';
 
 /** Until network access is built (stage 8), the node listens on this machine only. */
 const HOST = '127.0.0.1';
@@ -31,6 +32,8 @@ export interface ApiServerOptions {
   /** 0 picks a free port, for tests. */
   port: number;
   log?: (message: string) => void;
+  /** The folder with the built web app. */
+  webDir?: string;
 }
 
 export interface ApiServer {
@@ -50,8 +53,10 @@ interface Connection {
 }
 
 /**
- * The only way into the node from outside its process: one WebSocket. Nothing is served
- * without a paired key, on loopback included (plan 3.6).
+ * The only way into the node from outside its process. Data moves over one WebSocket, and
+ * nothing is said on it without a paired key, on loopback included (plan 3.6). Beside it
+ * the server hands out the web app's own files, which hold no data, and the tool endpoint
+ * that agents call with a token of their own.
  */
 export async function startApiServer(options: ApiServerOptions): Promise<ApiServer> {
   const { core } = options;
@@ -69,7 +74,11 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       });
       return;
     }
-    response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found\n');
+    if (!allowed(request)) {
+      response.writeHead(403, { 'content-type': 'text/plain' }).end('Forbidden\n');
+      return;
+    }
+    serveWebFile(options.webDir ?? DEFAULT_WEB_DIR, request, response, request.headers.host ?? '');
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
 

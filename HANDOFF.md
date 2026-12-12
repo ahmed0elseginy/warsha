@@ -80,10 +80,10 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   - Not done: trademark registers were not searched. That needs a search in the registers
     of the countries where Warsha will be sold, or a lawyer.
 
-**Before stage 2 of the build**
-- The owner's go-ahead for stage 2 (one agent, one engine).
-- Nothing from stage 1 is committed or pushed yet, so CI has never run. macOS and Windows
-  are untested until it does.
+**Before stage 7 of the build**
+- The owner tries the app (section 8 says how) and says what to change.
+- Stages 1 to 6 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
+  CI has never run. macOS and Windows are untested until it does.
 
 **Design leftovers, each needed only when its stage arrives**
 - The simulation page does not have the sidebar that the screens have.
@@ -103,7 +103,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 
 Give it this repository and say: "Read `HANDOFF.md`, then `docs/16-rebuild-plan.md` and
 `docs/18-product-direction.md`." That is enough context to continue. The next step
-is stage 2, one agent on one engine, once the owner says to continue.
+is stage 7 of the plan, once the owner has tried the app from section 8.
 
 ## 7. Stage 1 as built (2026-12-12)
 
@@ -149,3 +149,75 @@ Known limits of stage 1:
   stored receipt.
 - Not tested: macOS, Windows, a browser as the client (the client runtime was only run in
   Node.js), and behaviour under load.
+
+## 8. Stages 2 to 6 as built (2026-12-12)
+
+The owner said to build through stage 6 without stopping and to join once there is an app to
+use. `npm run check` now runs typecheck, lint and 118 tests.
+
+**Try it**
+
+```bash
+npm install
+```
+
+```bash
+npm run build
+```
+
+```bash
+npm run warsha -- serve
+```
+
+Then, in a second terminal:
+
+```bash
+npm run warsha -- open
+```
+
+It prints a link such as `http://127.0.0.1:4517/#pair=XXXX-XXXX`. Opening it pairs that
+browser with full control and shows the first-run steps: folder, engine, crew. Pick the
+**Demo** engine to see a task cross the whole line in a few seconds with no AI account. In a
+task title or a chat message to the lead, `[demo:ask]` makes an agent ask a question,
+`[demo:fail]` makes a turn fail, and `[demo:sendback:build]` makes the tester send the task back.
+
+| Stage | What exists | Where |
+|---|---|---|
+| 2. One agent, one engine | Agents with a role, engine, model, station, permission mode and standing instructions. Turns run in a child process; every item the engine reports is stored and streamed. Stop, failure and restart are handled | `packages/node/src/runtime.ts`, `engines/` |
+| 3. Git isolation | In a Git repository each task gets a branch `warsha/T-n` and a worktree in the node's data folder. A checkpoint is saved after every turn and can be restored. Approve commits; push and pull request happen only when a remote exists and only after the owner clicks | `git.ts`, `runtime.ts` |
+| 4. The line and messaging | Stages are data. A task moves station to station, is handed to the agent staffing the station, can be sent back with a reason, and stops at the last stage for the owner. Agents reach the workshop through a tool server (report done, send back, ask the owner, message another agent, create a task for the lead) | `toolServer.ts`, `projectCommands.ts`, `packages/model` |
+| 5. Engine adapters | Claude Code (run for real once, version 2.1.345), Codex (written from its documents, **never run**: it is not installed here) and Demo (a script) | `engines/` |
+| 6. The app | React app served by the node itself: home with the factory floor, chat, agents, agent page with transcript and checkpoints, task board, review gate with diff, questions, devices, settings, first run, pairing. English and Arabic, light and dark, desktop and phone widths | `packages/web` |
+
+**The rules, as kept**
+
+- The floor draws only what the node says: who is working, waiting or failed, where each
+  task is, and what waits at the gate. The only motion not tied to an event is idle bobbing.
+- The app sends commands and shows state. It decides nothing about agents.
+- A new agent is Supervised. Wider modes are a choice per agent, and the form says what each does.
+- Every screen that shows an agent says it is not sandboxed.
+
+**Different from the plan, and why**
+
+- No terminal emulation (no PTY, no xterm). The agent page shows the stored record of a turn:
+  text, tool calls, results. It is honest and works on a phone, but it is not a live terminal.
+- The approval flow (allow or deny a command) was pulled forward from stage 9, because
+  Supervised cannot be the default without it.
+- Assignment is mechanical: the node gives a task to the idle agent at its station. The lead
+  agent only turns the owner's words into tasks.
+- Engines run with the user's own sign-in and settings. No separate config home, no hooks.
+- **Agents are not sandboxed.** An allowed command runs as the user. Auto mode allows only a
+  short list of read-only commands (`autoAllow.ts`); Git on the node side ignores a task
+  folder's own Git settings and hooks (`git.ts`). Stage 9 is still needed.
+- The browser keeps its pairing key in `localStorage`. The page's policy lets it load only
+  its own files and connect only to its own node, but a non-extractable key is better.
+- Still loopback only, unencrypted, no QR code: a phone cannot connect yet (stage 8). The
+  phone layout was tested only as a narrow desktop window.
+- Not built: previews, usage and memory screens, global search, notifications, the
+  desktop and phone shells.
+
+**Never verified**
+
+- Codex, and Claude Code beyond one short task. Pushing and pull requests against a real
+  remote (tests use local bare repositories). macOS and Windows. Touch input on the floor.
+  Several projects running at once under load. A screen reader.

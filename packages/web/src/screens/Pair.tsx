@@ -1,0 +1,67 @@
+import type { Identity } from '@warsha/client-runtime';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { pair } from '../session.js';
+
+/** Shown to a browser the node does not know yet. */
+export function Pair({ initialCode, notice, onPaired }: { initialCode: string | null; notice: string | null; onPaired: (identity: Identity) => void }) {
+  const { t } = useTranslation();
+  const [code, setCode] = useState(initialCode ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(notice);
+  const tried = useRef(false);
+  const submit = async (value: string) => {
+    if (busy || !value.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onPaired(await pair(value));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    // A link from `warsha open` carries the code, so the person does not type it.
+    if (initialCode && !tried.current) {
+      tried.current = true;
+      void submit(initialCode);
+    }
+  });
+  return (
+    <div className="center">
+      <form
+        className="card raised g"
+        style={{ width: 'min(100%, 440px)', gap: 16, padding: 24 }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit(code);
+        }}
+      >
+        <div className="hd" style={{ font: '600 15px/20px "Pixelify Sans", var(--f-mono)' }}>
+          <span className="mark" />
+          Warsha
+        </div>
+        <div>
+          <div className="t-title">{t('pair.title')}</div>
+          <div className="note" style={{ fontSize: 13, lineHeight: '20px' }}>
+            {t('pair.note')}
+          </div>
+        </div>
+        <div className="mono codebox">warsha open</div>
+        <label className="lab">
+          {t('pair.code')}
+          <input className="inp ltr mono" style={{ fontSize: 16, letterSpacing: '.08em' }} value={code} autoFocus autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX" onChange={(event) => setCode(event.target.value)} />
+        </label>
+        {error ? (
+          <div className="banner bad" role="alert">
+            {error}
+          </div>
+        ) : null}
+        <button className="btn primary lg" disabled={busy || !code.trim()}>
+          {busy ? t('pair.pairing') : t('pair.submit')}
+        </button>
+      </form>
+    </div>
+  );
+}

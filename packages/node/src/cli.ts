@@ -15,6 +15,7 @@ const USAGE = `Warsha node
 Usage: warsha <command> [options]
 
   serve                       Start the node and keep it running
+  open                        Print a link that opens the app in a browser, already paired
   status                      Show the health of the running node
   pair [--scope <scope>]      Show a one-time code for pairing a device
                               scope: view (default), answer or operate
@@ -89,6 +90,7 @@ async function serve(dataDir: string, port: number | undefined): Promise<void> {
   const node = await startNode({ dataDir, port, log: (message) => process.stderr.write(`${message}\n`) });
   print(`Warsha node ${node.core.nodeId}`);
   print(`Listening on ${nodeUrl('127.0.0.1', node.port)} (this machine only)`);
+  print('Run "warsha open" in another terminal for a link to the app.');
   print(`Data folder: ${dataDir}`);
   for (const service of node.core.health.snapshot().services) {
     if (service.state !== 'ok') print(`Warning, ${service.service}: ${service.reason ?? service.state}`);
@@ -130,7 +132,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const known = ['status', 'pair', 'clients', 'revoke', 'projects', 'project'];
+  const known = ['open', 'status', 'pair', 'clients', 'revoke', 'projects', 'project'];
   if (!known.includes(command)) fail(`Unknown command "${command}".\n\n${USAGE}`);
 
   const client = await connect(dataDir, port);
@@ -142,6 +144,17 @@ async function main(): Promise<void> {
         for (const service of health.services) {
           print(`  ${service.service.padEnd(12)} ${service.state}${service.reason ? `: ${service.reason}` : ''}`);
         }
+        break;
+      }
+      case 'open': {
+        const result = await client.command({ type: 'pairing.createCode', payload: { scope: 'operate' } });
+        const address = port ?? Config.parse(JSON.parse(readFileSync(files.config(dataDir), 'utf8'))).port;
+        print('Open this link in a browser on this computer:');
+        print();
+        print(`  http://127.0.0.1:${address}/#pair=${result.code}`);
+        print();
+        print(`It pairs that browser with full control, works once, and is valid until ${new Date(result.expiresAt).toLocaleTimeString()}.`);
+        print(`A browser that is already paired only needs http://127.0.0.1:${address}/`);
         break;
       }
       case 'pair': {

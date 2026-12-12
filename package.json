@@ -11,11 +11,12 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json",
+    "build": "tsc -b && npm run build -w @warsha/web",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/web",
     "lint": "eslint .",
     "test": "tsc -b && vitest run",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "warsha": "node packages/node/dist/cli.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

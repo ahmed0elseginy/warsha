@@ -84,10 +84,12 @@ async function rawSignedIn(node: RunningNode) {
 }
 
 describe('the door', () => {
-  it('serves nothing over plain HTTP', async () => {
+  it('serves no data over plain HTTP, only the web app\'s own files', async () => {
     const node = await start();
-    const response = await fetch(`http://127.0.0.1:${node.port}/`);
-    expect(response.status).toBe(404);
+    for (const path of ['/ws', '/api', '/projects', '/node.json']) {
+      const response = await fetch(`http://127.0.0.1:${node.port}${path}`);
+      expect([404, 426], path).toContain(response.status);
+    }
   });
 
   it('refuses a command from a connection that has not signed in', async () => {

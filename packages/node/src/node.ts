@@ -20,6 +20,8 @@ export interface StartOptions {
   log?: (message: string) => void;
   /** The engines to offer. Tests pass their own. */
   engines?: EngineRegistry;
+  /** The folder with the built web app. */
+  webDir?: string;
 }
 
 /** Starts the whole node: lock, settings, databases, local identity and the API. */
@@ -33,7 +35,7 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
     core = new NodeCore({ dataDir: options.dataDir, health, engines: options.engines, log: options.log });
     await core.engines.detect();
     await ensureLocalIdentity(core);
-    const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log });
+    const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log, webDir: options.webDir });
     const running = core;
     let stopped = false;
     return {
