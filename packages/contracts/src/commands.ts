@@ -52,6 +52,13 @@ export const commandDefs = {
     payload: z.object({ lan: z.boolean() }),
     result: Empty,
   },
+  /** Connect to a relay, or with `url: null` leave it. The secret is kept when not given. */
+  'relay.set': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ url: z.string().max(2048).nullable(), secret: z.string().min(16).max(512).optional() }),
+    result: Empty,
+  },
   'notifications.set': {
     target: 'node',
     scope: 'operate',

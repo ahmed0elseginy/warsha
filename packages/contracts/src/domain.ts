@@ -464,6 +464,20 @@ export const queryDefs = {
     }),
   },
   /** How phones on the same network reach this node, when that is turned on. */
+  /** The relay link: whether paired devices can reach this node from anywhere now. */
+  'relay.status': {
+    scope: 'view',
+    payload: z.object({}),
+    result: z.object({
+      url: z.string().nullable(),
+      state: z.enum(['off', 'connecting', 'connected', 'refused']),
+      reason: z.string().nullable(),
+      /** The node's identity key, which a pairing link through the relay carries. */
+      nodeKey: z.string(),
+      /** Whether the node has a secret for the relay. The secret itself is never sent. */
+      hasSecret: z.boolean(),
+    }),
+  },
   'node.network': {
     scope: 'view',
     payload: z.object({}),

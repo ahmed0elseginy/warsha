@@ -32,6 +32,7 @@ export const NodeState = z.object({
   projects: z.array(ProjectSummary),
   clients: z.array(ClientSummary),
   network: z.object({ lan: z.boolean() }),
+  relay: z.object({ url: z.string().nullable() }),
   notifications: Notifications,
 });
 export type NodeState = z.infer<typeof NodeState>;

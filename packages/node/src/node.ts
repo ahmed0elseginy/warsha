@@ -117,6 +117,8 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
     const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log, webDir: options.webDir });
     const running = core;
     running.ownPorts = () => [api.port, ...(running.networkStatus().port !== null ? [running.networkStatus().port!] : [])];
+    running.apiPort = () => api.port;
+    running.applyRelay();
     const stopNetwork = watchNetwork(core, api, options.dataDir, options.networkPort ?? config.networkPort, options.addresses ?? lanAddresses, options.log ?? (() => undefined));
     let stopped = false;
     return {
@@ -127,6 +129,7 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
         stopped = true;
         try {
           await stopNetwork();
+          running.relay.close();
           await api.close();
           await running.close();
         } finally {

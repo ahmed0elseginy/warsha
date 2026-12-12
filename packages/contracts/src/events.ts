@@ -73,6 +73,10 @@ export const nodeEventPayloads = {
   /** Whether phones and browsers on the same network may reach the node. */
   'network.set': z.object({ lan: z.boolean() }),
   'notifications.set': z.object({ notifications: Notifications }),
+  /** The relay this node connects out to, so paired devices reach it from anywhere. */
+  'relay.set': z.object({ url: z.string().max(2048).nullable() }),
+  /** What the relay asks of nodes. Never sent to clients. */
+  'relay.secret_set': z.object({ secret: z.string().max(512) }),
   /** Where the browser makers' push service delivers to one device. Never sent to clients. */
   'push.subscribed': z.object({
     clientId: Id,
@@ -101,7 +105,7 @@ export type EventPayload<K extends EventType> = z.infer<(typeof eventPayloads)[K
  * Node events that are never sent to clients. Pairing codes are for the person who asked
  * for them, not for every connected client.
  */
-export const PRIVATE_NODE_EVENTS = ['pairing.code_created', 'pairing.failed', 'push.subscribed', 'push.unsubscribed'] as const;
+export const PRIVATE_NODE_EVENTS = ['pairing.code_created', 'pairing.failed', 'push.subscribed', 'push.unsubscribed', 'relay.secret_set'] as const;
 export type PrivateNodeEventType = (typeof PRIVATE_NODE_EVENTS)[number];
 export type PublicNodeEventType = Exclude<NodeEventType, PrivateNodeEventType>;
 

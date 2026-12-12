@@ -67,6 +67,8 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
       };
     case 'network.set':
       return { ...state, network: event.payload };
+    case 'relay.set':
+      return { ...state, relay: event.payload };
     case 'notifications.set':
       return { ...state, notifications: event.payload.notifications };
     default:

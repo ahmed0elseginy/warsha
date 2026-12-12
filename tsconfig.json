@@ -12,6 +12,9 @@
     },
     {
       "path": "packages/node"
+    },
+    {
+      "path": "packages/relay"
     }
   ]
 }

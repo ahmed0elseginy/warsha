@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, type JsonWebKey } from 'node:crypto';
 import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import {
@@ -33,6 +33,7 @@ import {
   verifyAuth,
 } from './auth.js';
 import { listeningPorts, PortForwards } from './network/ports.js';
+import { RelayLink, relayUrlProblem } from './network/relay.js';
 import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
@@ -53,6 +54,7 @@ import {
   listProjects,
   hasPushSubscription,
   networkSetting,
+  relaySetting,
   notificationSetting,
   openNodeStore,
   pushTargets,
@@ -124,6 +126,10 @@ const NODE_ACTOR_ID = 'node';
 export class NodeCore {
   readonly health: HealthRegistry;
   readonly nodeId: string;
+  /** Private: signs the node's side of each relay tunnel. */
+  readonly identityKey: JsonWebKey;
+  /** The identity key's public half, raw Ed25519 in base64url. */
+  readonly nodeKey: string;
   readonly ownerId: string;
   readonly dataDir: string;
 
@@ -143,6 +149,10 @@ export class NodeCore {
   private readonly networkListeners = new Set<(lan: boolean) => void>();
   /** Dev servers on this computer, forwarded to phones on the network. */
   readonly ports = new PortForwards();
+  /** The link out to a relay, when the owner set one. Started by the node once its port is open. */
+  readonly relay: RelayLink;
+  /** The node's loopback API port, where relayed clients are handed. Set by the node. */
+  apiPort: () => number = () => 0;
   /** Ports the node itself listens on, never offered as previews. Set by the node. */
   ownPorts: () => number[] = () => [];
   /** Set by the node once the network side exists. */
@@ -168,6 +178,13 @@ export class NodeCore {
     this.ownerId = this.nodeStore.ownerId;
     this.nodeId = this.metaOrCreate('node_id', randomUUID);
     this.pairingSecret = this.metaOrCreate('pairing_secret', newSecret);
+    // The node's identity key. Devices that pair learn its public half and check it when
+    // they come through a relay, so a relay cannot pose as this node.
+    this.identityKey = JSON.parse(
+      this.metaOrCreate('identity_key', () => JSON.stringify(generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' }))),
+    ) as JsonWebKey;
+    this.nodeKey = this.identityKey.x!;
+    this.relay = new RelayLink({ identityKey: this.identityKey, nodeKey: this.nodeKey, apiPort: () => this.apiPort(), log: this.log });
     this.vapid = JSON.parse(this.metaOrCreate('vapid_keys', () => JSON.stringify(newVapidKeys()))) as VapidKeys;
     this.sendPush = options.sendPush ?? sendWebPush;
     this.health.report('node-store', { state: 'ok' });
@@ -427,6 +444,19 @@ export class NodeCore {
         return {};
       },
 
+      'relay.set': ({ tx, actor, commandId }, payload) => {
+        const before = relaySetting(tx.db);
+        if (payload.url !== null) {
+          const problem = relayUrlProblem(payload.url);
+          if (problem) throw new CommandRejected('bad_message', problem);
+          if (!payload.secret && !before.secret) throw new CommandRejected('bad_message', 'Give the secret the relay asks of computers.');
+        }
+        const url = payload.url === null ? null : new URL(payload.url).origin;
+        if (payload.secret !== undefined && payload.secret !== before.secret) tx.append('relay.secret_set', { secret: payload.secret }, { actor, commandId });
+        if (url !== before.url) tx.append('relay.set', { url }, { actor, commandId });
+        return {};
+      },
+
       'notifications.set': ({ tx, actor, commandId }, payload) => {
         const notifications = { ...notificationSetting(tx.db), ...payload };
         tx.append('notifications.set', { notifications }, { actor, commandId });
@@ -534,6 +564,20 @@ export class NodeCore {
     if (!scopeAllows(client.scope, def.scope)) return bad('This device may not read that.');
     const parsed = def.payload.safeParse(payload);
     if (!parsed.success) return bad(z.prettifyError(parsed.error));
+    if (type === 'relay.status') {
+      const setting = relaySetting(this.nodeStore.db);
+      const status = this.relay.status();
+      return {
+        ok: true,
+        data: {
+          url: setting.url,
+          state: status.state,
+          reason: status.state === 'connecting' || status.state === 'refused' ? status.reason : null,
+          nodeKey: this.nodeKey,
+          hasSecret: setting.secret !== '',
+        },
+      };
+    }
     if (type === 'node.network') {
       return { ok: true, data: { lan: this.lan, ...this.networkStatus() } };
     }
@@ -578,6 +622,12 @@ export class NodeCore {
     }
     if ('threadId' in parsed.data) return { ok: true, data: runtime.threadItems(parsed.data.threadId, parsed.data.limit) };
     return bad(`Unknown query "${type}".`);
+  }
+
+  /** Connects to the relay the owner set, or leaves it. */
+  applyRelay(): void {
+    const setting = relaySetting(this.nodeStore.db);
+    this.relay.set(setting.url, setting.secret);
   }
 
   /** Folders a dev server may run in to be offered as a preview: projects and task folders. */
@@ -647,6 +697,7 @@ export class NodeCore {
         for (const listener of this.revokedListeners) listener(event.payload.clientId);
       }
       if (event.type === 'network.set') for (const listener of this.networkListeners) listener(event.payload.lan);
+      if (event.type === 'relay.set' || event.type === 'relay.secret_set') this.applyRelay();
       if (isPrivate(event)) continue;
       for (const sink of this.sinks.get('node') ?? []) sink.event('node', event);
     }
@@ -658,6 +709,7 @@ export class NodeCore {
       projects: listProjects(this.nodeStore.db),
       clients: listClients(this.nodeStore.db),
       network: networkSetting(this.nodeStore.db),
+      relay: { url: relaySetting(this.nodeStore.db).url },
       notifications: notificationSetting(this.nodeStore.db),
     };
   }
@@ -718,6 +770,7 @@ export class NodeCore {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.relay.close();
     await this.outbox.stop();
     await Promise.all([...this.runtimes.values()].map((runtime) => runtime.close()));
     this.nodeStore.close();

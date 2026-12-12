@@ -118,6 +118,8 @@ const spec: StoreSpec<NodeEventType> = {
       db.prepare('DELETE FROM push_subscriptions WHERE client_id = ?').run(e.payload.clientId);
     },
     'network.set': (db, e) => setSetting(db, e.ownerId, 'network', e.payload),
+    'relay.set': (db, e) => setSetting(db, e.ownerId, 'relay', e.payload),
+    'relay.secret_set': (db, e) => setSetting(db, e.ownerId, 'relay_secret', e.payload),
     'notifications.set': (db, e) => setSetting(db, e.ownerId, 'notifications', e.payload.notifications),
     'push.subscribed': (db, e) => {
       const p = e.payload;
@@ -203,6 +205,10 @@ function getSetting<T extends object>(db: Db, key: string, fallback: T): T {
 
 export function networkSetting(db: Db): { lan: boolean } {
   return getSetting(db, 'network', { lan: false });
+}
+
+export function relaySetting(db: Db): { url: string | null; secret: string } {
+  return { ...getSetting(db, 'relay', { url: null as string | null }), ...getSetting(db, 'relay_secret', { secret: '' }) };
 }
 
 export function notificationSetting(db: Db): Notifications {

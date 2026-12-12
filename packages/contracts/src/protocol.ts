@@ -51,8 +51,9 @@ export type ErrorCode = z.infer<typeof ErrorCode>;
 
 export const ServerMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hello'), protocol: z.number().int(), nonce: z.string().min(1) }),
-  z.object({ t: z.literal('paired'), clientId: Id, scope: ClientScope }),
-  z.object({ t: z.literal('ready'), nodeId: Id, clientId: Id, scope: ClientScope }),
+  /** `nodeKey` is the node's identity key, which a client checks when it comes through a relay. */
+  z.object({ t: z.literal('paired'), clientId: Id, scope: ClientScope, nodeKey: PublicKey.optional() }),
+  z.object({ t: z.literal('ready'), nodeId: Id, clientId: Id, scope: ClientScope, nodeKey: PublicKey.optional() }),
   z.object({ t: z.literal('receipt'), receipt: Receipt }),
   z.object({ t: z.literal('snapshot'), topic: Topic, seq: z.number().int().nonnegative(), state: z.unknown() }),
   z.object({ t: z.literal('event'), topic: Topic, event: WireEvent }),

@@ -206,7 +206,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       connection.pairAttempts += 1;
       const result = core.pair(message.code, message.publicKey, message.deviceName);
       if (result.ok) {
-        send(connection, { t: 'paired', clientId: result.client.id, scope: result.client.scope });
+        send(connection, { t: 'paired', clientId: result.client.id, scope: result.client.scope, nodeKey: core.nodeKey });
       } else {
         fail(
           connection,
@@ -235,6 +235,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
         nodeId: core.nodeId,
         clientId: result.client.id,
         scope: result.client.scope,
+        nodeKey: core.nodeKey,
       });
       return;
     }

@@ -18,6 +18,7 @@ import {
   type Topic,
 } from '@warsha/contracts';
 import { generateKeyPair, sign, type Identity } from './keys.js';
+import { EncryptedSocket, type RelayTarget } from './tunnel.js';
 
 /**
  * offline: no connection, and a retry is scheduled unless `close()` was called.
@@ -25,9 +26,18 @@ import { generateKeyPair, sign, type Identity } from './keys.js';
  */
 export type ConnectionStatus = 'offline' | 'connecting' | 'ready' | 'rejected';
 
+/** A node's own address, or a relay that carries an encrypted pipe to it. */
+export type NodeAddress = string | RelayTarget;
+
+type Socket = WebSocket | EncryptedSocket;
+
+function openSocket(address: NodeAddress): Socket {
+  return typeof address === 'string' ? new WebSocket(address) : new EncryptedSocket(address);
+}
+
 export interface NodeClientOptions {
-  /** For example `ws://127.0.0.1:4517/ws`. See `nodeUrl`. */
-  url: string;
+  /** For example `ws://127.0.0.1:4517/ws` (see `nodeUrl`), or a relay and the node's key. */
+  url: NodeAddress;
   identity: Identity;
   reconnect?: { minMs?: number; maxMs?: number };
 }
@@ -80,7 +90,7 @@ export class NodeClient {
   scope: ClientScope | null = null;
   nodeId: string | null = null;
 
-  private ws: WebSocket | null = null;
+  private ws: Socket | null = null;
   private closedByUser = true;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelay: number;
@@ -194,9 +204,9 @@ export class NodeClient {
 
   private open(): void {
     this.setStatus('connecting');
-    const ws = new WebSocket(this.options.url);
+    const ws = openSocket(this.options.url);
     this.ws = ws;
-    ws.onmessage = (event) => {
+    ws.onmessage = (event: { data: unknown }) => {
       if (this.ws === ws) this.receive(ws, event.data);
     };
     // A refused connection reports an error and, in some runtimes, never a close. Both
@@ -219,7 +229,7 @@ export class NodeClient {
     };
   }
 
-  private receive(ws: WebSocket, data: unknown): void {
+  private receive(ws: Socket, data: unknown): void {
     let message: ServerMessage;
     try {
       message = ServerMessage.parse(JSON.parse(String(data)));
@@ -309,7 +319,7 @@ export class NodeClient {
     }
   }
 
-  private refuse(ws: WebSocket, reason: string): void {
+  private refuse(ws: Socket, reason: string): void {
     this.lastError = reason;
     this.setStatus('rejected');
     this.failPending(new Error(reason));
@@ -340,7 +350,7 @@ export class NodeClient {
 }
 
 export interface PairOptions {
-  url: string;
+  url: NodeAddress;
   /** The one-time code the node showed. */
   code: string;
   deviceName: string;
@@ -351,10 +361,10 @@ export interface PairOptions {
  * Pairs this device with a node. A new key pair is made here; only the public half is
  * sent. The returned identity is what `NodeClient` needs, and must be kept by the caller.
  */
-export async function pairWithNode(options: PairOptions): Promise<Identity & { scope: ClientScope }> {
+export async function pairWithNode(options: PairOptions): Promise<Identity & { scope: ClientScope; nodeKey: string | null }> {
   const keys = await generateKeyPair();
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(options.url);
+    const ws = openSocket(options.url);
     let settled = false;
     const finish = (action: () => void): void => {
       if (settled) return;
@@ -367,7 +377,7 @@ export async function pairWithNode(options: PairOptions): Promise<Identity & { s
       () => finish(() => reject(new Error('The node did not answer in time.'))),
       options.timeoutMs ?? 15_000,
     );
-    ws.onmessage = (event) => {
+    ws.onmessage = (event: { data: unknown }) => {
       let message: ServerMessage;
       try {
         message = ServerMessage.parse(JSON.parse(String(event.data)));
@@ -389,7 +399,7 @@ export async function pairWithNode(options: PairOptions): Promise<Identity & { s
         ws.send(JSON.stringify(request));
       } else if (message.t === 'paired') {
         const { clientId, scope } = message;
-        finish(() => resolve({ clientId, scope, ...keys }));
+        finish(() => resolve({ clientId, scope, nodeKey: message.nodeKey ?? null, ...keys }));
       } else if (message.t === 'error') {
         finish(() => reject(new Error(message.message)));
       }
