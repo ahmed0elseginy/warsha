@@ -277,7 +277,8 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
 /* Previews of dev servers */
 .previews { min-height: calc(100dvh - 140px); }
 .browser { display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; background: var(--panel); min-height: 0; min-width: 0; }
-.browser > header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.browser > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.browser .url { flex-basis: 200px; }
 .browser .url { flex: 1; min-width: 0; height: 28px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); display: flex; align-items: center; gap: 6px; padding: 0 8px; font: 400 12px/16px var(--f-mono); overflow: hidden; }
 .browser iframe { inline-size: 100%; block-size: 100%; min-block-size: 480px; border: 0; background: #fff; }
 @media (max-width: 760px) { .previews { grid-template-columns: minmax(0, 1fr) !important; } }

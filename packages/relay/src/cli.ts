@@ -12,8 +12,8 @@ const USAGE = `warsha-relay: passes encrypted traffic between your devices and y
   --cert, --key  Serve HTTPS directly. Without them it speaks plain HTTP, for a proxy
                  in front that holds the certificate (Caddy, nginx).
   --web-dir      The built web app to serve. Defaults to the one in this repository.
-  --behind-proxy Take each client's address from the proxy's X-Forwarded-For header,
-                 for the per-address limit. Only with a proxy in front.
+  --behind-proxy Take each client's address from the X-Forwarded-For header, for the
+                 per-address limit. Only from a proxy on this same machine.
 `;
 
 const { values } = parseArgs({

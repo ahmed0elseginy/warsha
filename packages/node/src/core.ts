@@ -35,6 +35,7 @@ import {
 } from './auth.js';
 import { listeningPorts, PortForwards } from './network/ports.js';
 import { RelayLink, relayUrlProblem } from './network/relay.js';
+import { RelayPreviews } from './network/relayPreviews.js';
 import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
@@ -150,6 +151,8 @@ export class NodeCore {
   private readonly networkListeners = new Set<(lan: boolean) => void>();
   /** Dev servers on this computer, forwarded to phones on the network. */
   readonly ports = new PortForwards();
+  /** Dev servers forwarded through the relay, and share links to them. */
+  readonly relayPreviews = new RelayPreviews();
   /** The link out to a relay, when the owner set one. Started by the node once its port is open. */
   readonly relay: RelayLink;
   /** The node's loopback API port, where relayed clients are handed. Set by the node. */
@@ -185,7 +188,13 @@ export class NodeCore {
       this.metaOrCreate('identity_key', () => JSON.stringify(generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' }))),
     ) as JsonWebKey;
     this.nodeKey = this.identityKey.x!;
-    this.relay = new RelayLink({ identityKey: this.identityKey, nodeKey: this.nodeKey, apiPort: () => this.apiPort(), log: this.log });
+    this.relay = new RelayLink({
+      identityKey: this.identityKey,
+      nodeKey: this.nodeKey,
+      apiPort: () => this.apiPort(),
+      log: this.log,
+      onHttp: (request, reply) => this.relayPreviews.handle(request, reply),
+    });
     this.vapid = JSON.parse(this.metaOrCreate('vapid_keys', () => JSON.stringify(newVapidKeys()))) as VapidKeys;
     this.sendPush = options.sendPush ?? sendWebPush;
     this.health.report('node-store', { state: 'ok' });
@@ -596,6 +605,25 @@ export class NodeCore {
       if (target.blocked) return bad(target.blocked === 'database' ? 'Databases are never forwarded.' : target.blocked === 'debugger' ? 'Debuggers and notebooks are never forwarded.' : 'Browsers and coding engines are never forwarded.');
       return { ok: true, data: await this.ports.open(target, client.id, host) };
     }
+    if (type === 'ports.openRemote' || type === 'shares.create') {
+      const relayUrl = relaySetting(this.nodeStore.db).url;
+      const route = this.relay.route();
+      if (!relayUrl || !route) return { ok: false, code: 'bad_message', message: 'Connect this computer to a relay first, under Devices.' };
+      const { port } = queryDefs[type].payload.parse(payload);
+      const target = (await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).find((p) => p.port === port);
+      if (!target) return bad(`No dev server of your projects listens on port ${port}.`);
+      if (target.blocked) return bad(target.blocked === 'database' ? 'Databases are never forwarded.' : target.blocked === 'debugger' ? 'Debuggers and notebooks are never forwarded.' : 'Browsers and coding engines are never forwarded.');
+      if (type === 'ports.openRemote') return { ok: true, data: this.relayPreviews.open(target, client.id, relayUrl, route) };
+      const { minutes } = queryDefs['shares.create'].payload.parse(payload);
+      return { ok: true, data: this.relayPreviews.share(target, minutes, relayUrl, route) };
+    }
+    if (type === 'shares.list') {
+      return { ok: true, data: { shares: this.relayPreviews.shares(relaySetting(this.nodeStore.db).url, this.relay.route()) } };
+    }
+    if (type === 'shares.revoke') {
+      this.relayPreviews.revokeShare(queryDefs['shares.revoke'].payload.parse(payload).id);
+      return { ok: true, data: {} };
+    }
     if (type === 'ports.close') {
       await this.ports.close(queryDefs['ports.close'].payload.parse(payload).port);
       return { ok: true, data: {} };
@@ -628,6 +656,8 @@ export class NodeCore {
   /** Connects to the relay the owner set, or leaves it. */
   applyRelay(): void {
     const setting = relaySetting(this.nodeStore.db);
+    // Leaving the relay ends every preview and share link made through it.
+    if (!setting.url) this.relayPreviews.closeAll();
     this.relay.set(setting.url, setting.secret);
   }
 
@@ -695,6 +725,7 @@ export class NodeCore {
       if (event.type === 'client.revoked') {
         this.previews.revoke(event.payload.clientId);
         void this.ports.revoke(event.payload.clientId);
+        this.relayPreviews.revoke(event.payload.clientId);
         for (const listener of this.revokedListeners) listener(event.payload.clientId);
       }
       if (event.type === 'network.set') for (const listener of this.networkListeners) listener(event.payload.lan);

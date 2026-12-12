@@ -516,6 +516,30 @@ export const queryDefs = {
     payload: z.object({ port: z.number().int().min(1024).max(65535), host: z.string().max(64) }),
     result: z.object({ url: z.string(), expiresAt: Timestamp }),
   },
+  /** A one-time link that opens a forwarded port through the relay, for this device. */
+  'ports.openRemote': {
+    scope: 'operate',
+    payload: z.object({ port: z.number().int().min(1024).max(65535) }),
+    result: z.object({ url: z.string(), expiresAt: Timestamp }),
+  },
+  /** A link anyone holding it can open until it expires: for someone without a paired device. */
+  'shares.create': {
+    scope: 'operate',
+    payload: z.object({ port: z.number().int().min(1024).max(65535), minutes: z.union([z.literal(15), z.literal(60), z.literal(240), z.literal(1440)]) }),
+    result: z.object({ id: z.string(), url: z.string(), expiresAt: Timestamp }),
+  },
+  'shares.list': {
+    scope: 'operate',
+    payload: z.object({}),
+    result: z.object({
+      shares: z.array(z.object({ id: z.string(), port: z.number().int(), url: z.string().nullable(), expiresAt: Timestamp, opens: z.number().int() })),
+    }),
+  },
+  'shares.revoke': {
+    scope: 'operate',
+    payload: z.object({ id: z.string().max(64) }),
+    result: z.object({}),
+  },
   'ports.close': {
     scope: 'operate',
     payload: z.object({ port: z.number().int().min(1).max(65535) }),

@@ -9,6 +9,8 @@ import {
   type RelayTarget,
 } from '@warsha/client-runtime';
 import { generateKeyPairSync } from 'node:crypto';
+import { createServer as createPlainServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { WebSocket as RawSocket } from 'ws';
 import { startRelay, type Relay } from '../../relay/src/relay.js';
@@ -176,5 +178,76 @@ describe('relay limits', () => {
       extra.once('error', () => undefined);
     });
     expect(refused).toBe('429');
+  });
+});
+
+describe('previews through the relay', () => {
+  type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
+  const get = (port: number, url: string, cookie?: string) =>
+    new Promise<Reply>((done, fail) => {
+      const link = new URL(url);
+      const req = httpRequest(
+        { host: '127.0.0.1', port, path: `${link.pathname}${link.search}`, headers: { host: link.host, ...(cookie ? { cookie } : {}) } },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+        },
+      );
+      req.on('error', fail);
+      req.end();
+    });
+
+  it('opens a dev server for one device, and for whoever holds a share link until it is revoked', async () => {
+    const dev = createPlainServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY', 'set-cookie': 'theirs=1; Domain=localhost; Path=/', 'x-seen-cookie': req.headers.cookie ?? '' });
+      res.end('<h1>Checkout</h1>');
+    });
+    await new Promise<void>((done) => dev.listen(0, '127.0.0.1', done));
+    onCleanup(() => new Promise<void>((done) => dev.close(() => done())));
+    const devPort = (dev.address() as AddressInfo).port;
+
+    const r = await relay();
+    const { operator } = await node();
+    await operator.command({ type: 'project.create', payload: { name: 'Here', path: process.cwd() } });
+    await expect(operator.query('ports.openRemote', { port: devPort })).rejects.toThrow(/relay/);
+    await operator.command({ type: 'relay.set', payload: { url: `http://localhost:${r.port}`, secret: SECRET } });
+    await connected(operator);
+
+    const { url } = (await operator.query('ports.openRemote', { port: devPort })) as { url: string };
+    expect(new URL(url).hostname).toMatch(/^p[0-9a-f]{48}\.localhost$/);
+    // The bare address lets no one in.
+    expect((await get(r.port, new URL('/', url).toString())).status).toBe(403);
+    const first = await get(r.port, url);
+    expect(first.status).toBe(303);
+    const cookie = String(first.headers['set-cookie']).split(';')[0]!;
+    // The link works once.
+    expect((await get(r.port, url)).status).toBe(403);
+    const page = await get(r.port, new URL('/', url).toString(), `${cookie}; theirs=1`);
+    expect(page.status).toBe(200);
+    expect(page.body).toBe('<h1>Checkout</h1>');
+    expect(page.headers['x-frame-options']).toBeUndefined();
+    expect(page.headers['x-seen-cookie']).toBe('theirs=1');
+    // A cookie for the relay's whole domain is narrowed to this preview's own address.
+    expect(String(page.headers['set-cookie'])).not.toMatch(/domain/i);
+
+    const share = (await operator.query('shares.create', { port: devPort, minutes: 15 })) as { id: string; url: string };
+    const a = await get(r.port, share.url);
+    const b = await get(r.port, share.url);
+    expect([a.status, b.status]).toEqual([303, 303]);
+    const shareCookie = String(a.headers['set-cookie']).split(';')[0]!;
+    expect((await get(r.port, new URL('/', share.url).toString(), shareCookie)).status).toBe(200);
+    const listed = (await operator.query('shares.list', {})) as { shares: Array<{ id: string; opens: number; port: number }> };
+    expect(listed.shares).toEqual([expect.objectContaining({ id: share.id, opens: 2, port: devPort })]);
+
+    await operator.query('shares.revoke', { id: share.id });
+    expect((await get(r.port, new URL('/', share.url).toString(), shareCookie)).status).toBe(403);
+    expect((await get(r.port, share.url)).status).toBe(410);
+    // The device's own link is untouched by the share's end.
+    expect((await get(r.port, new URL('/', url).toString(), cookie)).status).toBe(200);
+
+    // Leaving the relay ends them all.
+    await operator.command({ type: 'relay.set', payload: { url: null } });
+    expect(((await operator.query('shares.list', {})) as { shares: unknown[] }).shares).toEqual([]);
   });
 });

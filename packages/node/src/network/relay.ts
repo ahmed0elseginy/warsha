@@ -1,7 +1,9 @@
 import { answerClientHandshake, type TunnelCipher } from '@warsha/client-runtime';
 import { WS_PATH } from '@warsha/contracts';
 import { createPrivateKey, sign, type JsonWebKey } from 'node:crypto';
+import { PassThrough, Writable } from 'node:stream';
 import { WebSocket, type RawData } from 'ws';
+import type { RelayedReply, RelayedRequest } from './relayPreviews.js';
 
 export type RelayState =
   | { state: 'off' }
@@ -73,8 +75,15 @@ export class RelayLink {
       /** The node's own loopback port, where the relayed clients are handed. */
       apiPort: () => number;
       log: (line: string) => void;
+      /** Requests for previews, which the relay passes on in the clear. */
+      onHttp?: (request: RelayedRequest, reply: RelayedReply) => void;
     },
   ) {}
+
+  /** The route the relay knows this node by, while connected. */
+  route(): string | null {
+    return this.current.state === 'connected' ? this.current.route : null;
+  }
 
   status(): RelayState {
     return this.current;
@@ -143,6 +152,8 @@ export class RelayLink {
         this.options.log('Connected to the relay. Paired devices can reach this node from anywhere.');
       } else if (message.t === 'incoming' && typeof message.stream === 'string' && /^[A-Za-z0-9_-]{32}$/.test(message.stream)) {
         this.accept(url, message.stream);
+      } else if (message.t === 'http' && typeof message.stream === 'string' && /^[A-Za-z0-9_-]{32}$/.test(message.stream)) {
+        this.acceptHttp(url, message.stream);
       }
     });
     control.on('close', (code, reason) => {
@@ -159,6 +170,77 @@ export class RelayLink {
       this.delay = Math.min(this.delay * 2, MAX_DELAY_MS);
     });
     control.on('error', () => undefined);
+  }
+
+  /**
+   * Takes one preview request the relay is holding. Over the stream come the request's
+   * head as text, its body as binary frames, and `{"end":true}`; the answer goes back the
+   * same way.
+   */
+  private acceptHttp(url: string, stream: string): void {
+    const onHttp = this.options.onHttp;
+    if (!onHttp || this.streams.size >= MAX_STREAMS) return;
+    const remote = new WebSocket(relaySocket(url, `/accept/${stream}`), { handshakeTimeout: 10_000 });
+    const body = new PassThrough();
+    let started = false;
+    let headSent = false;
+    const end = (): void => {
+      this.streams.delete(end);
+      body.destroy();
+      remote.on('error', () => undefined);
+      if (remote.readyState === WebSocket.OPEN || remote.readyState === WebSocket.CONNECTING) remote.terminate();
+    };
+    this.streams.add(end);
+    const idle = setTimeout(end, 120_000);
+    remote.on('close', () => {
+      clearTimeout(idle);
+      this.streams.delete(end);
+      body.destroy();
+    });
+    remote.on('error', end);
+    const out = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        if (remote.readyState === WebSocket.OPEN) remote.send(chunk, { binary: true }, () => done());
+        else done();
+      },
+      final(done) {
+        if (remote.readyState === WebSocket.OPEN) remote.send(JSON.stringify({ end: true }), () => remote.close());
+        done();
+      },
+    });
+    remote.on('message', (data: RawData, isBinary) => {
+      if (isBinary) {
+        if (started) body.write(Buffer.isBuffer(data) ? data : Buffer.from(textOf(data)));
+        return;
+      }
+      let message: { method?: unknown; url?: unknown; headers?: unknown; end?: unknown };
+      try {
+        message = JSON.parse(textOf(data)) as typeof message;
+      } catch {
+        return end();
+      }
+      if (message.end === true) {
+        body.end();
+        return;
+      }
+      if (started || typeof message.method !== 'string' || typeof message.url !== 'string' || typeof message.headers !== 'object' || message.headers === null) return end();
+      started = true;
+      try {
+        onHttp(
+          { method: message.method, url: message.url, headers: message.headers as RelayedRequest['headers'], body },
+          {
+            head(status, headers) {
+              if (headSent || remote.readyState !== WebSocket.OPEN) return;
+              headSent = true;
+              remote.send(JSON.stringify({ status, headers }));
+            },
+            body: out,
+          },
+        );
+      } catch {
+        end();
+      }
+    });
   }
 
   /** Takes one client the relay is holding, and joins it to the node's own socket. */

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
-import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
+import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttps, type Server } from 'node:https';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
@@ -172,9 +172,9 @@ interface Forward {
   expires: number;
 }
 
-const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+export const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-function cookieOf(request: IncomingMessage, name: string): string | null {
+export function cookieOf(request: { headers: IncomingHttpHeaders }, name: string): string | null {
   for (const part of (request.headers.cookie ?? '').split(';')) {
     const [key, ...rest] = part.trim().split('=');
     if (key === name) return rest.join('=');
@@ -183,7 +183,7 @@ function cookieOf(request: IncomingMessage, name: string): string | null {
 }
 
 /** The request's cookies without ours, so the previewed site never sees them. */
-function withoutOurCookies(header: string | undefined): string | undefined {
+export function withoutOurCookies(header: string | undefined): string | undefined {
   const kept = (header ?? '')
     .split(';')
     .map((p) => p.trim())
@@ -192,7 +192,7 @@ function withoutOurCookies(header: string | undefined): string | undefined {
 }
 
 /** The request's headers as the dev server should see them: its own name, its own cookies. */
-function forwardHeaders(request: IncomingMessage, target: number): Record<string, string | string[]> {
+export function forwardHeaders(request: { headers: IncomingHttpHeaders }, target: number): Record<string, string | string[]> {
   const headers: Record<string, string | string[]> = {};
   for (const [key, value] of Object.entries(request.headers)) if (value !== undefined) headers[key] = value;
   // Dev servers expect to be asked for by their own name.

@@ -122,13 +122,17 @@ export const en = {
   },
   engines: { found: 'Found', missing: 'Not found', ready: 'Ready to use.', asks: 'Asks you before commands, when the agent’s mode says so.', no_asks: 'Cannot ask before a command.', sandboxed: 'Sandboxed' },
   previews: {
+    shares: 'Share links', shares_none: 'None. A share link lets someone without a paired device open one port, until it expires.',
+    share_line_one: 'Until {{time}} · opened once', share_line_other: 'Until {{time}} · opened {{count}} times', copy: 'Copy', revoke: 'Revoke', share: 'Share', share_for: 'Share for',
+    minutes_15: '15 minutes', minutes_60: '1 hour', minutes_240: '4 hours', minutes_1440: '1 day',
+    shared: 'Copied a link anyone holding it can open until it expires. It passes through your relay, which can read the page.',
     ports: 'Ports on this computer', here: 'Opens directly on this computer', forwarded: 'Forwarded to your paired devices', not_forwarded: 'Not forwarded yet', never_database: 'A database: never forwarded', never_control: 'A browser or coding engine: never forwarded', never_debugger: 'A debugger or notebook: never forwarded', operate_only: 'Opening a preview on this device needs Operate.',
     stop: 'Stop', private: 'private', frame: 'The site on port {{port}}',
     pick: 'Pick a port', pick_note: 'Choose a dev server on the left to see it here.',
     none: 'Nothing to preview', none_note: 'No dev server is running from your project folders. Start one there, or ask an agent to, and it shows up here.',
     note_computer: 'Only this computer can open these. To see them on a phone, turn on access from the Wi-Fi under Devices.',
     note_computer_lan: 'Paired phones on this Wi-Fi can open these too, each through a private link.',
-    note_phone: 'Only your paired devices can open a preview. Each port opens as a site of its own, apart from Warsha. Share links are not available yet.',
+    note_phone: 'Only your paired devices can open a preview. Each port opens as a site of its own, apart from Warsha. Share links need a relay, under Devices.',
   },
   notify: {
     this_device: 'This device', on_device: 'Notifications here',

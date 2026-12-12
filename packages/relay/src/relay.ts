@@ -31,10 +31,15 @@ export const RELAY_CLOSE = {
 const MAX_FRAME = 4 * 1024 * 1024;
 const ACCEPT_MS = 10_000;
 const MAX_STREAMS_PER_NODE = 64;
+/** Clients waiting for a node to take them: few, and briefly, so strangers cannot fill the 64. */
+const MAX_WAITING_PER_NODE = 16;
 /** Connections from one address at once, signed in or not. */
 const MAX_PER_ADDRESS = 32;
 const MAX_WAITING_FRAMES = 32;
 const HEARTBEAT_MS = 25_000;
+/** A preview's address: `p`, the node's route and the preview's id in hex, then the relay's own name. */
+const PREVIEW_HOST = /^p([0-9a-f]{32})[0-9a-f]{16}\./;
+const MAX_REQUEST_BODY = 25 * 1024 * 1024;
 
 export interface RelayOptions {
   port: number;
@@ -45,7 +50,7 @@ export interface RelayOptions {
   webDir?: string;
   /** Serve HTTPS directly. Without it the relay speaks plain HTTP, for a proxy in front. */
   tls?: { key: string; cert: string };
-  /** Behind a proxy, take the client's address from X-Forwarded-For, as the proxy set it. */
+  /** Behind a proxy on this machine, take the client's address from X-Forwarded-For, as the proxy set it. */
   behindProxy?: boolean;
   log?: (line: string) => void;
 }
@@ -63,7 +68,11 @@ interface NodeLink {
 
 interface Waiting {
   route: string;
-  client: WebSocket;
+  /** A client's WebSocket, or a preview request waiting for the node. */
+  client: WebSocket | null;
+  http?: { request: IncomingMessage; response: ServerResponse };
+  /** The node took it: it now counts among the node's open connections. */
+  opened: () => void;
   frames: RawData[];
   timer: NodeJS.Timeout;
 }
@@ -108,21 +117,36 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   // Counted by route and by address, apart from any one link, so a node that reconnects
   // keeps its count and a client waiting for an answer counts as much as one connected.
   const streams = new Map<string, number>();
+  const waitingFor = new Map<string, number>();
   const perAddress = new Map<string, number>();
   const bump = (map: Map<string, number>, key: string, by: number) => {
     const next = (map.get(key) ?? 0) + by;
     if (next <= 0) map.delete(key);
     else map.set(key, next);
   };
+  const loopback = (address: string | undefined) => address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
   const addressOf = (request: IncomingMessage): string => {
-    const forwarded = options.behindProxy ? String(request.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : '';
-    return forwarded || request.socket.remoteAddress || 'unknown';
+    const peer = request.socket.remoteAddress;
+    // The header is trusted only from a proxy on this machine, which wrote its last entry.
+    const forwarded = options.behindProxy && loopback(peer) ? String(request.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : '';
+    const address = (forwarded || peer || 'unknown').replace(/^::ffff:/, '');
+    // One IPv6 network holds countless addresses: its /64 counts as one.
+    return address.includes(':') ? address.split(':').slice(0, 4).join(':') + '::/64' : address;
   };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME });
 
   const server: Server = options.tls ? createHttps({ key: options.tls.key, cert: options.tls.cert, minVersion: 'TLSv1.2' }) : createHttp();
-  server.on('request', (request: IncomingMessage, response: ServerResponse) => serveFile(webDir, request, response, Boolean(options.tls)));
+  server.on('request', (request: IncomingMessage, response: ServerResponse) => {
+    const preview = PREVIEW_HOST.exec(request.headers.host ?? '');
+    if (preview) previewRequest(request, response, Buffer.from(preview[1]!, 'hex').toString('base64url'));
+    else serveFile(webDir, request, response, Boolean(options.tls));
+  });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (PREVIEW_HOST.test(request.headers.host ?? '')) {
+      // Live reload and other WebSockets of a previewed site do not pass the relay yet.
+      socket.end('HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n');
+      return;
+    }
     const path = (request.url ?? '').split('?')[0] ?? '';
     const route = /^\/c\/([A-Za-z0-9_-]{22})$/.exec(path)?.[1];
     const stream = /^\/accept\/([A-Za-z0-9_-]{32})$/.exec(path)?.[1];
@@ -211,13 +235,26 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     const node = nodes.get(route);
     if (!node) return client.close(RELAY_CLOSE.offline, 'That computer is not connected to the relay now.');
     if ((streams.get(route) ?? 0) >= MAX_STREAMS_PER_NODE) return client.close(RELAY_CLOSE.busy, 'Too many connections to that computer.');
-    // Counted from now until the client leaves, whether or not the node ever takes it.
-    bump(streams, route, 1);
-    client.on('close', () => bump(streams, route, -1));
+    if ((waitingFor.get(route) ?? 0) >= MAX_WAITING_PER_NODE) return client.close(RELAY_CLOSE.busy, 'Too many connections waiting for that computer.');
+    // Waiting counts apart, until the node takes the client or the wait ends.
+    bump(waitingFor, route, 1);
+    let counted: 'waiting' | 'open' | null = 'waiting';
+    const uncount = () => {
+      if (counted === 'waiting') bump(waitingFor, route, -1);
+      else if (counted === 'open') bump(streams, route, -1);
+      counted = null;
+    };
+    client.on('close', uncount);
     const stream = randomBytes(24).toString('base64url');
     const entry: Waiting = {
       route,
       client,
+      opened: () => {
+        if (counted !== 'waiting') return;
+        bump(waitingFor, route, -1);
+        bump(streams, route, 1);
+        counted = 'open';
+      },
       frames: [],
       timer: setTimeout(() => {
         waiting.delete(stream);
@@ -237,18 +274,114 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     node.control.send(JSON.stringify({ t: 'incoming', stream }));
   }
 
+  /**
+   * A request for a preview, passed to the node that owns it over a stream of its own: the
+   * head as text, the body as binary frames, then `{"end":true}`, and the answer back the
+   * same way. The relay can read it; the node decides who may.
+   */
+  function previewRequest(request: IncomingMessage, response: ServerResponse, route: string): void {
+    const fail = (status: number, text: string) => {
+      if (!response.headersSent) response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end(`${text}\n`);
+    };
+    const node = nodes.get(route);
+    if (!node) return fail(502, 'That computer is not connected to the relay now.');
+    const address = addressOf(request);
+    if ((perAddress.get(address) ?? 0) >= MAX_PER_ADDRESS) return fail(429, 'Too many requests from your address at once.');
+    if ((waitingFor.get(route) ?? 0) >= MAX_WAITING_PER_NODE || (streams.get(route) ?? 0) >= MAX_STREAMS_PER_NODE) return fail(503, 'That computer is busy. Try again in a moment.');
+    bump(perAddress, address, 1);
+    bump(waitingFor, route, 1);
+    let counted: 'waiting' | 'open' | null = 'waiting';
+    const uncount = () => {
+      if (counted === 'waiting') bump(waitingFor, route, -1);
+      else if (counted === 'open') bump(streams, route, -1);
+      if (counted !== null) bump(perAddress, address, -1);
+      counted = null;
+    };
+    response.on('close', uncount);
+    const stream = randomBytes(24).toString('base64url');
+    waiting.set(stream, {
+      route,
+      client: null,
+      http: { request, response },
+      frames: [],
+      opened: () => {
+        if (counted !== 'waiting') return;
+        bump(waitingFor, route, -1);
+        bump(streams, route, 1);
+        counted = 'open';
+      },
+      timer: setTimeout(() => {
+        waiting.delete(stream);
+        fail(504, 'That computer did not answer.');
+      }, ACCEPT_MS),
+    });
+    node.control.send(JSON.stringify({ t: 'http', stream }));
+  }
+
+  function joinHttp(ws: WebSocket, request: IncomingMessage, response: ServerResponse): void {
+    const fail = (status: number) => {
+      if (!response.headersSent) response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end();
+      if (ws.readyState <= ws.OPEN) ws.close();
+    };
+    ws.send(JSON.stringify({ method: request.method, url: request.url, headers: request.headers }));
+    let size = 0;
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_REQUEST_BODY) return fail(413);
+      if (ws.readyState === ws.OPEN) ws.send(chunk, { binary: true });
+    });
+    request.on('end', () => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ end: true })));
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        response.write(Buffer.isBuffer(data) ? data : Buffer.from(textOf(data)));
+        return;
+      }
+      let message: { status?: unknown; headers?: unknown; end?: unknown };
+      try {
+        message = JSON.parse(textOf(data)) as typeof message;
+      } catch {
+        return fail(502);
+      }
+      if (message.end === true) {
+        response.end();
+        return;
+      }
+      if (response.headersSent || typeof message.status !== 'number' || typeof message.headers !== 'object' || message.headers === null) return fail(502);
+      const headers = { ...(message.headers as Record<string, string | string[]>) };
+      // How the body travels between node and relay is the relay's business, not the dev server's.
+      for (const hop of ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection']) delete headers[hop];
+      try {
+        response.writeHead(message.status, headers);
+      } catch {
+        fail(502);
+      }
+    });
+    ws.on('close', () => {
+      if (!response.writableEnded) fail(502);
+    });
+    response.on('close', () => ws.readyState <= ws.OPEN && ws.close());
+  }
+
   function nodeAccepted(ws: WebSocket, stream: string): void {
     const entry = waiting.get(stream);
     // The stream id was sent only to the node, over its registered link, so holding it is the proof.
     if (!entry) return ws.close(RELAY_CLOSE.noAnswer, 'No client is waiting there.');
     waiting.delete(stream);
     clearTimeout(entry.timer);
+    if (entry.http) {
+      entry.opened();
+      return joinHttp(ws, entry.http.request, entry.http.response);
+    }
     const node = nodes.get(entry.route);
     if (!node) {
-      entry.client.close(RELAY_CLOSE.offline, 'That computer left.');
+      entry.client?.close(RELAY_CLOSE.offline, 'That computer left.');
       return ws.close();
     }
-    const { client } = entry;
+    const client = entry.client;
+    if (!client) return ws.close();
+    entry.opened();
     client.removeAllListeners('message');
     for (const frame of entry.frames) ws.send(frame, { binary: true });
     client.on('message', (data, isBinary) => ws.readyState === ws.OPEN && ws.send(data, { binary: isBinary }));
@@ -303,6 +436,8 @@ function serveFile(webDir: string, request: IncomingMessage, response: ServerRes
       "font-src 'self'",
       "img-src 'self' data:",
       `connect-src 'self' ${secure ? 'wss' : 'ws'}://${host} wss://${host}`,
+      // Previews, each on an address of its own under the relay's name.
+      `frame-src ${secure ? 'https' : 'http'}://*.${host}`,
       "manifest-src 'self'",
       "worker-src 'self'",
       "base-uri 'none'",
