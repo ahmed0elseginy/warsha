@@ -38,6 +38,9 @@ export function serveWebFile(webDir: string, request: IncomingMessage, response:
       `connect-src 'self' ${secure ? 'wss' : 'ws'}://${host}`,
       // Task previews, which are served from this node with a policy of their own.
       "frame-src 'self'",
+      // Installing the app, and the service worker that shows push notifications.
+      "manifest-src 'self'",
+      "worker-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",

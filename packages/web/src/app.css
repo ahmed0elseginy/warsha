@@ -260,3 +260,16 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
 .preview .frame { min-height: 0; display: grid; justify-items: center; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; overflow: auto; }
 .preview iframe { inline-size: 100%; block-size: 100%; min-block-size: 440px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: #fff; }
 .preview .frame.phone iframe { inline-size: 390px; max-inline-size: 100%; }
+
+/* Switches and QR codes (stage 8) */
+.tog { width: 32px; height: 18px; border-radius: 9px; background: var(--line-strong); position: relative; flex: none; border: 0; padding: 0; cursor: pointer; }
+.tog::before { content: ""; position: absolute; inset: -13px -6px; }
+.tog::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); transition: inset-inline-start .12s; }
+.tog.on { background: var(--text); }
+.tog.on::after { inset-inline-start: 16px; }
+.tog:disabled { opacity: .5; cursor: default; }
+.tog:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qr { width: 168px; height: 168px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: #fff; padding: 6px; }
+.fp { font: 500 11px/16px var(--f-mono); direction: ltr; text-align: start; word-break: break-all; color: var(--text-2); }
+.steps { display: grid; gap: 4px; margin: 0; padding-inline-start: 20px; text-align: start; }
+.li .sub.wrap { white-space: normal; overflow: visible; text-overflow: clip; }

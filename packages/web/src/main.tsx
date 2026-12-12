@@ -129,6 +129,16 @@ function Toasts() {
   );
 }
 
+// The service worker lets the app be installed and receive push notifications. Browsers
+// allow it only on a secure origin: this computer, or the network port with its certificate.
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  // A tapped notification brings the open app to what it was about.
+  navigator.serviceWorker.addEventListener('message', (event: MessageEvent<{ type?: string; route?: string }>) => {
+    if (event.data.type === 'open' && typeof event.data.route === 'string' && /^\/[\w/-]*$/.test(event.data.route)) location.hash = event.data.route;
+  });
+}
+
 // A link from `warsha open` carries a one-time code after the #. It is taken out of the
 // address at once, so it is not kept in history.
 const linkCode = /^#pair=([A-Za-z0-9-]+)$/.exec(location.hash)?.[1] ?? null;

@@ -89,7 +89,7 @@ const CSS = `
 @media (prefers-color-scheme:dark){:root{--bg:#16121A;--card:#211B26;--ink:#F3EEF6;--muted:#B3A9BB;--line:rgba(243,238,246,.14);--ok:#6CC08E}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/22px system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif}
 main{max-width:520px;margin:0 auto;padding:32px 20px 48px;display:grid;gap:20px}
-h1{font:500 24px/32px inherit;margin:0}h2{font:500 16px/24px inherit;margin:0}p{margin:0}
+h1{font-size:24px;line-height:32px;font-weight:500;margin:0}h2{font-size:16px;line-height:24px;font-weight:500;margin:0}p{margin:0}.head{display:grid;gap:8px}
 .lead,.note{color:var(--muted)}.note{font-size:13px;line-height:20px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:12px}
 ol{margin:0;padding-inline-start:20px;display:grid;gap:6px}
@@ -117,7 +117,7 @@ function page(lang: 'en' | 'ar', info: SetupInfo, host: string): string {
 <html lang="${lang}" dir="${t.dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(t.title)}</title><link rel="stylesheet" href="/setup.css"></head>
 <body><main>
-<div style="display:grid;gap:8px"><h1>${esc(t.title)}</h1><p class="lead">${fill(t.lead)}</p></div>
+<div class="head"><h1>${esc(t.title)}</h1><p class="lead">${fill(t.lead)}</p></div>
 <div class="card"><p class="note">${esc(t.check)}</p><div class="fp">${esc(info.tls.caFingerprint)}</div></div>
 <div class="card"><h2>${esc(t.iphone)}</h2><a class="btn" href="/warsha.mobileconfig">${esc(t.iphone_get)}</a>${steps(t.iphone_steps)}</div>
 <div class="card"><h2>${esc(t.android)}</h2><a class="btn" href="/warsha.crt" download="warsha.crt">${esc(t.android_get)}</a>${steps(t.android_steps)}</div>

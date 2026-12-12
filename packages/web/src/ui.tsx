@@ -1,5 +1,6 @@
+import { encode } from 'uqr';
 import type { AgentRole, AgentStatus, AgentView } from '@warsha/contracts';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const ICONS = {
@@ -171,5 +172,26 @@ export function SandboxNote({ box }: { box: { confined: boolean; why: 'off' | 'm
       <Icon name="shield" />
       <span>{box.confined ? t('sandbox.on_note') : t(`sandbox.why_${box.why ?? 'off'}`)}</span>
     </div>
+  );
+}
+
+/** An on and off switch, as `tog` in the design mock-ups. */
+export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={on ? 'tog on' : 'tog'} onClick={() => onChange(!on)} />;
+}
+
+/** A QR code for a link, drawn as one SVG path. Dark on white, so every camera reads it. */
+export function Qr({ text, label }: { text: string; label: string }) {
+  const { path, size } = useMemo(() => {
+    const { data, size: n } = encode(text, { ecc: 'M', border: 2 });
+    let d = '';
+    data.forEach((row, y) => row.forEach((dark, x) => (d += dark ? `M${x} ${y}h1v1h-1z` : '')));
+    return { path: d, size: n };
+  }, [text]);
+  return (
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={path} fill="#1A1320" />
+    </svg>
   );
 }

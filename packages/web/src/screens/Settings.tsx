@@ -9,8 +9,9 @@ import { forgetIdentity } from '../session.js';
 import { Page } from '../Shell.js';
 import { liveAgents, tokensToday } from '../derive.js';
 import { Av, Icon, Meter, Scr } from '../ui.js';
+import { NotificationSettings } from './Notify.js';
 
-type SectionKey = 'general' | 'line' | 'guards' | 'engines' | 'about';
+type SectionKey = 'general' | 'line' | 'guards' | 'notifications' | 'engines' | 'about';
 
 function slug(name: string, taken: Set<string>): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 24) || 'stage';
@@ -427,7 +428,7 @@ function About() {
 export function Settings() {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionKey>('general');
-  const sections: SectionKey[] = ['general', 'line', 'guards', 'engines', 'about'];
+  const sections: SectionKey[] = ['general', 'line', 'guards', 'notifications', 'engines', 'about'];
   return (
     <Page title={t('nav.settings')} back={{ to: 'more', label: t('nav.more') }}>
       <div className="g one" style={{ gridTemplateColumns: '180px minmax(0,1fr)', alignItems: 'start' }}>
@@ -445,7 +446,7 @@ export function Settings() {
             </button>
           ))}
         </div>
-        <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'guards' ? <Guards /> : section === 'engines' ? <Engines /> : <About />}</div>
+        <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'guards' ? <Guards /> : section === 'notifications' ? <NotificationSettings /> : section === 'engines' ? <Engines /> : <About />}</div>
       </div>
     </Page>
   );

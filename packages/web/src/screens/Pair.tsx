@@ -5,6 +5,7 @@ import { loadIdentity, pair } from '../session.js';
 
 /** Shown to a browser the node does not know yet. */
 export function Pair({ initialCode, notice, onPaired }: { initialCode: string | null; notice: string | null; onPaired: (identity: Identity) => void }) {
+  const remote = location.protocol === 'https:';
   const { t } = useTranslation();
   const [code, setCode] = useState(initialCode ?? '');
   const [busy, setBusy] = useState(false);
@@ -60,10 +61,11 @@ export function Pair({ initialCode, notice, onPaired }: { initialCode: string | 
         <div>
           <div className="t-title">{t('pair.title')}</div>
           <div className="note" style={{ fontSize: 13, lineHeight: '20px' }}>
-            {t('pair.note')}
+            {remote ? t('pair.note_remote') : t('pair.note')}
           </div>
         </div>
-        <div className="mono codebox">warsha open</div>
+        {/* A phone cannot run the command; it scans the code shown under Devices instead. */}
+        {remote ? null : <div className="mono codebox">warsha open</div>}
         <label className="lab">
           {t('pair.code')}
           <input className="inp ltr mono" style={{ fontSize: 16, letterSpacing: '.08em' }} value={code} autoFocus autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX" onChange={(event) => setCode(event.target.value)} />
