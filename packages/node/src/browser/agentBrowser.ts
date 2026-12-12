@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import { CdpPipe } from './cdp.js';
 import { findBrowser, type FoundBrowser } from './findBrowser.js';
+import type { HostCheck } from './guard.js';
 
 /** The page size an agent's browser works at. */
 export const VIEW = { width: 1280, height: 800 } as const;
@@ -152,6 +153,7 @@ export class AgentBrowser {
     private readonly dir: string,
     private readonly emit: (view: BrowserView) => void,
     private readonly onEnd: () => void,
+    private readonly check: HostCheck,
   ) {
     this.exited = new Promise((done) => (this.markExited = done));
   }
@@ -173,6 +175,9 @@ export class AgentBrowser {
     this.cdp = cdp;
     await Promise.race([cdp.send('Browser.getVersion'), failed]);
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined);
+    // Every request of every page and frame, redirects included, is checked before it leaves.
+    cdp.on('Fetch.requestPaused', (params, sessionId) => void this.vet(params, sessionId));
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     const { targetInfos } = (await cdp.send('Target.getTargets')) as { targetInfos: Array<{ targetId: string; type: string }> };
     const page = targetInfos.find((t) => t.type === 'page');
     this.targetId = page ? page.targetId : ((await cdp.send('Target.createTarget', { url: 'about:blank' })) as { targetId: string }).targetId;
@@ -204,6 +209,24 @@ export class AgentBrowser {
     await this.call('Emulation.setDeviceMetricsOverride', { width: VIEW.width, height: VIEW.height, deviceScaleFactor: 1, mobile: false });
     if (this.watched) await this.screencast(true);
   }
+
+  private async vet(params: Record<string, unknown>, sessionId: string | undefined): Promise<void> {
+    const requestId = params.requestId as string;
+    const raw = (params.request as { url?: string } | undefined)?.url ?? '';
+    let reason: string | null;
+    try {
+      reason = await this.check(new URL(raw));
+    } catch {
+      reason = 'not a web address';
+    }
+    if (reason) this.refused = reason;
+    await this.cdp
+      ?.send(reason ? 'Fetch.failRequest' : 'Fetch.continueRequest', reason ? { requestId, errorReason: 'AccessDenied' } : { requestId }, sessionId)
+      .catch(() => undefined);
+  }
+
+  /** Why the last request was refused, told to the agent with the page. */
+  private refused: string | null = null;
 
   private onTarget(info: TargetInfo | undefined): void {
     if (!info || info.type !== 'page') return;
@@ -304,6 +327,8 @@ export class AgentBrowser {
 
   async open(raw: string): Promise<void> {
     const url = webAddress(raw);
+    const reason = await this.check(new URL(url));
+    if (reason) throw new Error(reason);
     const result = (await this.call('Page.navigate', { url })) as { errorText?: string };
     if (result.errorText) throw new Error(`Could not open ${url}: ${result.errorText}.`);
     await this.settle();
@@ -396,7 +421,9 @@ export class AgentBrowser {
       for (const child of node.childIds ?? []) visit(byId.get(child));
     };
     visit(nodes[0]);
-    const head = `Title: ${this.title || '(none)'}\nAddress: ${this.url}`;
+    const refused = this.refused;
+    this.refused = null;
+    const head = `Title: ${this.title || '(none)'}\nAddress: ${this.url}${refused ? `\nRefused: ${refused}` : ''}`;
     return `${head}\n\n${lines.join('\n') || '(The page shows nothing to read.)'}${cut ? '\n\n(The page goes on; this is the first part.)' : ''}`;
   }
 
@@ -457,6 +484,7 @@ export class AgentBrowsers {
 
   constructor(
     private readonly dir: string,
+    private readonly check: HostCheck,
     private readonly find: () => FoundBrowser | null = () => findBrowser(),
   ) {
     remove(dir);
@@ -514,6 +542,7 @@ export class AgentBrowsers {
           if (this.browsers.get(key) === browser) this.browsers.delete(key);
           this.notify();
         },
+        this.check,
       );
       if (this.viewers.get(key)?.size) await browser.setWatched(true);
       try {

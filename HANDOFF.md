@@ -404,9 +404,14 @@ takes over, the person and the agent both act at once.
 
 **Limits, said plainly**
 
-- The browser runs outside the agent's sandbox, as the person, with the network open:
-  an agent can reach any site, the computer's own ports included, through it. It cannot
-  read files through it.
+- The browser runs outside the agent's sandbox and its tools need no approval, so every
+  request it makes, redirects, frames and a page's own fetches included, is checked inside
+  Chrome first: the open internet, and on this computer only the projects' dev servers
+  that are not databases or debuggers. Never the node's own ports, another device on the
+  local network, or a cloud's metadata address. It cannot read files.
+- What is still open: a page's WebSockets are not checked (Chrome's own debugger refuses
+  them from web pages); a name that resolves differently between the check and Chrome's
+  own lookup (DNS rebinding) could slip past once.
 - When both act at once the agent is not told the person clicked; its next
   `browser_read` shows the page as it is.
 - Pictures go through the relay encrypted like the rest of the app, but they are large:
