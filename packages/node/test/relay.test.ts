@@ -320,11 +320,17 @@ describe('relay previews, kept in check', () => {
 
   it('keeps at most 64 browsers per share link, the newest', async () => {
     const previews = new RelayPreviews();
-    const share = previews.share(target, 15, 'https://relay.example.org', ROUTE);
+    const share = previews.share(target, 15, 'https://relay.example.org', ROUTE, 'laptop');
     const cookies: string[] = [];
     for (let i = 0; i < 70; i += 1) cookies.push(String((await ask(previews, share.url)).headers['set-cookie']).split(';')[0]!);
     const page = new URL('/', share.url).toString();
     expect((await ask(previews, page, cookies[0])).status).toBe(403);
     expect(previews.shares('https://relay.example.org', ROUTE)[0]!.opens).toBe(70);
+    // Revoking the device that made the link ends it, and every browser it let in.
+    const newest = cookies.at(-1)!;
+    expect((await ask(previews, page, newest)).status).not.toBe(403);
+    previews.revoke('laptop');
+    expect(previews.shares('https://relay.example.org', ROUTE)).toEqual([]);
+    expect((await ask(previews, share.url)).status).toBe(404);
   });
 });

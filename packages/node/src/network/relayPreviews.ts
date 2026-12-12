@@ -36,6 +36,8 @@ interface Share {
   tokenHash: string;
   /** Shown again in the list, so the owner can copy it. */
   token: string;
+  /** The device that made it: revoking that device ends it too. */
+  by: string;
   until: number;
   opens: number;
 }
@@ -118,10 +120,10 @@ export class RelayPreviews {
   }
 
   /** A link anyone holding it can open until it expires or is revoked. */
-  share(target: OpenPort, minutes: number, relayUrl: string, route: string): { id: string; url: string; expiresAt: string } {
+  share(target: OpenPort, minutes: number, relayUrl: string, route: string, by: string): { id: string; url: string; expiresAt: string } {
     const preview = this.entry(target);
     const token = randomBytes(24).toString('base64url');
-    const share: Share = { id: randomBytes(8).toString('hex'), token, tokenHash: digest(token), until: this.now() + minutes * 60_000, opens: 0 };
+    const share: Share = { id: randomBytes(8).toString('hex'), token, tokenHash: digest(token), by, until: this.now() + minutes * 60_000, opens: 0 };
     preview.shares.set(share.id, share);
     const url = this.address(preview, relayUrl, route);
     url.searchParams.set(SHARE_KEY, share.token);
@@ -156,8 +158,10 @@ export class RelayPreviews {
     return false;
   }
 
+  /** Ends what a device opened, and the share links it made with everyone they let in. */
   revoke(clientId: string): void {
     for (const preview of this.previews.values()) {
+      for (const share of [...preview.shares.values()]) if (share.by === clientId) this.revokeShare(share.id);
       for (const [key, session] of preview.sessions) if (session.clientId === clientId) preview.sessions.delete(key);
       for (const [key, offer] of preview.exchanges) if (offer.clientId === clientId) preview.exchanges.delete(key);
     }

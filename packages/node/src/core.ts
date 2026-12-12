@@ -618,7 +618,7 @@ export class NodeCore {
       if (target.blocked) return bad(target.blocked === 'database' ? 'Databases are never forwarded.' : target.blocked === 'debugger' ? 'Debuggers and notebooks are never forwarded.' : 'Browsers and coding engines are never forwarded.');
       if (type === 'ports.openRemote') return { ok: true, data: this.relayPreviews.open(target, client.id, relayUrl, route) };
       const { minutes } = queryDefs['shares.create'].payload.parse(payload);
-      return { ok: true, data: this.relayPreviews.share(target, minutes, relayUrl, route) };
+      return { ok: true, data: this.relayPreviews.share(target, minutes, relayUrl, route, client.id) };
     }
     if (type === 'shares.list') {
       return { ok: true, data: { shares: this.relayPreviews.shares(relaySetting(this.nodeStore.db).url, this.relay.route()) } };
