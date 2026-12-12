@@ -227,3 +227,20 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
 .cols-side > *, .cols-list > * { min-width: 0; }
 .li .grow { min-width: 0; }
 .li .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Guard rails */
+.meter { display: block; block-size: 4px; border-radius: 2px; background: var(--inset); overflow: hidden; }
+.meter i { display: block; block-size: 100%; background: var(--text-2); }
+.meter.near i { background: var(--s-waiting); }
+.meter.full i { background: var(--s-failed); }
+.limit { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 4px 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.limit:last-child { border-bottom: 0; }
+.limit .sub { grid-column: 1; color: var(--muted); font-size: 12px; line-height: 16px; }
+.limit .inp { grid-row: 1 / span 2; grid-column: 2; text-align: end; font-variant-numeric: tabular-nums; }
+.spend { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.spend:last-child { border-bottom: 0; }
+.spend .meter { grid-column: 2 / span 2; }
+@media (max-width: 760px) {
+  .limit { grid-template-columns: minmax(0, 1fr) 112px; }
+}
+.bad-text { color: var(--s-failed); }

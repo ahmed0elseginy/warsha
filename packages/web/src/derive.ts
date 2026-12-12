@@ -1,4 +1,4 @@
-import { BACKLOG, SHIPPED, type AgentView, type ProjectState, type TaskView, type Usage } from '@warsha/contracts';
+import { BACKLOG, SHIPPED, type AgentView, type EnginesState, type ProjectState, type TaskView, type Usage } from '@warsha/contracts';
 import { gateStage } from '@warsha/model';
 import type { TFunction } from 'i18next';
 
@@ -48,4 +48,52 @@ export function suggestName(role: string, taken: string[]): string {
   const first = ROLE_NAMES[role];
   if (first && !used.has(first.toLowerCase())) return first;
   return SPARE_NAMES.find((name) => !used.has(name.toLowerCase())) ?? `Agent ${taken.length + 1}`;
+}
+
+export const heldAgents = (state: ProjectState): AgentView[] => liveAgents(state).filter((a) => a.hold !== null);
+export const heldTasks = (state: ProjectState): TaskView[] => state.tasks.filter((t) => t.hold !== null);
+
+/** Everything that waits for a person, as one number for badges. */
+export function waitingCount(state: ProjectState, withGate = true): number {
+  return (
+    openQuestions(state).length +
+    openPermissions(state).length +
+    heldAgents(state).length +
+    heldTasks(state).length +
+    (withGate ? gateTasks(state).length : 0)
+  );
+}
+
+/** Today in UTC, the day the node counts token caps by. */
+export const today = (): string => new Date().toISOString().slice(0, 10);
+
+export function tokensToday(agent: AgentView): number {
+  return agent.spent.day === today() ? agent.spent.tokens : 0;
+}
+
+/** Why an agent is held, in the person's language. The node's own text is English. */
+export function holdText(agent: AgentView, state: ProjectState, t: TFunction): string {
+  if (!agent.hold) return '';
+  if (agent.hold.reason === 'failures') return t('hold.failures', { name: agent.name, count: agent.failures });
+  if (agent.hold.reason === 'agent-tokens') {
+    return t('hold.agent_tokens', { name: agent.name, spent: tokensToday(agent).toLocaleString(), cap: (state.limits.agentTokensPerDay ?? 0).toLocaleString() });
+  }
+  const spent = liveAgents(state).reduce((sum, a) => sum + tokensToday(a), 0);
+  return t('hold.project_tokens', { spent: spent.toLocaleString(), cap: (state.limits.projectTokensPerDay ?? 0).toLocaleString() });
+}
+
+/**
+ * Whether the agent's next turn will be confined, and if not, why. It mirrors the node's
+ * rule; the node decides, and each thread records what it actually did.
+ */
+export function confinement(
+  agent: AgentView,
+  state: ProjectState,
+  engines: EnginesState | null,
+): { confined: boolean; why: 'off' | 'machine' | 'engine' | null } {
+  if (!state.limits.sandbox) return { confined: false, why: 'off' };
+  if (!engines?.sandbox.available) return { confined: false, why: 'machine' };
+  const engine = engines.engines.find((e) => e.id === agent.engine);
+  if (!engine?.capabilities.sandbox) return { confined: false, why: 'engine' };
+  return { confined: true, why: null };
 }

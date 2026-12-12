@@ -1,7 +1,7 @@
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { gateTasks, liveAgents, openPermissions, openQuestions } from './derive.js';
+import { gateTasks, liveAgents, waitingCount } from './derive.js';
 import { useProject, useWarsha } from './hooks.js';
 import { Icon, Scr, type IconName } from './ui.js';
 
@@ -34,7 +34,7 @@ export function Shell() {
   const projects = useWarsha((s) => s.node?.projects);
   const [menu, setMenu] = useState(false);
   const agents = liveAgents(state);
-  const waiting = openQuestions(state).length + openPermissions(state).length;
+  const waiting = waitingCount(state, false);
   const atGate = gateTasks(state).length;
   const active = (projects ?? []).filter((p) => p.status !== 'archived');
 

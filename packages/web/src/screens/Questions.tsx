@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { openPermissions, openQuestions } from '../derive.js';
+import { waitingCount } from '../derive.js';
 import { timeOf } from '../format.js';
 import { useProject } from '../hooks.js';
 import { Page } from '../Shell.js';
@@ -11,7 +11,7 @@ export function Questions() {
   const { t } = useTranslation();
   const { state } = useProject();
   const [tab, setTab] = useState<'waiting' | 'answered'>('waiting');
-  const waiting = openQuestions(state).length + openPermissions(state).length;
+  const waiting = waitingCount(state, false);
   const nameOf = (agentId: string) => state.agents.find((a) => a.id === agentId)?.name ?? '?';
   const answered = [
     ...state.questions.filter((q) => q.answer !== null).map((q) => ({ id: q.id, at: q.answeredAt ?? q.askedAt, title: t('questions.asked', { name: nameOf(q.agentId), text: q.text }), sub: t('questions.you', { answer: q.answer }) })),

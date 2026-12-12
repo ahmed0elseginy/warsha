@@ -3,10 +3,10 @@ import { gateStage } from '@warsha/model';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { liveAgents, suggestName } from '../derive.js';
+import { confinement, liveAgents, suggestName } from '../derive.js';
 import { useProject, useRun, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
-import { Icon } from '../ui.js';
+import { SandboxNote } from '../ui.js';
 
 const ROLE_STAGE: Record<string, string> = { planner: 'planning', backend: 'build', frontend: 'build', tests: 'test', docs: 'docs' };
 
@@ -16,7 +16,8 @@ export function AgentForm() {
   const { agentId } = useParams({ strict: false });
   const navigate = useNavigate();
   const run = useRun();
-  const engines = useWarsha((s) => s.engines?.engines) ?? [];
+  const enginesState = useWarsha((s) => s.engines);
+  const engines = enginesState?.engines ?? [];
   const existing: AgentView | undefined = state.agents.find((a) => a.id === agentId && !a.removed);
   const names = liveAgents(state).map((a) => a.name);
   const gate = gateStage(state);
@@ -137,10 +138,7 @@ export function AgentForm() {
           ))}
         </div>
         {info && !info.capabilities.permissionRequests && mode !== 'full-access' ? <div className="banner">{t('form.no_requests', { engine: info.name })}</div> : null}
-        <div className="banner">
-          <Icon name="shield" />
-          {t('form.not_sandboxed')}
-        </div>
+        <SandboxNote box={confinement({ ...(existing ?? ({} as AgentView)), engine }, state, enginesState)} />
 
         <label className="lab">
           {t('form.instructions')}

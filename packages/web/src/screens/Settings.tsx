@@ -1,3 +1,4 @@
+import type { Limits } from '@warsha/contracts';
 import { gateStage } from '@warsha/model';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -6,9 +7,10 @@ import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js
 import { usePrefs, type Language, type Theme } from '../prefs.js';
 import { forgetIdentity } from '../session.js';
 import { Page } from '../Shell.js';
-import { Icon, Scr } from '../ui.js';
+import { liveAgents, tokensToday } from '../derive.js';
+import { Av, Icon, Meter, Scr } from '../ui.js';
 
-type SectionKey = 'general' | 'line' | 'engines' | 'about';
+type SectionKey = 'general' | 'line' | 'guards' | 'engines' | 'about';
 
 function slug(name: string, taken: Set<string>): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 24) || 'stage';
@@ -180,9 +182,171 @@ function General() {
   );
 }
 
+type Draft = Record<'agentTokensPerDay' | 'projectTokensPerDay' | 'turnMinutes' | 'maxFailures' | 'maxSendBacks', string> & { sandbox: boolean };
+
+const draftOf = (limits: Limits): Draft => ({
+  agentTokensPerDay: limits.agentTokensPerDay === null ? '' : String(limits.agentTokensPerDay),
+  projectTokensPerDay: limits.projectTokensPerDay === null ? '' : String(limits.projectTokensPerDay),
+  turnMinutes: String(limits.turnMinutes),
+  maxFailures: String(limits.maxFailures),
+  maxSendBacks: String(limits.maxSendBacks),
+  sandbox: limits.sandbox,
+});
+
+/** Reads the form back; null when a field is out of bounds. Empty token fields mean no cap. */
+function limitsOf(draft: Draft): Limits | null {
+  const whole = (text: string, min: number, max: number): number | null => {
+    const value = Number(text.replace(/[\s,]/g, ''));
+    return text.trim() !== '' && Number.isInteger(value) && value >= min && value <= max ? value : null;
+  };
+  const cap = (text: string): number | null | undefined => (text.trim() === '' ? null : (whole(text, 1000, 1_000_000_000) ?? undefined));
+  const parsed = {
+    agentTokensPerDay: cap(draft.agentTokensPerDay),
+    projectTokensPerDay: cap(draft.projectTokensPerDay),
+    turnMinutes: whole(draft.turnMinutes, 1, 1440),
+    maxFailures: whole(draft.maxFailures, 1, 20),
+    maxSendBacks: whole(draft.maxSendBacks, 1, 20),
+    sandbox: draft.sandbox,
+  };
+  if (parsed.agentTokensPerDay === undefined || parsed.projectTokensPerDay === undefined) return null;
+  if (parsed.turnMinutes === null || parsed.maxFailures === null || parsed.maxSendBacks === null) return null;
+  return parsed as Limits;
+}
+
+function Guards() {
+  const { t } = useTranslation();
+  const { id, state } = useProject();
+  const { canOperate } = useScope();
+  const run = useRun();
+  const machine = useWarsha((s) => s.engines?.sandbox);
+  const [draft, setDraft] = useState(() => draftOf(state.limits));
+  const [busy, setBusy] = useState(false);
+  const next = limitsOf(draft);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(state.limits));
+  const agents = liveAgents(state);
+  const total = agents.reduce((sum, a) => sum + tokensToday(a), 0);
+  const field = (key: Exclude<keyof Draft, 'sandbox'>, hint: string) => (
+    <label className="limit">
+      <span>{t(`guards.${key}`)}</span>
+      <span className="sub">{hint}</span>
+      <input
+        className="inp ltr"
+        inputMode="numeric"
+        value={draft[key]}
+        disabled={!canOperate}
+        placeholder={key.endsWith('PerDay') ? t('guards.no_cap') : ''}
+        aria-invalid={next === null && draft[key] !== draftOf(state.limits)[key] ? true : undefined}
+        onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+      />
+    </label>
+  );
+  return (
+    <div className="g">
+      <div>
+        <div style={{ font: '500 16px/24px var(--f-ui)' }}>{t('guards.title')}</div>
+        <div className="note">{t('guards.note')}</div>
+      </div>
+
+      <div className="pn">
+        <header>
+          <Icon name="shield" />
+          {t('guards.sandbox')}
+          <span className="end">
+            <span className="scope" role="radiogroup" aria-label={t('guards.sandbox')}>
+              {([true, false] as const).map((on) => (
+                <button key={String(on)} role="radio" aria-checked={draft.sandbox === on} className={draft.sandbox === on ? 'on' : ''} disabled={!canOperate} onClick={() => setDraft({ ...draft, sandbox: on })}>
+                  {on ? t('guards.on') : t('guards.off')}
+                </button>
+              ))}
+            </span>
+          </span>
+        </header>
+        <div className="li static">
+          <Scr status={machine?.available ? (draft.sandbox ? 'done' : 'failed') : 'failed'} />
+          <span className="grow">
+            {machine?.available ? (draft.sandbox ? t('guards.sandbox_on', { tool: machine.tool ?? '' }) : t('sandbox.why_off')) : t('sandbox.why_machine')}
+            <span className="sub" style={{ whiteSpace: 'normal' }}>
+              {machine?.available ? t('guards.covers') : machine?.note}
+            </span>
+          </span>
+        </div>
+      </div>
+
+      <div className="pn">
+        <header>{t('guards.tokens')}</header>
+        {field('agentTokensPerDay', t('guards.agent_tokens_note'))}
+        {field('projectTokensPerDay', t('guards.project_tokens_note'))}
+      </div>
+
+      <div className="pn">
+        <header>{t('guards.breaker')}</header>
+        {field('turnMinutes', t('guards.turn_minutes_note'))}
+        {field('maxFailures', t('guards.max_failures_note'))}
+        {field('maxSendBacks', t('guards.max_send_backs_note'))}
+      </div>
+
+      <div className="hd">
+        {next === null ? <span className="note bad-text">{t('guards.invalid')}</span> : null}
+        <span className="end">
+          {dirty ? (
+            <button className="btn" onClick={() => setDraft(draftOf(state.limits))}>
+              {t('form.cancel')}
+            </button>
+          ) : null}
+          <button
+            className="btn primary"
+            disabled={!canOperate || !dirty || busy || next === null}
+            onClick={() => {
+              if (!next) return;
+              setBusy(true);
+              void run({ type: 'limits.set', payload: { projectId: id, limits: next } }).then(() => setBusy(false));
+            }}
+          >
+            {t('form.save')}
+          </button>
+        </span>
+      </div>
+
+      <div className="pn">
+        <header>
+          {t('usage.today_title')}
+          <span className="num">{t('usage.utc')}</span>
+        </header>
+        <div className="spend">
+          <Icon name="dev" />
+          <span>{t('usage.project')}</span>
+          <span className="mono">
+            {state.limits.projectTokensPerDay === null ? total.toLocaleString() : t('usage.of', { spent: total.toLocaleString(), cap: state.limits.projectTokensPerDay.toLocaleString() })}
+          </span>
+          {state.limits.projectTokensPerDay !== null ? <Meter value={total} max={state.limits.projectTokensPerDay} label={t('usage.project')} /> : null}
+        </div>
+        {agents.map((agent) => {
+          const cap = state.limits.agentTokensPerDay;
+          return (
+            <div key={agent.id} className="spend">
+              <Av agent={agent} />
+              <span className="clip">
+                <bdi>{agent.name}</bdi> {agent.hold ? <span className="tag">{t('hold.tag')}</span> : null}
+              </span>
+              <span className="mono">
+                {cap === null ? tokensToday(agent).toLocaleString() : t('usage.of', { spent: tokensToday(agent).toLocaleString(), cap: cap.toLocaleString() })}
+              </span>
+              {cap !== null ? <Meter value={tokensToday(agent)} max={cap} label={agent.name} /> : null}
+            </div>
+          );
+        })}
+        <div className="li static note" style={{ whiteSpace: 'normal' }}>
+          {t('usage.note')}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Engines() {
   const { t } = useTranslation();
   const engines = useWarsha((s) => s.engines?.engines) ?? [];
+  const machine = useWarsha((s) => s.engines?.sandbox);
   return (
     <div className="g">
       <div>
@@ -204,15 +368,15 @@ function Engines() {
               {engine.installed ? t('engines.found') : t('engines.missing')}
             </span>
             <span className="chip" style={{ cursor: 'default' }}>
-              <Scr status={engine.capabilities.sandbox ? 'done' : 'failed'} />
-              {engine.capabilities.sandbox ? t('engines.sandboxed') : t('task.not_sandboxed')}
+              <Scr status={engine.capabilities.sandbox && machine?.available ? 'done' : 'failed'} />
+              {engine.capabilities.sandbox && machine?.available ? t('engines.sandboxed') : t('sandbox.none')}
             </span>
           </div>
         ))}
       </div>
-      <div className="banner">
+      <div className={machine?.available ? 'banner' : 'banner bad'}>
         <Icon name="shield" />
-        {t('form.not_sandboxed')}
+        <span>{machine?.available ? t('guards.covers') : machine?.note}</span>
       </div>
     </div>
   );
@@ -263,7 +427,7 @@ function About() {
 export function Settings() {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionKey>('general');
-  const sections: SectionKey[] = ['general', 'line', 'engines', 'about'];
+  const sections: SectionKey[] = ['general', 'line', 'guards', 'engines', 'about'];
   return (
     <Page title={t('nav.settings')} back={{ to: 'more', label: t('nav.more') }}>
       <div className="g one" style={{ gridTemplateColumns: '180px minmax(0,1fr)', alignItems: 'start' }}>
@@ -281,7 +445,7 @@ export function Settings() {
             </button>
           ))}
         </div>
-        <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'engines' ? <Engines /> : <About />}</div>
+        <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'guards' ? <Guards /> : section === 'engines' ? <Engines /> : <About />}</div>
       </div>
     </Page>
   );

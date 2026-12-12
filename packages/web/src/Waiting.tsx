@@ -1,8 +1,8 @@
-import type { PermissionView, QuestionView } from '@warsha/contracts';
+import type { AgentView, PermissionView, QuestionView, TaskView } from '@warsha/contracts';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { gateTasks, liveAgents, openPermissions, openQuestions } from './derive.js';
+import { gateTasks, heldAgents, heldTasks, holdText, liveAgents, openPermissions, openQuestions } from './derive.js';
 import { ago } from './format.js';
 import { useProject, useRun, useScope } from './hooks.js';
 import { Av, Empty, Icon, Scr } from './ui.js';
@@ -102,6 +102,92 @@ export function PermissionCard({ request }: { request: PermissionView }) {
   );
 }
 
+/** An agent the breaker stopped. Releasing it is a decision, so it asks for operate. */
+export function HeldAgentCard({ agent, link = true }: { agent: AgentView; link?: boolean }) {
+  const { t } = useTranslation();
+  const { id, state } = useProject();
+  const { canOperate } = useScope();
+  const run = useRun();
+  const [busy, setBusy] = useState(false);
+  const tokens = agent.hold?.reason !== 'failures';
+  return (
+    <div className="card raised g" style={{ gap: 8 }}>
+      <div className="hd">
+        <Scr status="waiting" />
+        <Av agent={agent} />
+        <b style={{ fontWeight: 500 }} className="clip">
+          {t('hold.title', { name: agent.name })}
+        </b>
+        <span className="num" style={{ marginInlineStart: 'auto' }}>
+          {agent.hold ? ago(agent.hold.at) : ''}
+        </span>
+      </div>
+      <div>
+        <bdi>{holdText(agent, state, t)}</bdi>
+      </div>
+      <div className="note">{tokens ? t('hold.tokens_note') : t('hold.failures_note')}</div>
+      <div className="row">
+        <button
+          className="btn accent"
+          disabled={!canOperate || busy}
+          onClick={() => {
+            setBusy(true);
+            void run({ type: 'agent.release', payload: { projectId: id, agentId: agent.id } }).then(() => setBusy(false));
+          }}
+        >
+          {tokens ? t('hold.release_today') : t('hold.release')}
+        </button>
+        {link ? (
+          <Link className="btn" to="/p/$projectId/agents/$agentId" params={{ projectId: id, agentId: agent.id }}>
+            {t('chat.open_agent')}
+          </Link>
+        ) : null}
+      </div>
+      {canOperate ? null : <div className="note">{t('scope.no_operate')}</div>}
+    </div>
+  );
+}
+
+export function HeldTaskCard({ task }: { task: TaskView }) {
+  const { t } = useTranslation();
+  const { id } = useProject();
+  const { canOperate } = useScope();
+  const run = useRun();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="card raised g" style={{ gap: 8 }}>
+      <div className="hd">
+        <Scr status="waiting" />
+        <span className="tag ltr">{task.key}</span>
+        <b style={{ fontWeight: 500 }} className="clip">
+          <bdi>{task.title}</bdi>
+        </b>
+      </div>
+      <div>{t('hold.task', { key: task.key, count: task.sendBacks })}</div>
+      {task.sentBack ? (
+        <div className="note">
+          <bdi>{task.sentBack.reason}</bdi>
+        </div>
+      ) : null}
+      <div className="row">
+        <button
+          className="btn accent"
+          disabled={!canOperate || busy}
+          onClick={() => {
+            setBusy(true);
+            void run({ type: 'task.release', payload: { projectId: id, taskId: task.id } }).then(() => setBusy(false));
+          }}
+        >
+          {t('hold.release_task')}
+        </button>
+        <Link className="btn" to="/p/$projectId/tasks" params={{ projectId: id }}>
+          {t('nav.tasks')}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** Everything that is stopped until the person acts: questions, approvals, the gate, failures. */
 export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?: boolean }) {
   const { t } = useTranslation();
@@ -109,9 +195,11 @@ export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?:
   const questions = openQuestions(state).filter((q) => !agentId || q.agentId === agentId);
   const permissions = openPermissions(state).filter((p) => !agentId || p.agentId === agentId);
   const atGate = gate && !agentId ? gateTasks(state) : [];
-  const failed = agentId ? [] : liveAgents(state).filter((a) => a.status === 'failed');
+  const failed = agentId ? [] : liveAgents(state).filter((a) => a.status === 'failed' && !a.hold);
   const broken = agentId ? [] : state.tasks.filter((task) => task.workspace.state === 'failed');
-  if (questions.length + permissions.length + atGate.length + failed.length + broken.length === 0) {
+  const held = heldAgents(state).filter((a) => !agentId || a.id === agentId);
+  const stuck = agentId ? [] : heldTasks(state);
+  if (questions.length + permissions.length + atGate.length + failed.length + broken.length + held.length + stuck.length === 0) {
     return agentId ? null : (
       <div className="card">
         <Empty title={t('waiting.none')}>{t('waiting.none_note')}</Empty>
@@ -125,6 +213,12 @@ export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?:
       ))}
       {questions.map((question) => (
         <QuestionCard key={question.id} question={question} />
+      ))}
+      {held.map((agent) => (
+        <HeldAgentCard key={agent.id} agent={agent} link={!agentId} />
+      ))}
+      {stuck.map((task) => (
+        <HeldTaskCard key={task.id} task={task} />
       ))}
       {failed.map((agent) => (
         <Link key={agent.id} className="alert failed" to="/p/$projectId/agents/$agentId" params={{ projectId: id, agentId: agent.id }}>

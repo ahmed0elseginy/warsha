@@ -1,5 +1,6 @@
 import type { AgentRole, AgentStatus, AgentView } from '@warsha/contracts';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 const ICONS = {
   search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',
@@ -147,6 +148,28 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
     <div className="empty">
       <b>{title}</b>
       {children}
+    </div>
+  );
+}
+
+/** Used against a cap. Turns to the waiting colour near the cap and to failed at it. */
+export function Meter({ value, max, label }: { value: number; max: number; label?: string }) {
+  const share = max > 0 ? Math.min(1, value / max) : 0;
+  const tone = share >= 1 ? 'full' : share >= 0.8 ? 'near' : '';
+  return (
+    <span className={`meter ${tone}`} role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-label={label}>
+      <i style={{ inlineSize: `${(share * 100).toFixed(1)}%` }} />
+    </span>
+  );
+}
+
+/** Says plainly whether an agent runs confined, and when not, why. */
+export function SandboxNote({ box }: { box: { confined: boolean; why: 'off' | 'machine' | 'engine' | null } }) {
+  const { t } = useTranslation();
+  return (
+    <div className={box.confined ? 'banner' : 'banner bad'}>
+      <Icon name="shield" />
+      <span>{box.confined ? t('sandbox.on_note') : t(`sandbox.why_${box.why ?? 'off'}`)}</span>
     </div>
   );
 }

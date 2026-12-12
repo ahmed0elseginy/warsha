@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { doingNow, gateTasks, liveAgents, openPermissions, openQuestions } from '../derive.js';
+import { doingNow, liveAgents, waitingCount } from '../derive.js';
 import { Floor } from '../floor/Floor.js';
 import { useProject } from '../hooks.js';
 import { Page } from '../Shell.js';
@@ -12,7 +12,7 @@ export function Home() {
   const { id, state } = useProject();
   const agents = liveAgents(state);
   const working = agents.filter((a) => a.status === 'working').length;
-  const waiting = openQuestions(state).length + openPermissions(state).length + gateTasks(state).length;
+  const waiting = waitingCount(state);
   return (
     <Page
       title={t('nav.home')}

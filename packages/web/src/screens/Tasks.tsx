@@ -8,6 +8,7 @@ import { ago } from '../format.js';
 import { useProject, useRun, useScope } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Dialog, Mini, Scr } from '../ui.js';
+import { HeldTaskCard } from '../Waiting.js';
 
 function NewTask({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -106,6 +107,7 @@ function TaskDialog({ task, onClose }: { task: TaskView; onClose: () => void }) 
         </div>
       ) : null}
       {task.workspace.state === 'failed' ? <div className="banner bad">{task.workspace.error}</div> : null}
+      {task.hold ? <HeldTaskCard task={task} /> : null}
       {canOperate && task.stage !== SHIPPED ? (
         <div className="g" style={{ gap: 8 }}>
           {task.stage === BACKLOG ? (
@@ -174,6 +176,7 @@ export function Tasks() {
           <span className="tag ltr">{task.key}</span>
           {task.sentBack ? <span className="tag bad">{t('tasks.sent_back')}</span> : null}
           {task.workspace.state === 'failed' ? <span className="tag bad">{t('tasks.blocked')}</span> : null}
+          {task.hold ? <span className="tag bad">{t('hold.tag')}</span> : null}
         </span>
         <span style={{ overflowWrap: 'anywhere' }}>
           <bdi>{task.title}</bdi>

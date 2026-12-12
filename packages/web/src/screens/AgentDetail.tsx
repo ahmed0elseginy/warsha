@@ -2,11 +2,11 @@ import type { AgentView, ThreadItemRecord, ThreadView } from '@warsha/contracts'
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { doingNow, stageName, usageOf } from '../derive.js';
+import { confinement, doingNow, stageName, tokensToday, usageOf } from '../derive.js';
 import { timeOf, usageText } from '../format.js';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
-import { Bot, Dialog, Empty, Icon } from '../ui.js';
+import { Bot, Dialog, Empty, Icon, Meter, SandboxNote } from '../ui.js';
 import { WaitingList } from '../Waiting.js';
 import { Composer, useStickToEnd } from './Chat.js';
 
@@ -74,6 +74,9 @@ function Side({ agent, thread }: { agent: AgentView; thread: ThreadView | undefi
   const run = useRun();
   const task = state.tasks.find((x) => x.id === (thread?.taskId ?? agent.currentTaskId));
   const usage = usageText(usageOf(state, agent.id));
+  const engines = useWarsha((s) => s.engines);
+  const box = confinement(agent, state, engines);
+  const cap = state.limits.agentTokensPerDay;
   return (
     <div className="g" style={{ alignContent: 'start' }}>
       <WaitingList agentId={agent.id} />
@@ -103,10 +106,6 @@ function Side({ agent, thread }: { agent: AgentView; thread: ThreadView | undefi
               <span className="mono ltr">{task.workspace.path}</span>
             </div>
           ) : null}
-          <div className="kv">
-            <span>{t('task.sandbox')}</span>
-            <span>{t('task.not_sandboxed')}</span>
-          </div>
         </div>
       ) : null}
       <div className="card g" style={{ gap: 8 }}>
@@ -118,12 +117,30 @@ function Side({ agent, thread }: { agent: AgentView; thread: ThreadView | undefi
           <span>{t('form.station')}</span>
           <span>{agent.stageKey ? stageName(state, agent.stageKey, t) : t('agents.no_station')}</span>
         </div>
+        <div className="kv">
+          <span>{t('task.sandbox')}</span>
+          <span>{box.confined ? t('sandbox.files') : t('sandbox.none')}</span>
+        </div>
+        {thread && thread.turns > 0 ? (
+          <div className="kv">
+            <span>{t('sandbox.last_turn')}</span>
+            <span>{thread.sandbox === 'files' ? t('sandbox.files') : t('sandbox.none')}</span>
+          </div>
+        ) : null}
+        <div className="kv">
+          <span>{t('usage.today')}</span>
+          <span className="mono">
+            {cap === null ? tokensToday(agent).toLocaleString() : t('usage.of', { spent: tokensToday(agent).toLocaleString(), cap: cap.toLocaleString() })}
+          </span>
+        </div>
+        {cap !== null ? <Meter value={tokensToday(agent)} max={cap} /> : null}
         {usage ? (
           <div className="kv">
-            <span>{t('agents.col_usage')}</span>
+            <span>{t('usage.all_time')}</span>
             <span className="mono">{usage}</span>
           </div>
         ) : null}
+        {box.confined ? null : <SandboxNote box={box} />}
       </div>
       {task && task.checkpoints.length > 0 ? (
         <div className="pn">

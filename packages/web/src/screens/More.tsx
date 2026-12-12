@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { liveAgents, openPermissions, openQuestions } from '../derive.js';
+import { liveAgents, waitingCount } from '../derive.js';
 import { useProject, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Icon } from '../ui.js';
@@ -10,7 +10,7 @@ export function More() {
   const { t } = useTranslation();
   const { id, state } = useProject();
   const projects = (useWarsha((s) => s.node?.projects) ?? []).filter((p) => p.status !== 'archived');
-  const waiting = openQuestions(state).length + openPermissions(state).length;
+  const waiting = waitingCount(state, false);
   return (
     <Page title={t('nav.more')}>
       <div className="pn">
