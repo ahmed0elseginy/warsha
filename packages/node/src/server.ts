@@ -308,7 +308,10 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       stopRevokedListener();
       for (const connection of connections) connection.ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
-      await new Promise<void>((resolve, reject) => http.close((error) => (error ? reject(error) : resolve())));
+      // An open browser keeps its connections alive and would hold the stop forever.
+      const closed = new Promise<void>((resolve, reject) => http.close((error) => (error ? reject(error) : resolve())));
+      http.closeAllConnections();
+      await closed;
       core.health.report('api', { state: 'off', reason: 'The node is stopping.' });
     },
   };

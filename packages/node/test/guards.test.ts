@@ -262,3 +262,19 @@ describe('approval requests in plain words', () => {
     expect(describeRequest({ file_path: '/etc/hosts', content: 'x' }, '/w/T-1')).toBe('/etc/hosts\n\nx');
   });
 });
+
+describe('stopping the node', () => {
+  it('stops even while a request is still open, such as an engine waiting for an approval', async () => {
+    const { connect } = await import('node:net');
+    const w = await openWorkshop();
+    const socket = connect(w.node.port, '127.0.0.1');
+    await new Promise<void>((done) => socket.on('connect', done));
+    // A request that has begun and not finished, as a tool call waiting on a person is.
+    socket.write('POST /tools HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n{');
+    await new Promise((done) => setTimeout(done, 100));
+    const started = Date.now();
+    await w.node.stop();
+    expect(Date.now() - started).toBeLessThan(2000);
+    socket.destroy();
+  });
+});
