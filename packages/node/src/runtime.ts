@@ -25,7 +25,7 @@ import { realDir, workHome, type EngineTurn, type TurnResult } from './engines/t
 import * as git from './git.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
-import { memoryForPrompt } from './memory.js';
+import { memoryForPrompt, notesBlock } from './memory.js';
 import { redactSecrets } from './redact.js';
 import { searchNotes } from './store/projectStore.js';
 import type { SandboxPolicy } from './sandbox.js';
@@ -985,7 +985,7 @@ export class ProjectRuntime {
         const ids = searchNotes(this.store.db, query, 10);
         const notes = ids.map((id) => this.state.notes.find((n) => n.id === id)).filter((n) => n !== undefined);
         if (notes.length === 0) return `No note matches "${query}".`;
-        return notes.map((n) => `${n.key} · ${n.title} (${n.kind === 'rule' ? 'rule from the owner' : 'learned'})${n.body ? `\n${n.body}` : ''}`).join('\n\n');
+        return notesBlock(notes, this.state);
       }
       case 'note_used': {
         const input = NoteUsed.parse(args);

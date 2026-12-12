@@ -22,15 +22,16 @@ const PATTERNS: RegExp[] = [
   // A JSON web token.
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   // Credentials inside an address: scheme://user:password@host
-  /(?<=[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/gi,
+  /(?<=[a-z][a-z0-9+.-]{0,20}:\/\/[^\s:/@]{1,100}:)[^\s@/]{1,200}(?=@)/gi,
   // A bearer token in a header.
   /(?<=\bbearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi,
 ];
 
 /** A name that says its value is a secret, then that value, quoted or bare. */
-const NAME = String.raw`\b([A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]*)(\s*[:=]\s*)`;
-const QUOTED = new RegExp(`${NAME}(["'])(?!\\[secret removed\\])([^"'\\n]{6,}?)\\3`, 'gi');
-const BARE = new RegExp(`${NAME}(?!["'\\[])([^\\s"',;]{6,})`, 'gi');
+// Bounded on both sides, so a long run of name-like characters costs linear time, not quadratic.
+const NAME = String.raw`([A-Za-z0-9_.-]{0,40}?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]{0,40})(\s{0,4}[:=]\s{0,4})`;
+const QUOTED = new RegExp(`${NAME}(["'])(?!\\[secret removed\\])([^"'\\n]{6,200}?)\\3`, 'gi');
+const BARE = new RegExp(`${NAME}(?!["'\\[])([^\\s"',;]{6,200})`, 'gi');
 
 export function redactSecrets(text: string): string {
   let out = text;

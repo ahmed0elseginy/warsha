@@ -449,6 +449,10 @@ decided, recorded that it used the rule, and saved what it learned as a note.
 
 **Limits, said plainly**
 
+- In the prompt, the owner's rules sit in an `<owner_rules>` block and agents' notes in a
+  `<learned_notes>` block, marked as unverified hints that never override the owner. Note
+  text is escaped, so an agent that read something hostile cannot save a note that passes
+  for a rule or closes its block. It is still text a model reads: a hint can mislead.
 - A note is only as true as the agent that wrote it. Ankabut's first note repeated a
   limit of the browser tools that had been fixed that day. The owner reads, edits or forgets.
 - Uses are what agents report with `note_used`; a note an agent followed without saying so
