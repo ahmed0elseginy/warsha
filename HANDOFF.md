@@ -80,9 +80,10 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   - Not done: trademark registers were not searched. That needs a search in the registers
     of the countries where Warsha will be sold, or a lawyer.
 
-**Before stage 7 of the build**
-- The owner tries the app (section 8 says how) and says what to change.
-- Stages 1 to 6 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
+**Before stage 8 of the build**
+- The owner tries the app (section 8 says how), including the guard rails of section 9,
+  and says what to change.
+- Stages 1 to 7 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
   CI has never run. macOS and Windows are untested until it does.
 
 **Design leftovers, each needed only when its stage arrives**
@@ -103,7 +104,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 
 Give it this repository and say: "Read `HANDOFF.md`, then `docs/16-rebuild-plan.md` and
 `docs/18-product-direction.md`." That is enough context to continue. The next step
-is stage 7 of the plan, once the owner has tried the app from section 8.
+is stage 8 of the plan, once the owner has tried the app from sections 8 and 9.
 
 ## 7. Stage 1 as built (2026-12-12)
 
@@ -195,7 +196,7 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
   task is, and what waits at the gate. The only motion not tied to an event is idle bobbing.
 - The app sends commands and shows state. It decides nothing about agents.
 - A new agent is Supervised. Wider modes are a choice per agent, and the form says what each does.
-- Every screen that shows an agent says it is not sandboxed.
+- Every screen that shows an agent says whether it runs in the sandbox (section 9).
 
 **Different from the plan, and why**
 
@@ -205,10 +206,9 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
   Supervised cannot be the default without it.
 - Assignment is mechanical: the node gives a task to the idle agent at its station. The lead
   agent only turns the owner's words into tasks.
-- Engines run with the user's own sign-in and settings. No separate config home, no hooks.
-- **Agents are not sandboxed.** An allowed command runs as the user. Auto mode allows only a
-  short list of read-only commands (`autoAllow.ts`); Git on the node side ignores a task
-  folder's own Git settings and hooks (`git.ts`). Stage 9 is still needed.
+- Engines run with the user's own sign-in. Since stage 7, Claude Code on Linux gets a
+  settings folder per agent (section 9).
+- Agents were not sandboxed in stage 6. Stage 7 added a sandbox; section 9 says what it covers.
 - The browser keeps its pairing key in `localStorage`. The page's policy lets it load only
   its own files and connect only to its own node, but a non-extractable key is better.
 - Still loopback only, unencrypted, no QR code: a phone cannot connect yet (stage 8). The
@@ -221,3 +221,47 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
 - Codex, and Claude Code beyond one short task. Pushing and pull requests against a real
   remote (tests use local bare repositories). macOS and Windows. Touch input on the floor.
   Several projects running at once under load. A screen reader.
+
+## 9. Stage 7 as built (2026-12-12): guard rails
+
+**What exists**
+
+| Part | What it does | Where |
+|---|---|---|
+| Sandbox | Each turn runs inside Bubblewrap when the machine has it. The whole system is read-only; only the task folder, a `confined/` folder in the agent's home and the engine's sign-in file are writable. Keys and sign-ins are hidden (SSH, GPG, cloud tools, GitHub CLI, browser profiles, keyrings, X authority, the person's own `~/.claude`), and so is the node's data. Variables named like secrets are dropped, except the engine's own (`ANTHROPIC_*`, `CLAUDE_*`). A turn without a task cannot write in the project at all. Each turn records whether it was confined | `packages/node/src/sandbox.ts`, `runtime.ts` |
+| Claude Code folder | On Linux each agent's Claude Code runs with its own `CLAUDE_CONFIG_DIR`, with only the sign-in file linked in. Confined and unconfined turns keep separate folders, so nothing a confined turn wrote is read by an unconfined one | `engines/claude.ts` |
+| Limits per project | Tokens per agent per day, tokens per project per day (both off by default), minutes per turn (30), failed turns in a row (3), send-backs per task (3), sandbox on or off (on) | `contracts/src/domain.ts` (`Limits`) |
+| Breaker | Reaching a limit holds the agent or task. A token hold lifts when the cap is raised, the UTC day changes, or a person lets it work for the rest of the day. A failure hold or a task hold lifts only when a person releases it. A turn past its time limit is stopped and counts as failed; time waiting for a person's approval does not count | `runtime.ts` (`checkBreakers`), `model/src/project.ts` |
+| Screens | Settings has a Guard rails section with the limits and today's usage per agent. A stopped agent or task appears in the waiting list with a release button and counts in the badges. The agent page shows whether it runs confined, the last turn's real state and today's tokens against the cap | `packages/web` |
+| Tests | 14 new tests, 132 in all: the sandbox really blocks writes and hides secrets (when `bwrap` works on the machine), a turn stopped in its first instant leaves nothing running, caps, breakers, the time limit, bounds | `packages/node/test/guards.test.ts` |
+
+**Tried by hand**
+
+- Real Claude Code (2.1) inside the sandbox, through the adapter: it signs in, answers, and
+  its attempt to write into `~/.claude` failed.
+- In the app: a 1,000 token cap, a demo agent stopped after one turn, the card, the red
+  meter and the badge, then released. Desktop, phone width and Arabic.
+
+**Limits, said plainly**
+
+- Linux only. On macOS and Windows agents run as the user, and the app says so.
+- The network stays open, including abstract Unix sockets. An agent can send what it can
+  read to the internet. The rest of the user's files stay readable; only the listed secret
+  places are hidden. A file with secrets elsewhere in the home folder is readable.
+- Codex is not wrapped (its own sandbox was not tried), so it always shows as not sandboxed.
+- Tokens are counted when a turn ends, as the engine reports them. A cap does not stop a
+  turn already running, so a day can end above the cap by one turn.
+- The sign-in file is shared and writable, so a confined turn can read the sign-in token
+  and refresh it. That is needed for the engine to work at all.
+- Moving an agent between confined and unconfined turns starts a new Claude Code folder, so
+  a thread cannot resume across the switch.
+- Stopping uses process groups: a turn's engine and everything it started run in one group,
+  and the group is killed when the turn ends or is stopped.
+
+**Also fixed on the way**
+
+- Stopping the node right after a turn started could hang: the sandbox wrapper died but
+  the engine inside kept the output pipe open. Fixed with process groups and a drain limit.
+- After a restart, turns could start before engines were detected, and fail as "not
+  installed". Turns now wait for detection.
+
