@@ -14,6 +14,7 @@ const MAX_ANSWERED = 100;
 const MAX_CHECKPOINTS = 50;
 /** Uses of one note kept in the read model; the count goes on. */
 const MAX_NOTE_USES = 20;
+const MAX_FIRINGS = 20;
 
 export function emptyProject(projectId: string): ProjectState {
   return {
@@ -26,6 +27,7 @@ export function emptyProject(projectId: string): ProjectState {
     questions: [],
     permissions: [],
     notes: [],
+    triggers: [],
     nextTaskNumber: 1,
     nextNoteNumber: 1,
     limits: DEFAULT_LIMITS,
@@ -372,6 +374,50 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
       return {
         ...state,
         notes: update(state.notes, p.noteId, (n) => ({ ...n, useCount: n.useCount + 1, uses: [...n.uses, use].slice(-MAX_NOTE_USES) })),
+      };
+    }
+
+    case 'trigger.added': {
+      const p = event.payload;
+      const trigger = {
+        id: p.triggerId,
+        kind: p.kind,
+        name: p.name,
+        agentId: p.agentId,
+        message: p.message,
+        schedule: p.schedule,
+        onWake: p.onWake,
+        paused: false,
+        createdAt: at,
+        activeSince: at,
+        lastScheduledFor: null,
+        firings: [],
+      };
+      return { ...state, triggers: [...state.triggers, trigger] };
+    }
+    case 'trigger.edited': {
+      const p = event.payload;
+      return {
+        ...state,
+        triggers: update(state.triggers, p.triggerId, (t) => ({ ...t, name: p.name, agentId: p.agentId, message: p.message, schedule: p.schedule, onWake: p.onWake, activeSince: at })),
+      };
+    }
+    case 'trigger.paused': {
+      const p = event.payload;
+      return { ...state, triggers: update(state.triggers, p.triggerId, (t) => ({ ...t, paused: p.paused, activeSince: p.paused ? t.activeSince : at })) };
+    }
+    case 'trigger.removed':
+      return { ...state, triggers: state.triggers.filter((t) => t.id !== event.payload.triggerId) };
+    case 'trigger.fired': {
+      const p = event.payload;
+      const firing = { at, scheduledFor: p.scheduledFor, outcome: p.outcome, reason: p.reason, detail: p.detail, messageId: p.messageId, missed: p.missed };
+      return {
+        ...state,
+        triggers: update(state.triggers, p.triggerId, (t) => ({
+          ...t,
+          lastScheduledFor: p.scheduledFor ?? t.lastScheduledFor,
+          firings: [...t.firings, firing].slice(-MAX_FIRINGS),
+        })),
       };
     }
 

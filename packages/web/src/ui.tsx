@@ -25,6 +25,7 @@ const ICONS = {
   expand: '<path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/>',
   x: '<path d="m4 4 8 8M12 4l-8 8"/>',
   up: '<path d="m4 10 4-4 4 4"/>',
+  bolt: '<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/>',
   book: '<rect x="2.5" y="3" width="4.5" height="10"/><rect x="9" y="3" width="4.5" height="10"/>',
   globe: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',
   lock: '<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',

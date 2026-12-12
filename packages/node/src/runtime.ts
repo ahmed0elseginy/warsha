@@ -26,6 +26,7 @@ import * as git from './git.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
 import { memoryForPrompt, notesBlock } from './memory.js';
+import { fireDue } from './triggers.js';
 import { redactSecrets } from './redact.js';
 import { searchNotes } from './store/projectStore.js';
 import type { SandboxPolicy } from './sandbox.js';
@@ -472,6 +473,12 @@ export class ProjectRuntime {
 
   get state(): ProjectState {
     return this.store.state;
+  }
+
+  /** Fires the schedules that are due. Called by the node's one scheduler. */
+  fireDueTriggers(now: Date): number {
+    if (this.closed) return 0;
+    return fireDue(this.store, now);
   }
 
   // ---- Recovery ------------------------------------------------------------------------

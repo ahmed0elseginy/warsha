@@ -113,6 +113,36 @@ export const NoteTitle = z.string().trim().min(1).max(140);
 export const NoteBody = z.string().trim().max(8000);
 /** What an agent did with a note, in its own words. */
 export const NoteUse = z.string().trim().min(1).max(300);
+/** Plan 3.7 and stage 11. Work that starts without the owner typing it. */
+export const TriggerName = z.string().trim().min(1).max(140);
+export const TriggerMessage = z.string().trim().min(1).max(8000);
+/** Plain times, not cron: once, every day, weekdays, every week or every hour, in one time zone. */
+export const Schedule = z.object({
+  every: z.enum(['once', 'day', 'weekdays', 'week', 'hour']),
+  /** HH:MM, in `timeZone`. For `hour`, only the minutes count. */
+  at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  /** For `week`: 0 is Sunday. */
+  weekday: z.number().int().min(0).max(6).nullable().default(null),
+  /** For `once`: YYYY-MM-DD. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  /** An IANA zone such as Africa/Cairo, where the times are read. */
+  timeZone: z.string().min(1).max(64),
+});
+export type Schedule = z.infer<typeof Schedule>;
+/** What to do with a time that passed while the computer slept or Warsha was not running. */
+export const OnWake = z.enum(['run', 'skip']);
+export type OnWake = z.infer<typeof OnWake>;
+/**
+ * What happened when a trigger was due. `ran` and `late` sent the message (`late` after the
+ * computer woke); `skipped` did not because the run before was still going, or a missed time
+ * was set to be skipped; `blocked` did not because the agent could not work.
+ */
+export const FiringOutcome = z.enum(['ran', 'late', 'skipped', 'blocked']);
+export type FiringOutcome = z.infer<typeof FiringOutcome>;
+/** Why it went that way, for the screen to say in the reader's language. */
+export const FiringReason = z.enum(['by_owner', 'on_time', 'on_waking', 'still_going', 'skip_missed', 'agent_removed', 'agent_stopped']);
+export type FiringReason = z.infer<typeof FiringReason>;
+const TriggerFields = z.object({ name: TriggerName, agentId: Id, message: TriggerMessage, schedule: Schedule, onWake: OnWake });
 const Reason = z.string().trim().min(1).max(2000);
 const TaskTitle = z.string().trim().min(1).max(140);
 const TaskDescription = z.string().max(20_000);
@@ -166,6 +196,25 @@ export const projectDomainEvents = {
   'note.forgotten': z.object({ noteId: Id }),
   'note.restored': z.object({ noteId: Id }),
   'note.used': z.object({ noteId: Id, agentId: Id, taskId: Id.nullable(), how: NoteUse }),
+
+  'trigger.added': TriggerFields.extend({ triggerId: Id, kind: z.literal('schedule') }),
+  'trigger.edited': TriggerFields.extend({ triggerId: Id }),
+  /** Times that pass while paused are not made up afterwards. */
+  'trigger.paused': z.object({ triggerId: Id, paused: z.boolean() }),
+  'trigger.removed': z.object({ triggerId: Id }),
+  'trigger.fired': z.object({
+    triggerId: Id,
+    /** The time it was due; null when the owner chose Run now. */
+    scheduledFor: Timestamp.nullable(),
+    outcome: FiringOutcome,
+    reason: FiringReason,
+    /** Why, in words a person can read. */
+    detail: z.string(),
+    /** The message sent to the agent, when one was. */
+    messageId: Id.nullable(),
+    /** Earlier due times that were passed over, all at once, after a long sleep. */
+    missed: z.number().int().nonnegative().default(0),
+  }),
 
   'thread.created': z.object({ threadId: Id, agentId: Id, taskId: Id.nullable() }),
   'thread.engine_ref_set': z.object({ threadId: Id, ref: z.string() }),
@@ -280,6 +329,12 @@ export const projectDomainCommands = {
   'note.edit': { ...operate, payload: ProjectRef.extend({ noteId: Id, title: NoteTitle, body: NoteBody }), result: Empty },
   'note.forget': { ...operate, payload: ProjectRef.extend({ noteId: Id }), result: Empty },
   'note.restore': { ...operate, payload: ProjectRef.extend({ noteId: Id }), result: Empty },
+  'trigger.add': { ...operate, payload: ProjectRef.extend(TriggerFields.shape), result: z.object({ triggerId: Id }) },
+  'trigger.edit': { ...operate, payload: ProjectRef.extend(TriggerFields.shape).extend({ triggerId: Id }), result: Empty },
+  'trigger.pause': { ...operate, payload: ProjectRef.extend({ triggerId: Id, paused: z.boolean() }), result: Empty },
+  'trigger.remove': { ...operate, payload: ProjectRef.extend({ triggerId: Id }), result: Empty },
+  /** Sends the message now, whatever the schedule says. Refused while the last run is going. */
+  'trigger.run': { ...operate, payload: ProjectRef.extend({ triggerId: Id }), result: Empty },
   'turn.interrupt': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
   'question.answer': { ...answer, payload: ProjectRef.extend({ questionId: Id, answer: Body }), result: Empty },
   'permission.resolve': {
@@ -398,6 +453,31 @@ export const NoteView = z.object({
   uses: z.array(z.object({ agentId: Id, taskId: Id.nullable(), how: z.string(), at: Timestamp })),
 });
 export type NoteView = z.infer<typeof NoteView>;
+
+export const FiringView = z.object({
+  at: Timestamp,
+  scheduledFor: Timestamp.nullable(),
+  outcome: FiringOutcome,
+  reason: FiringReason,
+  detail: z.string(),
+  messageId: Id.nullable(),
+  missed: z.number().int().nonnegative(),
+});
+export type FiringView = z.infer<typeof FiringView>;
+
+export const TriggerView = TriggerFields.extend({
+  id: Id,
+  kind: z.literal('schedule'),
+  paused: z.boolean(),
+  createdAt: Timestamp,
+  /** Due times are counted from here: when it was added, edited or last un-paused. */
+  activeSince: Timestamp,
+  /** The last due time it fired for, whatever the outcome. */
+  lastScheduledFor: Timestamp.nullable(),
+  /** The most recent firings, oldest first. */
+  firings: z.array(FiringView),
+});
+export type TriggerView = z.infer<typeof TriggerView>;
 
 export const QuestionView = z.object({
   id: Id,

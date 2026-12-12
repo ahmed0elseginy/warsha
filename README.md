@@ -10,8 +10,9 @@ on real engines, a branch and folder per task, a line of stages, and a web app w
 factory floor, with token caps, a breaker and a sandbox for agents on Linux. Phones pair by
 QR code, on the same Wi-Fi or from anywhere through a relay the owner runs, end to end
 encrypted; they get push notices, preview dev servers and share them by link. Agents keep a
-memory per project that the owner can read, correct and search.
-[HANDOFF.md](HANDOFF.md) sections 7 to 12 list what exists and its limits.
+memory per project that the owner can read, correct and search, and schedules send work to
+them at set times.
+[HANDOFF.md](HANDOFF.md) sections 7 to 13 list what exists and its limits.
 
 ## Run it
 

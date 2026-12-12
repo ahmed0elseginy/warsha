@@ -18,6 +18,9 @@ export const files = {
   /** Agents' browser profiles, deleted when each browser closes. */
   browsersDir: (dataDir: string) => join(dataDir, 'browsers'),
   lock: (dataDir: string) => join(dataDir, 'node.lock'),
+  /** Sealed values (stage 11), apart from the event log, and the key that opens them. */
+  sealedDb: (dataDir: string) => join(dataDir, 'sealed.db'),
+  storeKey: (dataDir: string) => join(dataDir, 'keys', 'store.key'),
   /** Each task's own copy of its project. */
   worktreesDir: (dataDir: string) => join(dataDir, 'worktrees'),
 };

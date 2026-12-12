@@ -22,6 +22,7 @@ import { Chat } from './screens/Chat.js';
 import { Devices } from './screens/Devices.js';
 import { FloorScreen, Home } from './screens/Home.js';
 import { Memory } from './screens/Memory.js';
+import { TriggerForm, Triggers } from './screens/Triggers.js';
 import { More } from './screens/More.js';
 import { Onboarding } from './screens/Onboarding.js';
 import { Pair } from './screens/Pair.js';
@@ -106,6 +107,10 @@ const routeTree = rootRoute.addChildren([
     child('/previews', Previews),
     child('/memory', Memory),
     child('/memory/$noteId', Memory),
+    child('/triggers', Triggers),
+    child('/triggers/new', TriggerForm),
+    child('/triggers/$triggerId', Triggers),
+    child('/triggers/$triggerId/edit', TriggerForm),
     child('/devices', Devices),
     child('/settings', Settings),
     child('/more', More),

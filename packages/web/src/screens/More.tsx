@@ -32,6 +32,11 @@ export function More() {
           <Icon name="book" />
           <span className="grow">{t('nav.memory')}</span>
         </Link>
+        <Link className="li" to="/p/$projectId/triggers" params={{ projectId: id }}>
+          <Icon name="bolt" />
+          <span className="grow">{t('nav.triggers')}</span>
+          {state.triggers.length > 0 ? <span className="num">{state.triggers.length}</span> : null}
+        </Link>
         <Link className="li" to="/p/$projectId/devices" params={{ projectId: id }}>
           <Icon name="dev" />
           <span className="grow">{t('nav.devices')}</span>

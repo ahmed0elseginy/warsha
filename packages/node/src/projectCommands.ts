@@ -14,6 +14,8 @@ import { gateStage, stageIndex } from '@warsha/model';
 import type { z } from 'zod';
 import type { EngineRegistry } from './engines/registry.js';
 import { redactSecrets } from './redact.js';
+import { fire, stillGoing } from './triggers.js';
+import { isTimeZone, nextDue } from '@warsha/model';
 import { advanceTask, ensureThread, findAgent, findNote, findTask, MAX_NOTES, moveTask, Rejected, writeNote, type ProjectRuntime, type ProjectTx } from './runtime.js';
 
 export type ProjectCommandType = {
@@ -35,6 +37,34 @@ export type ProjectHandlers = {
 };
 
 const HUMAN = { kind: 'human' } as const;
+/** Enough for any project; a cap keeps a runaway client from filling the log. */
+export const MAX_TRIGGERS = 100;
+
+type TriggerFields = Omit<CommandPayload<'trigger.add'>, 'projectId'>;
+
+function checkTrigger(state: ProjectState, fields: TriggerFields, now: Date, isNew: boolean): void {
+  const agent = state.agents.find((a) => a.id === fields.agentId && !a.removed);
+  if (!agent) throw new Rejected('agent_not_found', 'There is no such agent in this project.');
+  if (!isTimeZone(fields.schedule.timeZone)) throw new Rejected('bad_time_zone', `"${fields.schedule.timeZone}" is not a time zone this computer knows.`);
+  const { every, weekday, date } = fields.schedule;
+  if (every === 'week' && weekday === null) throw new Rejected('bad_schedule', 'A weekly schedule needs a day of the week.');
+  if (every === 'once' && date === null) throw new Rejected('bad_schedule', 'A schedule that runs once needs a date.');
+  if (every === 'once' && nextDue(fields.schedule, now) === null) throw new Rejected('in_the_past', 'That date and time has already passed.');
+  if (isNew && state.triggers.length >= MAX_TRIGGERS) throw new Rejected('too_many_triggers', `A project can have at most ${MAX_TRIGGERS} triggers.`);
+}
+
+function findTrigger(state: ProjectState, triggerId: string) {
+  const trigger = state.triggers.find((t) => t.id === triggerId);
+  if (!trigger) throw new Rejected('trigger_not_found', 'There is no such trigger.');
+  return trigger;
+}
+
+function triggerFields(payload: TriggerFields): TriggerFields {
+  const { every } = payload.schedule;
+  // Keep only what the kind of schedule uses, so a stale weekday cannot linger.
+  const schedule = { ...payload.schedule, weekday: every === 'week' ? payload.schedule.weekday : null, date: every === 'once' ? payload.schedule.date : null };
+  return { name: payload.name, agentId: payload.agentId, message: payload.message, schedule, onWake: payload.onWake };
+}
 
 function checkAgentFields(state: ProjectState, engines: EngineRegistry, fields: z.infer<typeof AgentPatch>, selfId: string | null): void {
   if (fields.engine !== undefined && !engines.get(fields.engine)) {
@@ -186,6 +216,40 @@ export const projectHandlers: ProjectHandlers = {
     const messageId = randomUUID();
     tx.append('message.sent', { messageId, from: HUMAN, to: { kind: 'agent', agentId }, body, taskId, threadId }, { actor, commandId });
     return { messageId };
+  },
+
+  'trigger.add': ({ tx, actor, commandId }, payload) => {
+    const fields = triggerFields(payload);
+    checkTrigger(tx.state, fields, new Date(tx.now), true);
+    const triggerId = randomUUID();
+    tx.append('trigger.added', { triggerId, kind: 'schedule', ...fields }, { actor, commandId });
+    return { triggerId };
+  },
+
+  'trigger.edit': ({ tx, actor, commandId }, payload) => {
+    findTrigger(tx.state, payload.triggerId);
+    const fields = triggerFields(payload);
+    checkTrigger(tx.state, fields, new Date(tx.now), false);
+    tx.append('trigger.edited', { triggerId: payload.triggerId, ...fields }, { actor, commandId });
+    return {};
+  },
+
+  'trigger.pause': ({ tx, actor, commandId }, { triggerId, paused }) => {
+    if (findTrigger(tx.state, triggerId).paused !== paused) tx.append('trigger.paused', { triggerId, paused }, { actor, commandId });
+    return {};
+  },
+
+  'trigger.remove': ({ tx, actor, commandId }, { triggerId }) => {
+    findTrigger(tx.state, triggerId);
+    tx.append('trigger.removed', { triggerId }, { actor, commandId });
+    return {};
+  },
+
+  'trigger.run': ({ tx, actor, commandId }, { triggerId }) => {
+    const trigger = findTrigger(tx.state, triggerId);
+    if (stillGoing(tx.state, trigger)) throw new Rejected('still_going', 'The run before is still going. Wait for it to finish.');
+    fire(tx, trigger, { scheduledFor: null, missed: 0, late: false }, actor, commandId);
+    return {};
   },
 
   'turn.interrupt': ({ runtime, after }, { agentId }) => {

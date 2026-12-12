@@ -1,3 +1,5 @@
+import { SealedStore } from './sealed.js';
+import { Scheduler } from './scheduler.js';
 import { hostname } from 'node:os';
 import { createHash, generateKeyPairSync, randomUUID, type JsonWebKey } from 'node:crypto';
 import { mkdirSync, realpathSync, statSync } from 'node:fs';
@@ -177,6 +179,10 @@ export class NodeCore {
   private readonly sendPush: SendPush;
   private readonly pairingSecret: string;
   private readonly handlers: NodeHandlers;
+  /** All timed work: schedules now, more later (plan 3.7). */
+  readonly scheduler: Scheduler;
+  /** Keys and tokens, sealed apart from the event log (plan 3.6). Values never reach clients. */
+  readonly sealed: SealedStore;
   private closed = false;
   /** Push notices on their way, so tests can wait for them. */
   private readonly pending = new Set<Promise<void>>();
@@ -215,6 +221,9 @@ export class NodeCore {
     this.vapid = JSON.parse(this.metaOrCreate('vapid_keys', () => JSON.stringify(newVapidKeys()))) as VapidKeys;
     this.sendPush = options.sendPush ?? sendWebPush;
     this.health.report('node-store', { state: 'ok' });
+    this.sealed = new SealedStore(files.sealedDb(this.dataDir), files.storeKey(this.dataDir), this.now);
+    const sealedState = this.sealed.state;
+    this.health.report('sealed-store', sealedState.state === 'ok' ? { state: 'ok' } : { state: 'degraded', reason: sealedState.reason });
 
     this.handlers = this.createHandlers();
     this.nodeStore.onCommit((events) => this.publishNodeEvents(events));
@@ -234,6 +243,12 @@ export class NodeCore {
     for (const project of listProjects(this.nodeStore.db)) {
       if (project.status === 'ready') this.runtime(project.id);
     }
+
+    this.scheduler = new Scheduler(this.health, this.now, this.log);
+    this.scheduler.add('triggers', (now) => {
+      for (const runtime of this.runtimes.values()) runtime.fireDueTriggers(now);
+    });
+    this.scheduler.start();
   }
 
   private metaOrCreate(key: string, create: () => string): string {
@@ -870,10 +885,12 @@ export class NodeCore {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.scheduler.stop();
     this.relay.close();
     await this.outbox.stop();
     await Promise.all([...this.runtimes.values()].map((runtime) => runtime.close()));
     this.nodeStore.close();
+    this.sealed.close();
     // Last: waiting for browsers to exit must not give pending work a chance to run.
     await this.browsers.closeAll();
   }

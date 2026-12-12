@@ -460,3 +460,34 @@ decided, recorded that it used the rule, and saved what it learned as a note.
 - Search matches words, not meaning. The plan's optional index by meaning is not built.
 - No mock-up covered: the Forgotten list with Bring back, the Found list while searching,
   the Export button, and the Add a rule and Edit form.
+
+## 13. Stage 11, piece 1 (2026-12-13): schedules and the sealed store
+
+The owner approved the stage 11 mock-ups on 2026-12-13 (`design/screens.html`: Triggers,
+Webhook, Add a trigger, Connect a service, Settings → Connections) and chose to build the
+stage in four pieces: this one; services through a broker with per-agent grants (GitHub,
+Linear, any other HTTPS API); webhooks through the relay; Slack in Socket Mode only.
+
+| Part | What it does | Where |
+|---|---|---|
+| Schedules | A trigger names one agent, a message and a time: once, every day, weekdays, every week or every hour, in a time zone. When due, the agent gets the message in its own thread, as from Warsha. Paused, edited or removed by the owner; Run now sends it at once | `contracts/src/domain.ts`, `model/src/schedule.ts`, `node/src/triggers.ts` |
+| Every firing kept | Ran, ran late on waking, skipped (the run before is still going, or missed times are set to be skipped), or did not start (agent removed or stopped), with how many due times a long sleep passed over. The last 20 show on the screen | same |
+| One scheduler | Ticks every 20 s and reads the clock, instead of a timer per due time, so sleep cannot lose a time. A time that passed while asleep or stopped fires once on waking, or is skipped, as the trigger says. A due time fires once even across a restart (a fixed event id per time). Times that pass while paused are not made up. Reports to health | `node/src/scheduler.ts` |
+| Sealed store | AES-256-GCM, each value bound to its name and its use (for a service, the address it may go to). The key is a random file only this account can read, in the node's data folder, which agents' sandboxes hide. The key is never replaced while sealed values exist; a lost key is reported, not papered over. Used by the next pieces | `node/src/sealed.ts` |
+| Screen | Triggers in the sidebar (More on phones): the list, the open trigger with Run now, Pause, Edit, Remove and each time it fired. Add a trigger as its own page | `web/src/screens/Triggers.tsx` |
+| Tests | When schedules are due in several zones and across a clock change; on time, late with times passed over, Run now; skipped and blocked; pause and checks; a restart; the store's binding, tampering and a lost key | `node/test/triggers.test.ts` |
+
+Tried on the trial node: a one-off schedule fired at its minute and Ankabut answered it in
+Chat; Run now was recorded as "Run by you", and a second Run now while it ran was refused.
+
+**Limits, said plainly**
+
+- The agent works on a trigger outside any task, in the project's own folder. It cannot see
+  a task's copy: in the trial, Ankabut found no `index.html` there, because it lives in the
+  T-1 worktree. To change files, the agent opens a task.
+- The sealed store's key file protects against other accounts and sandboxed agents, not
+  against a program running as the same user outside a sandbox. The desktop app (stage 12)
+  can move the key into the system keyring.
+- The relay secret from stage 9 is still a private event in `node.db`; it can move into the
+  sealed store later.
+- The Kind choice of the mock-up (webhook, Slack channel) appears when those pieces land.
