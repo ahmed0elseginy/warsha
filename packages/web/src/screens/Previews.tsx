@@ -34,6 +34,21 @@ function useShares(on: boolean, version: number): Share[] {
   return shares;
 }
 
+/**
+ * Whether a preview's own address answers at all. Through a relay every preview lives on
+ * a name under the relay's, and a relay without such names (a quick tunnel, say) gives an
+ * address that does not resolve: the frame would sit blank with no word of why. Only the
+ * origin is asked, so the one-time exchange in the address is left for the frame.
+ */
+async function answers(url: string): Promise<boolean> {
+  try {
+    await fetch(`${new URL(url).origin}/`, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function Previews() {
   const { t } = useTranslation();
   const { client, computer } = useSession();
@@ -59,6 +74,8 @@ export function Previews() {
   const lan = useWarsha((s) => s.node?.network.lan) ?? false;
   const [ports, setPorts] = useState<Port[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Kept apart, so the list's own refresh never wipes what opening or sharing reported.
+  const [listError, setListError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -67,8 +84,8 @@ export function Previews() {
     let live = true;
     const ask = () =>
       void client.query('ports.list', {}).then(
-        (result) => live && (setPorts(result.ports), setError(null)),
-        (failure: unknown) => live && setError(failure instanceof Error ? failure.message : String(failure)),
+        (result) => live && (setPorts(result.ports), setListError(null)),
+        (failure: unknown) => live && setListError(failure instanceof Error ? failure.message : String(failure)),
       );
     ask();
     // Dev servers come and go while agents work.
@@ -99,6 +116,11 @@ export function Previews() {
             port: port.port,
             host: location.hostname,
           });
+      if (throughRelay && !(await answers(url))) {
+        setSrc(null);
+        setError(t('previews.relay_unnamed'));
+        return;
+      }
       setSrc(url);
     } catch (failure) {
       setSrc(null);
@@ -113,6 +135,12 @@ export function Previews() {
         port,
         minutes: shareMinutes,
       });
+      if (!(await answers(result.url))) {
+        await client.query('shares.revoke', { id: result.id }).catch(() => undefined);
+        setSharesVersion((n) => n + 1);
+        setError(t('previews.relay_unnamed'));
+        return;
+      }
       setMade(result.url);
       await navigator.clipboard?.writeText(result.url).catch(() => undefined);
       setSharesVersion((n) => n + 1);
@@ -225,7 +253,12 @@ export function Previews() {
               </button>
             ))}
           </div>
-          {error ? <div className="banner bad">{error}</div> : null}
+          {listError ? <div className="banner bad">{listError}</div> : null}
+          {error ? (
+            <div className="banner bad" role="alert">
+              {error}
+            </div>
+          ) : null}
           {watched ? (
             <AgentBrowserView browser={watched} control={watching?.control ?? false} canOperate={canOperate} onControl={(control) => setWatching((w) => (w ? { ...w, control } : w))} />
           ) : shown && src ? (

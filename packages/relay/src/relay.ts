@@ -52,6 +52,8 @@ export interface RelayOptions {
   tls?: { key: string; cert: string };
   /** Behind a proxy on this machine, take the client's address from X-Forwarded-For, as the proxy set it. */
   behindProxy?: boolean;
+  /** How often peers are checked for signs of life. Only tests change it. */
+  heartbeatMs?: number;
   log?: (line: string) => void;
 }
 
@@ -122,6 +124,12 @@ function textOf(data: RawData): string {
   return Buffer.from(data).toString('utf8');
 }
 
+/** A frame with nothing in it: a sign of life, never anything to pass on. */
+function isEmpty(data: RawData): boolean {
+  if (Array.isArray(data)) return data.every((part) => part.length === 0);
+  return data.byteLength === 0;
+}
+
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
 
 /**
@@ -183,6 +191,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       return;
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
+      watch(ws);
       if (path === '/node') nodeConnected(ws);
       else if (route) {
         bump(perAddress, address, 1);
@@ -192,7 +201,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     });
   });
 
-  // A dead peer is noticed within two heartbeats.
+  // A dead peer is noticed within two heartbeats. Anything a peer sends counts as a sign
+  // of life, not only a pong: some proxies (Cloudflare's tunnels among them) never pass a
+  // pong back, so peers behind one send an empty frame now and then instead.
   const alive = new WeakMap<WebSocket, boolean>();
   const heartbeat = setInterval(() => {
     for (const ws of wss.clients) {
@@ -203,11 +214,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       alive.set(ws, false);
       ws.ping();
     }
-  }, HEARTBEAT_MS);
-  wss.on('connection', (ws: WebSocket) => {
+  }, options.heartbeatMs ?? HEARTBEAT_MS);
+  // Sockets come from handleUpgrade, which never emits 'connection', so each is watched here.
+  function watch(ws: WebSocket): void {
     alive.set(ws, true);
     ws.on('pong', () => alive.set(ws, true));
-  });
+    ws.on('message', () => alive.set(ws, true));
+  }
 
   function nodeConnected(ws: WebSocket): void {
     const nonce = randomBytes(24).toString('base64url');
@@ -287,7 +300,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     waiting.set(stream, entry);
     // What the client says before the node joins is kept, a little of it.
     client.on('message', (data) => {
-      if (!waiting.has(stream)) return;
+      if (!waiting.has(stream) || isEmpty(data)) return;
       if (entry.frames.length >= MAX_WAITING_FRAMES) client.close(RELAY_CLOSE.busy, 'Too much before the computer answered.');
       else entry.frames.push(data);
     });
@@ -405,10 +418,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     const client = entry.client;
     if (!client) return ws.close();
     entry.opened();
-    client.removeAllListeners('message');
     for (const frame of entry.frames) ws.send(frame, { binary: true });
-    client.on('message', (data, isBinary) => ws.readyState === ws.OPEN && ws.send(data, { binary: isBinary }));
-    ws.on('message', (data, isBinary) => client.readyState === client.OPEN && client.send(data, { binary: isBinary }));
+    entry.frames = [];
+    // Empty frames only keep a peer's own hop alive; they go no further.
+    client.on('message', (data, isBinary) => !isEmpty(data) && ws.readyState === ws.OPEN && ws.send(data, { binary: isBinary }));
+    ws.on('message', (data, isBinary) => !isEmpty(data) && client.readyState === client.OPEN && client.send(data, { binary: isBinary }));
     let ended = false;
     const end = (code?: number, reason?: Buffer) => {
       if (ended) return;
@@ -458,7 +472,8 @@ function serveFile(webDir: string, request: IncomingMessage, response: ServerRes
       "style-src 'self'",
       "font-src 'self'",
       "img-src 'self' data:",
-      `connect-src 'self' ${secure ? 'wss' : 'ws'}://${host} wss://${host}`,
+      // The app asks a preview's address whether it answers before framing it.
+      `connect-src 'self' ${secure ? 'wss' : 'ws'}://${host} wss://${host} ${secure ? 'https' : 'http'}://*.${host}`,
       // Previews, each on an address of its own under the relay's name.
       `frame-src ${secure ? 'https' : 'http'}://*.${host}`,
       "manifest-src 'self'",

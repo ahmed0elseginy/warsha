@@ -23,6 +23,11 @@ const REFUSED = 4403;
 /** Relayed connections open at once. More are turned away until some end. */
 const MAX_STREAMS = 64;
 /** A relayed client must finish the encrypted handshake within this. Sign-in has its own limit. */
+/**
+ * How often an empty frame goes to the relay on each link. The relay counts it as a sign
+ * of life and passes it nowhere; a proxy in front of the relay may swallow pongs.
+ */
+export const KEEPALIVE_MS = 20_000;
 const HANDSHAKE_MS = 10_000;
 const MAX_DELAY_MS = 60_000;
 const REFUSED_DELAY_MS = 5 * 60_000;
@@ -133,6 +138,7 @@ export class RelayLink {
     this.setState({ state: 'connecting', reason: this.current.state === 'connecting' ? this.current.reason : null });
     const control = new WebSocket(relaySocket(url, '/node'), { handshakeTimeout: 10_000 });
     this.control = control;
+    keepAlive(control);
     let refusedReason: string | null = null;
     control.on('message', (data, isBinary) => {
       if (isBinary || this.control !== control) return;
@@ -247,6 +253,7 @@ export class RelayLink {
   private accept(url: string, stream: string): void {
     if (this.streams.size >= MAX_STREAMS) return;
     const remote = new WebSocket(relaySocket(url, `/accept/${stream}`), { handshakeTimeout: 10_000 });
+    keepAlive(remote);
     let local: WebSocket | null = null;
     let cipher: TunnelCipher | null = null;
     let inbound: Promise<void> = Promise.resolve();
@@ -270,6 +277,7 @@ export class RelayLink {
     remote.on('close', end);
     remote.on('message', (data: RawData, isBinary) => {
       if (!isBinary) return end();
+      if (Buffer.isBuffer(data) && data.length === 0) return;
       const frame = new Uint8Array(Buffer.isBuffer(data) ? data : Buffer.concat(data as Buffer[]));
       inbound = inbound.then(async () => {
         if (ended) return;
@@ -308,4 +316,11 @@ export class RelayLink {
       socket.on('error', end);
     };
   }
+}
+
+/** Sends an empty frame on a relay link every so often, for as long as it is open. */
+function keepAlive(socket: WebSocket): void {
+  const timer = setInterval(() => socket.readyState === WebSocket.OPEN && socket.send(Buffer.alloc(0), { binary: true }), KEEPALIVE_MS);
+  timer.unref();
+  socket.once('close', () => clearInterval(timer));
 }

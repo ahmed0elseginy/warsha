@@ -145,6 +145,9 @@ export async function relaySocketUrl(target: RelayTarget): Promise<string> {
  * Looks like a browser WebSocket to the connection code, but talks to the node through a
  * relay, encrypted end to end. It is open only once the node has proved its key.
  */
+/** How often an encrypted socket sends the relay an empty frame. */
+const KEEPALIVE_MS = 20_000;
+
 export class EncryptedSocket {
   static readonly CONNECTING = 0;
   static readonly OPEN = 1;
@@ -160,6 +163,7 @@ export class EncryptedSocket {
   /** Frames are opened one at a time, in order. */
   private chain: Promise<void> = Promise.resolve();
   private sending: Promise<void> = Promise.resolve();
+  private keepAlive: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly target: RelayTarget) {
     void this.start();
@@ -179,9 +183,15 @@ export class EncryptedSocket {
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => ws.send(handshake.hello);
+    ws.onopen = () => {
+      ws.send(handshake.hello);
+      // An empty frame now and then tells the relay this side is still here, even behind
+      // a proxy that swallows pongs. The relay passes it nowhere.
+      this.keepAlive = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(new Uint8Array(0)), KEEPALIVE_MS);
+    };
     ws.onmessage = (event: MessageEvent) => {
       const frame = new Uint8Array(event.data as ArrayBuffer);
+      if (frame.length === 0) return;
       this.chain = this.chain.then(async () => {
         if (this.readyState === EncryptedSocket.CLOSED) return;
         try {
@@ -221,6 +231,8 @@ export class EncryptedSocket {
   private end(code: number, reason: string): void {
     if (this.readyState === EncryptedSocket.CLOSED) return;
     this.readyState = EncryptedSocket.CLOSED;
+    if (this.keepAlive) clearInterval(this.keepAlive);
+    this.keepAlive = null;
     const ws = this.ws;
     this.ws = null;
     if (ws && ws.readyState <= WebSocket.OPEN) ws.close();

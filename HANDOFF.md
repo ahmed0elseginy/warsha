@@ -362,7 +362,14 @@ after this one (not built yet).
   share-link pages. Chat, code, commands and sign-in pass it encrypted end to end. The
   owner runs the relay.
 - The relay needs a domain name with a wildcard (`*.relay.example.org`) for previews, and
-  a certificate that covers it. Without the wildcard everything else works.
+  a certificate that covers it. Without the wildcard everything else works, and Previews
+  says so: before framing a dev server or making a share link through a relay, the app
+  checks that the preview's address answers, and explains instead of showing a blank box.
+- Signs of life: the relay cuts a peer that shows none for two heartbeats (25 s each).
+  Any frame counts, not only a pong, and the node and phones send an empty frame every
+  20 s, which the relay passes nowhere. Cloudflare's tunnels never pass a pong back.
+  Until 2026-12-12 the relay never watched its sockets at all (handleUpgrade emits no
+  `connection`), so it dropped every peer about every 50 s; the trial found it.
 - Previews' own WebSockets (live reload) do not pass the relay yet.
 - Share links and relay previews live in the node's memory: a restart ends them.
 - The waiting cap per computer (16) can still be filled by strangers who know a computer's

@@ -8,14 +8,14 @@ import {
   startClientHandshake,
   type RelayTarget,
 } from '@warsha/client-runtime';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { createServer as createPlainServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { PassThrough, Writable } from 'node:stream';
 import { RelayPreviews } from '../src/network/relayPreviews.js';
 import { describe, expect, it } from 'vitest';
 import { WebSocket as RawSocket } from 'ws';
-import { addressKey, startRelay, type Relay } from '../../relay/src/relay.js';
+import { addressKey, registerChallenge, startRelay, type Relay } from '../../relay/src/relay.js';
 import { readLocalIdentity } from '../src/localClient.js';
 import { startNode, type RunningNode } from '../src/node.js';
 import { onCleanup, tempDir, waitFor } from './helpers.js';
@@ -180,6 +180,68 @@ describe('relay limits', () => {
       extra.once('error', () => undefined);
     });
     expect(refused).toBe('429');
+  });
+});
+
+describe('signs of life through a proxy that swallows pongs', () => {
+  /** A raw node; without `pong` it never answers a ping, as one behind such a proxy looks to the relay. */
+  async function rawNode(port: number, beat: boolean, pong = false): Promise<{ socket: RawSocket; route: string; streams: string[] }> {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const key = String(publicKey.export({ format: 'jwk' }).x);
+    const socket = new RawSocket(`ws://127.0.0.1:${port}/node`, { autoPong: pong });
+    onCleanup(() => socket.terminate());
+    const streams: string[] = [];
+    const route = await new Promise<string>((done, fail) => {
+      socket.on('message', (data) => {
+        const message = JSON.parse((data as Buffer).toString()) as { t: string; nonce?: string; route?: string; stream?: string };
+        if (message.t === 'challenge') {
+          const signature = sign(null, registerChallenge(String(message.nonce)), privateKey).toString('base64url');
+          socket.send(JSON.stringify({ t: 'register', key, signature, secret: SECRET }));
+        } else if (message.t === 'registered') done(String(message.route));
+        else if (message.t === 'incoming') streams.push(String(message.stream));
+      });
+      socket.once('error', fail);
+    });
+    if (beat) {
+      const timer = setInterval(() => socket.readyState === RawSocket.OPEN && socket.send(Buffer.alloc(0)), 30);
+      onCleanup(() => clearInterval(timer));
+    }
+    return { socket, route, streams };
+  }
+
+  it('keeps a peer that answers pings or sends empty frames, drops a silent one, and passes no empty frame on', async () => {
+    const started = await startRelay({ port: 0, host: '127.0.0.1', secret: SECRET, webDir: tempDir(), heartbeatMs: 100 });
+    onCleanup(() => started.close());
+    const silent = await rawNode(started.port, false);
+    const beating = await rawNode(started.port, true);
+    // An ordinary peer, answering pings and saying nothing else, stays too.
+    const answering = await rawNode(started.port, false, true);
+    const silentClosed = new Promise<void>((done) => silent.socket.once('close', () => done()));
+
+    const client = new RawSocket(`ws://127.0.0.1:${started.port}/c/${beating.route}`, { autoPong: false });
+    onCleanup(() => client.terminate());
+    await new Promise<void>((done) => client.once('open', () => done()));
+    client.send(Buffer.alloc(0));
+    client.send(Buffer.from('before'));
+    await waitFor(() => beating.streams.length === 1, 'the relay to announce the client');
+    const accepted = new RawSocket(`ws://127.0.0.1:${started.port}/accept/${beating.streams[0]}`, { autoPong: false });
+    onCleanup(() => accepted.terminate());
+    const got: string[] = [];
+    accepted.on('message', (data) => got.push((data as Buffer).toString()));
+    await new Promise<void>((done) => accepted.once('open', () => done()));
+    const beats = setInterval(() => {
+      for (const socket of [client, accepted]) if (socket.readyState === RawSocket.OPEN) socket.send(Buffer.alloc(0));
+    }, 30);
+    onCleanup(() => clearInterval(beats));
+    client.send(Buffer.from('after'));
+
+    await silentClosed;
+    await new Promise((done) => setTimeout(done, 400));
+    expect(beating.socket.readyState).toBe(RawSocket.OPEN);
+    expect(answering.socket.readyState).toBe(RawSocket.OPEN);
+    expect(client.readyState).toBe(RawSocket.OPEN);
+    expect(accepted.readyState).toBe(RawSocket.OPEN);
+    expect(got).toEqual(['before', 'after']);
   });
 });
 
