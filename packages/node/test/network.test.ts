@@ -13,7 +13,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect as netConnect } from 'node:net';
 import { createServer as createPlainServer } from 'node:http';
-import { WebSocket as RawSocket } from 'ws';
+import { WebSocket as RawSocket, WebSocketServer } from 'ws';
 import { readLocalIdentity } from '../src/localClient.js';
 import { startNode, type RunningNode } from '../src/node.js';
 
@@ -343,6 +343,8 @@ describe('port forwards', () => {
     await expect(forwards.open({ port: 9229, process: 'node', blocked: 'debugger' }, 'a', '127.0.0.1')).rejects.toThrow(/never/);
 
     const dev = createPlainServer((_req, res) => res.end('ok'));
+    const wss = new WebSocketServer({ server: dev });
+    onCleanup(() => new Promise<void>((r) => wss.close(() => r())));
     await new Promise<void>((r) => dev.listen(0, '127.0.0.1', r));
     onCleanup(() => new Promise<void>((r) => dev.close(() => r())));
     const target = { port: (dev.address() as AddressInfo).port, process: 'node', blocked: null };
@@ -357,7 +359,17 @@ describe('port forwards', () => {
     expect(a.port).toBe(b.port);
     expect(a.cookie).not.toBe(b.cookie);
 
+    // A live WebSocket of device a, through the forward.
+    const socket = new RawSocket(`wss://127.0.0.1:${a.port}/`, { ca: tls.caPem, headers: { cookie: a.cookie } });
+    socket.on('error', () => undefined);
+    await new Promise<void>((done, fail) => {
+      socket.once('open', () => done());
+      socket.once('close', () => fail(new Error('the socket did not open')));
+    });
+    const ended = new Promise<void>((done) => socket.once('close', () => done()));
+
     await forwards.revoke('a');
+    await ended;
     expect((await get(a.port, '/', tls.caPem, a.cookie)).status).toBe(403);
     expect((await get(b.port, '/', tls.caPem, b.cookie)).status).toBe(200);
     await forwards.revoke('b');

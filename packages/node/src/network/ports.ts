@@ -166,6 +166,9 @@ interface Forward {
   sessions: Map<string, { clientId: string; until: number }>;
   /** One-time keys in links not yet opened, each for one device. */
   exchanges: Map<string, { clientId: string; until: number }>;
+  /** WebSockets passed through, with the device each belongs to. The HTTP server forgets
+   *  a socket once it is upgraded, so these are ended here. */
+  tunnels: Set<{ clientId: string; end: () => void }>;
   expires: number;
 }
 
@@ -246,6 +249,7 @@ export class PortForwards {
     this.forwards.delete(target);
     const closed = new Promise<void>((resolve) => forward.server.close(() => resolve()));
     forward.server.closeAllConnections();
+    for (const tunnel of forward.tunnels) tunnel.end();
     await closed;
   }
 
@@ -256,7 +260,10 @@ export class PortForwards {
       for (const [key, offer] of forward.exchanges) if (offer.clientId === clientId) forward.exchanges.delete(key);
       if (forward.sessions.size === 0 && forward.exchanges.size === 0) await this.close(forward.target);
       // Drop the revoked device's open requests and sockets. Other devices reconnect with their own cookie.
-      else if (held) forward.server.closeAllConnections();
+      else if (held) {
+        forward.server.closeAllConnections();
+        for (const tunnel of forward.tunnels) if (tunnel.clientId === clientId) tunnel.end();
+      }
     }
   }
 
@@ -277,15 +284,17 @@ export class PortForwards {
       port: 0,
       sessions: new Map(),
       exchanges: new Map(),
+      tunnels: new Set(),
       expires: this.now() + SESSION_MS,
     };
 
-    const admitted = (request: IncomingMessage): boolean => {
-      if (forward.expires < this.now() || !this.hostAllowed(request, forward.port)) return false;
+    /** The device a request comes from, if it holds a live cookie for this forward. */
+    const admitted = (request: IncomingMessage): string | null => {
+      if (forward.expires < this.now() || !this.hostAllowed(request, forward.port)) return null;
       const held = cookieOf(request, cookie);
-      if (held === null) return false;
-      for (const [key, session] of forward.sessions) if (same(held, key)) return session.until >= this.now();
-      return false;
+      if (held === null) return null;
+      for (const [key, session] of forward.sessions) if (same(held, key)) return session.until >= this.now() ? session.clientId : null;
+      return null;
     };
 
     forward.server.on('request', (request: IncomingMessage, response: ServerResponse) => {
@@ -319,7 +328,7 @@ export class PortForwards {
           return;
         }
       }
-      if (!admitted(request)) {
+      if (admitted(request) === null) {
         response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end('This preview is not open for this browser. Open it again from Warsha.\n');
         return;
       }
@@ -353,10 +362,20 @@ export class PortForwards {
 
     // Live reload and other WebSockets of the dev server.
     forward.server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-      if (!admitted(request)) {
+      const clientId = admitted(request);
+      if (clientId === null) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return;
       }
+      const tunnel = {
+        clientId,
+        end: () => {
+          socket.destroy();
+          upstream.destroy();
+        },
+      };
+      forward.tunnels.add(tunnel);
+      socket.on('close', () => forward.tunnels.delete(tunnel));
       const upstream: Socket = connect(target, '127.0.0.1', () => {
         const lines = Object.entries(forwardHeaders(request, target)).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => `${k}: ${x}`) : [`${k}: ${v}`]));
         upstream.write(`${request.method} ${request.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`);
