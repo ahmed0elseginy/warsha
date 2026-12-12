@@ -39,14 +39,14 @@ export function Shell() {
   const active = (projects ?? []).filter((p) => p.status !== 'archived');
 
   const item = (key: Section, icon: IconName, count?: number, urgent = false) => (
-    <Link to={PATHS[key]} params={{ projectId: id }} className={section === key ? 'on' : ''} aria-current={section === key ? 'page' : undefined}>
+    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key ? 'on' : ''} aria-current={section === key ? 'page' : undefined}>
       <Icon name={icon} />
       {t(`nav.${key}`)}
       {count ? <span className={urgent ? 'count' : 'num'}>{count}</span> : null}
     </Link>
   );
   const tab = (key: Section, icon: IconName, dot = 0) => (
-    <Link to={PATHS[key]} params={{ projectId: id }} className={section === key || (key === 'more' && ['agents', 'questions', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
+    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
       <Icon name={icon} />
       {t(`nav.${key}`)}
       {dot > 0 ? <span className="dotn">{dot}</span> : null}
