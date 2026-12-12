@@ -69,12 +69,32 @@ export function kindOf(raw: string): Kind {
   return 'public';
 }
 
+/**
+ * One spelling per address, to compare them: dotted IPv4 for IPv4 and for IPv6 forms that
+ * carry an IPv4 address (mapped, compatible, NAT64, 6to4), full hex for the rest.
+ */
+export function canonical(raw: string): string {
+  const address = raw.toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  if (isIP(address) === 4) return address.split('.').map(Number).join('.');
+  const b = isIP(address) === 6 ? v6Bytes(address) : null;
+  if (!b) return address;
+  const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
+  const v4 = (bytes: number[]) => bytes.join('.');
+  if (zero(0, 10) && b[10] === 0xff && b[11] === 0xff) return v4(b.slice(12));
+  if (zero(0, 12) && !(zero(12, 15) && (b[15] === 0 || b[15] === 1))) return v4(b.slice(12));
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zero(4, 12)) return v4(b.slice(12));
+  if (b[0] === 0x20 && b[1] === 0x02) return v4(b.slice(2, 6));
+  const groups: string[] = [];
+  for (let i = 0; i < 16; i += 2) groups.push(((b[i]! << 8) | b[i + 1]!).toString(16));
+  return groups.join(':');
+}
+
 const ownAddresses = (): Set<string> =>
   new Set(
     Object.values(networkInterfaces())
       .flat()
       .filter((entry) => entry !== undefined)
-      .map((entry) => entry.address.toLowerCase()),
+      .map((entry) => canonical(entry.address)),
   );
 
 /**
@@ -88,6 +108,7 @@ const ownAddresses = (): Set<string> =>
 export function hostDecider(
   devPorts: () => Promise<ReadonlySet<number>>,
   resolve: (host: string) => Promise<string[]> = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address),
+  ownList: () => Set<string> = ownAddresses,
 ): Decide {
   let ports: { at: number; set: Promise<ReadonlySet<number>> } | null = null;
   const currentPorts = () => {
@@ -109,8 +130,9 @@ export function hostDecider(
       }
     }
     if (addresses.length === 0) return { ok: false, reason: `${host} could not be found.` };
-    const own = ownAddresses();
-    const kinds = addresses.map((a) => (own.has(a.toLowerCase()) && kindOf(a) !== 'never' ? 'loopback' : kindOf(a)));
+    const own = new Set([...ownList()].map(canonical));
+    // This computer's own addresses, however written, count as this computer.
+    const kinds = addresses.map((a) => (own.has(canonical(a)) && kindOf(a) !== 'never' ? 'loopback' : kindOf(a)));
     if (kinds.includes('never')) return { ok: false, reason: `${shown} is a reserved address, which the agent browser never opens.` };
     if (kinds.includes('link-local')) return { ok: false, reason: `${shown} is a link-local address, which the agent browser never opens.` };
     if (kinds.includes('private')) return { ok: false, reason: `${shown} is on a private network, which the agent browser never opens.` };

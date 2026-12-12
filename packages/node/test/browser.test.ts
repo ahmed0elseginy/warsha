@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AgentBrowsers, webAddress, type BrowserView } from '../src/browser/agentBrowser.js';
 import { findBrowser } from '../src/browser/findBrowser.js';
-import { hostDecider, kindOf } from '../src/browser/guard.js';
+import { networkInterfaces } from 'node:os';
+import { canonical, hostDecider, kindOf } from '../src/browser/guard.js';
 import { onCleanup, tempDir, waitFor } from './helpers.js';
 
 const PAGE = `<!doctype html><title>Checkout</title>
@@ -101,6 +102,32 @@ describe('the agent browser', () => {
     expect(kinds(['169.254.169.254', 'fe80::1', '::ffff:a9fe:a9fe', '64:ff9b::a9fe:a9fe'])).toEqual(Array(4).fill('link-local'));
     expect(kinds(['0.0.0.0', '::', 'ff02::1', '224.0.0.1', '255.255.255.255', 'not-an-address', '2001:db8::1', '2001::1'])).toEqual(Array(8).fill('never'));
     expect(kinds(['93.184.216.34', '2606:4700::1'])).toEqual(['public', 'public']);
+  });
+
+  it('writes every form of one address the same way', () => {
+    for (const form of ['203.0.113.5', '::ffff:203.0.113.5', '::ffff:cb00:7105', '0:0:0:0:0:ffff:cb00:7105', '::203.0.113.5', '64:ff9b::cb00:7105', '2002:cb00:7105::1', '[::FFFF:203.0.113.5]']) {
+      expect(canonical(form)).toBe('203.0.113.5');
+    }
+    expect(canonical('2001:DB8::1')).toBe(canonical('2001:0db8:0:0:0:0:0:1'));
+  });
+
+  it('treats this computer\'s own address as this computer, in any form', async () => {
+    const own = Object.values(networkInterfaces())
+      .flat()
+      .find((entry) => entry && entry.family === 'IPv4' && !entry.internal);
+    if (!own) return;
+    const decide = hostDecider(() => Promise.resolve(new Set([5173])));
+    // Refused either way: as a private address, or as a port here that is no dev server.
+    expect(await decide(`::ffff:${own.address}`, 9222)).toMatchObject({ ok: false });
+    expect(await decide(own.address, 9222)).toMatchObject({ ok: false });
+
+    // A computer with a public address: that address, in any form, is this computer.
+    const server = hostDecider(() => Promise.resolve(new Set([5173])), undefined, () => new Set(['203.0.113.5']));
+    for (const form of ['203.0.113.5', '::ffff:203.0.113.5', '::ffff:cb00:7105', '64:ff9b::cb00:7105', '2002:cb00:7105::']) {
+      expect(await server(form, 9222)).toMatchObject({ ok: false, reason: expect.stringMatching(/dev servers/) as unknown });
+    }
+    expect(await server('::ffff:203.0.113.5', 5173)).toMatchObject({ ok: true });
+    expect(await server('203.0.113.6', 9222)).toMatchObject({ ok: true });
   });
 
   it('opens the internet and this computer\'s dev servers only, at the address it checked', async () => {
