@@ -306,6 +306,18 @@ describe('relay previews, kept in check', () => {
     expect((await ask(previews, new URL('/', again.url).toString())).status).toBe(404);
   });
 
+  it('does not let a request in when Stop comes while the port is being checked', async () => {
+    let clock = 1_000_000;
+    let release!: (ok: boolean) => void;
+    const previews = new RelayPreviews(() => new Promise<boolean>((r) => (release = r)), () => clock);
+    const { url } = previews.open(target, 'phone', 'https://relay.example.org', ROUTE);
+    clock += 10_000;
+    const pending = ask(previews, url);
+    previews.closePort(target.port);
+    release(true);
+    expect((await pending).status).toBe(404);
+  });
+
   it('keeps at most 64 browsers per share link, the newest', async () => {
     const previews = new RelayPreviews();
     const share = previews.share(target, 15, 'https://relay.example.org', ROUTE);

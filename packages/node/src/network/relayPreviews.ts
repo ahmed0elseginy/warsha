@@ -195,16 +195,19 @@ export class RelayPreviews {
     if (!preview) return deny(404, 'There is no such preview, or it was closed.');
     const cookie = `__warsha_${preview.id}`;
     const url = new URL(request.url, 'https://preview.invalid');
-    const now = this.now();
-
     // The port may have been closed and taken by something else since the link was made.
-    if (now - preview.checkedAt > CHECK_MS) {
-      if (!(await this.allowed(preview.target))) {
+    if (this.now() - preview.checkedAt > CHECK_MS) {
+      const allowed = await this.allowed(preview.target);
+      // Stop, leaving the relay or the port's end may have come while asking.
+      if (this.previews.get(preview.target) !== preview) return deny(404, 'There is no such preview, or it was closed.');
+      if (!allowed) {
         this.previews.delete(preview.target);
         return deny(410, `Port ${preview.target} is no longer one of your projects' dev servers. Open it again from Warsha.`);
       }
       preview.checkedAt = this.now();
     }
+    // Read after the wait, and every check below runs with no wait between it and the answer.
+    const now = this.now();
 
     const admit = (clientId: string | null, shareId: string | null): void => {
       const session = randomBytes(24).toString('base64url');
