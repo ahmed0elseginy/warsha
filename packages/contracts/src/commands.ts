@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { projectDomainCommands } from './domain.js';
-import { Id, ProjectName, Stages, Timestamp } from './events.js';
+import { Id, Notifications, ProjectName, Stages, Timestamp } from './events.js';
 import { ClientScope } from './scopes.js';
 
 const Empty = z.object({});
@@ -44,6 +44,31 @@ export const commandDefs = {
     target: 'node',
     scope: 'operate',
     payload: z.object({ clientId: Id }),
+    result: Empty,
+  },
+  'network.set': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ lan: z.boolean() }),
+    result: Empty,
+  },
+  'notifications.set': {
+    target: 'node',
+    scope: 'operate',
+    payload: Notifications.partial(),
+    result: Empty,
+  },
+  /** The device that sends it receives push notifications at this address. */
+  'push.subscribe': {
+    target: 'node',
+    scope: 'answer',
+    payload: z.object({ endpoint: z.url().max(1024), p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(64) }),
+    result: Empty,
+  },
+  'push.unsubscribe': {
+    target: 'node',
+    scope: 'view',
+    payload: Empty,
     result: Empty,
   },
   ...projectDomainCommands,

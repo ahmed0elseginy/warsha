@@ -463,6 +463,32 @@ export const queryDefs = {
       expiresAt: Timestamp.nullable(),
     }),
   },
+  /** How phones on the same network reach this node, when that is turned on. */
+  'node.network': {
+    scope: 'view',
+    payload: z.object({}),
+    result: z.object({
+      lan: z.boolean(),
+      /** Listening now. False while it starts, or when it could not. */
+      running: z.boolean(),
+      port: z.number().int().nullable(),
+      addresses: z.array(z.string()),
+      /** The node's own certificate authority, which a phone installs once. */
+      caName: z.string().nullable(),
+      caFingerprint: z.string().nullable(),
+      problem: z.string().nullable(),
+    }),
+  },
+  'push.config': {
+    scope: 'view',
+    payload: z.object({}),
+    result: z.object({
+      /** The node's VAPID key, for the browser's push subscription. */
+      publicKey: z.string(),
+      /** Whether the asking device has a subscription. */
+      subscribed: z.boolean(),
+    }),
+  },
   'thread.items': {
     scope: 'view',
     payload: z.object({ projectId: Id, threadId: Id, limit: z.number().int().min(1).max(1000).default(300) }),

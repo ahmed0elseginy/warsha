@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import {
@@ -15,10 +15,13 @@ import { newNonce } from './auth.js';
 import type { AuthedClient, NodeCore, Sink } from './core.js';
 import { errorMessage } from './health.js';
 import { handleToolRequest, TOOL_PATH } from './toolServer.js';
+import { startLanServer, type LanServer } from './network/lan.js';
+import { serveSetup, TRUST_PROBE, TRUST_PROBE_PATH } from './network/setup.js';
+import type { NodeTls } from './network/tls.js';
 import { PREVIEW_PREFIX } from './previews.js';
 import { DEFAULT_WEB_DIR, serveWebFile } from './webFiles.js';
 
-/** Until network access is built (stage 8), the node listens on this machine only. */
+/** The main port listens on this machine only. Phones on the network use a port of their own. */
 const HOST = '127.0.0.1';
 const AUTH_TIMEOUT_MS = 10_000;
 const MAX_PAIR_ATTEMPTS = 5;
@@ -39,11 +42,18 @@ export interface ApiServerOptions {
 
 export interface ApiServer {
   port: number;
+  /** Opens the network port with this certificate. */
+  startLan(port: number, tls: NodeTls): Promise<number>;
+  /** New addresses: a new certificate, same port. */
+  setLanTls(tls: NodeTls): void;
+  stopLan(): Promise<void>;
   close(): Promise<void>;
 }
 
 interface Connection {
   ws: WebSocket;
+  /** Came in over the network port rather than this machine's own. */
+  overNetwork: boolean;
   nonce: string;
   client: AuthedClient | null;
   subscriptions: Map<Topic, () => void>;
@@ -65,14 +75,25 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const connections = new Set<Connection>();
   let port = options.port;
 
-  const http: Server = createServer((request, response) => {
+  let lan: { server: LanServer; port: number; tls: NodeTls } | null = null;
+
+  const http: Server = createServer((request, response) => handleRequest(request, response, false));
+
+  /** `secure` is true for the network port's HTTPS side. */
+  function handleRequest(request: IncomingMessage, response: ServerResponse, secure: boolean): void {
     const path = (request.url ?? '').split('?')[0] ?? '';
+    // The setup page on plain HTTP loads this to learn whether the phone trusts the node.
+    if (secure && path === TRUST_PROBE_PATH && hostAllowed(request)) {
+      response.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store', 'cross-origin-resource-policy': 'cross-origin' }).end(TRUST_PROBE);
+      return;
+    }
     // A previewed page runs as an origin of its own, so what it loads says "Origin: null".
     if (path.startsWith(PREVIEW_PREFIX) && hostAllowed(request) && [undefined, 'null', ...origins()].includes(request.headers.origin)) {
       core.previews.serve(request, response);
       return;
     }
-    if (path === TOOL_PATH && allowed(request)) {
+    // Agents run on this machine: the tool server is never reachable from the network.
+    if (path === TOOL_PATH && !secure && allowed(request)) {
       handleToolRequest(core, request, response).catch((error: unknown) => {
         log(`Tool request failed: ${errorMessage(error)}`);
         if (!response.headersSent) response.writeHead(500);
@@ -84,14 +105,16 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       response.writeHead(403, { 'content-type': 'text/plain' }).end('Forbidden\n');
       return;
     }
-    serveWebFile(options.webDir ?? DEFAULT_WEB_DIR, request, response, request.headers.host ?? '');
-  });
+    serveWebFile(options.webDir ?? DEFAULT_WEB_DIR, request, response, request.headers.host ?? '', secure);
+  }
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
 
   // A page on another site can open a WebSocket to localhost, and a hostile DNS name can
   // point at it. Both are refused before the upgrade.
-  const hosts = (): string[] => [`127.0.0.1:${port}`, `localhost:${port}`];
-  const origins = (): string[] => hosts().map((host) => `http://${host}`);
+  const loopbackHosts = (): string[] => [`127.0.0.1:${port}`, `localhost:${port}`];
+  const lanHosts = (): string[] => (lan ? ['127.0.0.1', 'localhost', ...lan.tls.addresses].map((a) => `${a}:${lan!.port}`) : []);
+  const hosts = (): string[] => [...loopbackHosts(), ...lanHosts()];
+  const origins = (): string[] => [...loopbackHosts().map((h) => `http://${h}`), ...lanHosts().map((h) => `https://${h}`)];
   function hostAllowed(request: IncomingMessage): boolean {
     return hosts().includes(request.headers.host ?? '');
   }
@@ -101,14 +124,16 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     return origin === undefined || origins().includes(origin);
   }
 
-  http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+  function handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
     const path = (request.url ?? '').split('?')[0];
     if (path !== WS_PATH || !allowed(request)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    wss.handleUpgrade(request, socket, head, (ws) => accept(ws));
-  });
+    const overNetwork = (request.socket as { encrypted?: boolean }).encrypted === true;
+    wss.handleUpgrade(request, socket, head, (ws) => accept(ws, overNetwork));
+  }
+  http.on('upgrade', handleUpgrade);
 
   function send(connection: Connection, message: ServerMessage): void {
     if (connection.ws.readyState === connection.ws.OPEN) connection.ws.send(JSON.stringify(message));
@@ -119,9 +144,10 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     if (closeCode !== null) connection.ws.close(closeCode);
   }
 
-  function accept(ws: WebSocket): void {
+  function accept(ws: WebSocket, overNetwork: boolean): void {
     const connection: Connection = {
       ws,
+      overNetwork,
       nonce: newNonce(),
       client: null,
       subscriptions: new Map(),
@@ -311,10 +337,39 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   core.health.report('api', { state: 'ok' });
   core.toolUrl = `http://${HOST}:${port}${TOOL_PATH}`;
 
+  async function stopLan(): Promise<void> {
+    if (!lan) return;
+    const { server } = lan;
+    lan = null;
+    // A device connected over the network loses the connection at once.
+    for (const connection of connections) if (connection.overNetwork) connection.ws.terminate();
+    await server.close();
+  }
+
   return {
     port,
+    async startLan(lanPort, tls) {
+      if (lan) return lan.port;
+      const server = await startLanServer(lanPort, tls, {
+        request: (request, response) => handleRequest(request, response, true),
+        upgrade: handleUpgrade,
+        setup: (request, response) => {
+          if (!lan) return void response.writeHead(503).end();
+          serveSetup(request, response, { port: lan.port, tls: lan.tls }, lanHosts().includes(request.headers.host ?? ''));
+        },
+      });
+      lan = { server, port: server.port, tls };
+      return server.port;
+    },
+    setLanTls(tls) {
+      if (!lan) return;
+      lan.server.setTls(tls);
+      lan.tls = tls;
+    },
+    stopLan,
     async close() {
       clearInterval(heartbeat);
+      await stopLan();
       stopRevokedListener();
       for (const connection of connections) connection.ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));

@@ -4,19 +4,25 @@ import { errorMessage, type HealthRegistry } from './health.js';
 import { files } from './paths.js';
 
 export const DEFAULT_PORT = 4517;
+/** Where phones on the same network reach the node, once the owner allows it. */
+export const DEFAULT_NETWORK_PORT = 4518;
 
 /** The current shape. Secrets never go in this file (plan 3.2). */
 export const Config = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   port: z.number().int().min(1).max(65535),
+  networkPort: z.number().int().min(1).max(65535),
 });
 export type Config = z.infer<typeof Config>;
 
-export const DEFAULT_CONFIG: Config = { version: 1, port: DEFAULT_PORT };
+export const DEFAULT_CONFIG: Config = { version: 2, port: DEFAULT_PORT, networkPort: DEFAULT_NETWORK_PORT };
 
 /** `migrations[n]` turns a version n+1 file into version n+2. Shipped entries are never edited. */
 export type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
-const MIGRATIONS: readonly Migration[] = [];
+const MIGRATIONS: readonly Migration[] = [
+  // Version 2 (stage 8): the network port.
+  (old) => ({ ...old, networkPort: DEFAULT_NETWORK_PORT }),
+];
 
 export interface VersionedFile<T> {
   file: string;

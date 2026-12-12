@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseCommand, type AgentRole, type CommandInput, type CommandResult, type CommandType, type ProjectState } from '@warsha/contracts';
 import { demoAdapter } from '../src/engines/demo.js';
 import { EngineRegistry } from '../src/engines/registry.js';
+import type { SendPush } from '../src/network/push.js';
 import { startNode, type RunningNode } from '../src/node.js';
 import type { ProjectRuntime } from '../src/runtime.js';
 import { onCleanup, tempDir } from './helpers.js';
@@ -51,12 +52,13 @@ const STATIONS: [string, AgentRole, string][] = [
 
 /** A running node with the scripted engine, one project, and optionally a full line of agents. */
 export async function openWorkshop(
-  options: { projectPath?: string; dataDir?: string; staffed?: boolean; minuteMs?: number } = {},
+  options: { projectPath?: string; dataDir?: string; staffed?: boolean; minuteMs?: number; sendPush?: SendPush } = {},
 ): Promise<Workshop> {
   const projectPath = options.projectPath ?? makeRepo();
   const dataDir = options.dataDir ?? tempDir();
   const node = await startNode({ dataDir, port: 0, engines: new EngineRegistry([demoAdapter({ fast: true, script: DEMO_SCRIPT })]),
     minuteMs: options.minuteMs,
+    sendPush: options.sendPush,
   });
   onCleanup(() => node.stop());
   let counter = 0;

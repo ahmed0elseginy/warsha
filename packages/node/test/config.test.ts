@@ -38,9 +38,16 @@ describe('settings file', () => {
     expect(health.snapshot().services[0]?.state).toBe('degraded');
   });
 
+  it('moves a version 1 file forward, adding the network port', () => {
+    const dir = tempDir();
+    writeFileSync(files.config(dir), JSON.stringify({ version: 1, port: 5000 }));
+    expect(loadConfig(dir, new HealthRegistry())).toEqual({ version: 2, port: 5000, networkPort: 4518 });
+    expect(JSON.parse(readFileSync(files.config(dir), 'utf8'))).toEqual({ version: 2, port: 5000, networkPort: 4518 });
+  });
+
   it('stops instead of guessing at a file from a newer build', () => {
     const dir = tempDir();
-    const original = JSON.stringify({ version: 2, port: 5000, somethingNew: true });
+    const original = JSON.stringify({ version: 3, port: 5000, somethingNew: true });
     writeFileSync(files.config(dir), original);
 
     expect(() => loadConfig(dir, new HealthRegistry())).toThrow(NewerVersionError);

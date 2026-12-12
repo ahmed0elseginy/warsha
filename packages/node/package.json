@@ -14,15 +14,21 @@
     }
   },
   "dependencies": {
+    "@peculiar/asn1-schema": "^3.1.0",
+    "@peculiar/asn1-x509": "^3.1.0",
+    "@peculiar/x509": "^3.1.0",
     "@warsha/client-runtime": "0.0.0",
     "@warsha/contracts": "0.0.0",
     "@warsha/model": "0.0.0",
     "better-sqlite3": "^13.2.0",
+    "reflect-metadata": "^0.2.2",
+    "web-push": "^4.0.0",
     "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2"
   }
 }

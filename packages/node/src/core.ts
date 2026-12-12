@@ -32,6 +32,7 @@ import {
   PAIRING_CODE_TTL_MS,
   verifyAuth,
 } from './auth.js';
+import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
 import { HealthRegistry } from './health.js';
@@ -49,7 +50,11 @@ import {
   listClients,
   listLiveLocalClients,
   listProjects,
+  hasPushSubscription,
+  networkSetting,
+  notificationSetting,
   openNodeStore,
+  pushTargets,
   type NodeStore,
 } from './store/nodeStore.js';
 import { openProjectStore } from './store/projectStore.js';
@@ -61,6 +66,18 @@ export interface CoreOptions {
   engines?: EngineRegistry;
   log?: (message: string) => void;
   minuteMs?: number;
+  /** How notices reach a push service. Tests pass their own. */
+  sendPush?: SendPush;
+}
+
+/** What the network side reports for the `node.network` query. Set by the node at start. */
+export interface NetworkStatus {
+  running: boolean;
+  port: number | null;
+  addresses: string[];
+  caName: string | null;
+  caFingerprint: string | null;
+  problem: string | null;
 }
 
 /** A client the node has authenticated on this connection. */
@@ -122,9 +139,16 @@ export class NodeCore {
   private readonly minuteMs: number;
   private readonly sinks = new Map<Topic, Set<Sink>>();
   private readonly revokedListeners = new Set<(clientId: string) => void>();
+  private readonly networkListeners = new Set<(lan: boolean) => void>();
+  /** Set by the node once the network side exists. */
+  networkStatus: () => NetworkStatus = () => ({ running: false, port: null, addresses: [], caName: null, caFingerprint: null, problem: null });
+  private readonly vapid: VapidKeys;
+  private readonly sendPush: SendPush;
   private readonly pairingSecret: string;
   private readonly handlers: NodeHandlers;
   private closed = false;
+  /** Push notices on their way, so tests can wait for them. */
+  private readonly pending = new Set<Promise<void>>();
 
   constructor(options: CoreOptions) {
     this.dataDir = options.dataDir;
@@ -139,6 +163,8 @@ export class NodeCore {
     this.ownerId = this.nodeStore.ownerId;
     this.nodeId = this.metaOrCreate('node_id', randomUUID);
     this.pairingSecret = this.metaOrCreate('pairing_secret', newSecret);
+    this.vapid = JSON.parse(this.metaOrCreate('vapid_keys', () => JSON.stringify(newVapidKeys()))) as VapidKeys;
+    this.sendPush = options.sendPush ?? sendWebPush;
     this.health.report('node-store', { state: 'ok' });
 
     this.handlers = this.createHandlers();
@@ -248,6 +274,16 @@ export class NodeCore {
   isLiveClient(clientId: string, publicKey: string): boolean {
     const row = getClient(this.nodeStore.db, clientId);
     return row !== null && row.revoked_at === null && row.public_key === publicKey;
+  }
+
+  /** Whether phones on the same network may reach the node, as the owner last set it. */
+  get lan(): boolean {
+    return networkSetting(this.nodeStore.db).lan;
+  }
+
+  onNetworkChange(listener: (lan: boolean) => void): () => void {
+    this.networkListeners.add(listener);
+    return () => this.networkListeners.delete(listener);
   }
 
   onClientRevoked(listener: (clientId: string) => void): () => void {
@@ -381,6 +417,33 @@ export class NodeCore {
         return { code, scope: payload.scope, expiresAt };
       },
 
+      'network.set': ({ tx, actor, commandId }, payload) => {
+        if (networkSetting(tx.db).lan !== payload.lan) tx.append('network.set', payload, { actor, commandId });
+        return {};
+      },
+
+      'notifications.set': ({ tx, actor, commandId }, payload) => {
+        const notifications = { ...notificationSetting(tx.db), ...payload };
+        tx.append('notifications.set', { notifications }, { actor, commandId });
+        return {};
+      },
+
+      'push.subscribe': ({ tx, actor, commandId }, payload) => {
+        if (actor.kind !== 'client') throw new CommandRejected('bad_message', 'Only a paired device can receive notifications.');
+        if (!isPushEndpoint(payload.endpoint)) {
+          throw new CommandRejected('bad_message', "That address is not a browser maker's push service.");
+        }
+        tx.append('push.subscribed', { clientId: actor.id, ...payload }, { actor, commandId });
+        return {};
+      },
+
+      'push.unsubscribe': ({ tx, actor, commandId }) => {
+        if (actor.kind === 'client' && hasPushSubscription(tx.db, actor.id)) {
+          tx.append('push.unsubscribed', { clientId: actor.id }, { actor, commandId });
+        }
+        return {};
+      },
+
       'client.revoke': ({ tx, actor, commandId }, payload) => {
         const target = getClient(tx.db, payload.clientId);
         if (!target) throw new CommandRejected('unknown_client', 'There is no such device.');
@@ -431,6 +494,7 @@ export class NodeCore {
         for (const event of events) {
           for (const sink of this.sinks.get(topic) ?? []) sink.event(topic, event);
         }
+        this.notify(projectId, events);
       });
       runtime = new ProjectRuntime({
         projectId,
@@ -465,6 +529,13 @@ export class NodeCore {
     if (!scopeAllows(client.scope, def.scope)) return bad('This device may not read that.');
     const parsed = def.payload.safeParse(payload);
     if (!parsed.success) return bad(z.prettifyError(parsed.error));
+    if (type === 'node.network') {
+      return { ok: true, data: { lan: this.lan, ...this.networkStatus() } };
+    }
+    if (type === 'push.config') {
+      return { ok: true, data: { publicKey: this.vapid.publicKey, subscribed: hasPushSubscription(this.nodeStore.db, client.id) } };
+    }
+    if (!('projectId' in parsed.data)) return bad(`Unknown query "${type}".`);
     const project = getProject(this.nodeStore.db, parsed.data.projectId);
     if (!project || project.status !== 'ready') return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
     const runtime = this.runtime(project.id);
@@ -486,10 +557,46 @@ export class NodeCore {
     return bad(`Unknown query "${type}".`);
   }
 
+  /** Sends push notices for what happened, to every device that may still hear of it. */
+  private notify(projectId: string, events: readonly AnyEvent[]): void {
+    const runtime = this.runtimes.get(projectId);
+    const project = getProject(this.nodeStore.db, projectId);
+    if (!runtime || !project) return;
+    const wanted = notificationSetting(this.nodeStore.db);
+    const notices = events.map((event) => noticeFor(event, runtime.state, project.name)).filter((n) => n !== null && wanted[n.kind]);
+    if (notices.length === 0) return;
+    const targets = pushTargets(this.nodeStore.db);
+    for (const notice of notices) {
+      const payload = JSON.stringify({ title: notice!.title, body: notice!.body, route: notice!.route, tag: notice!.tag });
+      for (const target of targets) {
+        this.track(
+          this.sendPush(target, payload, this.vapid).then(
+            ({ gone }) => {
+              if (gone && !this.closed) {
+                this.nodeStore.transact((tx) => {
+                  if (hasPushSubscription(tx.db, target.client_id)) {
+                    tx.append('push.unsubscribed', { clientId: target.client_id }, { actor: { kind: 'node', id: NODE_ACTOR_ID } });
+                  }
+                });
+              }
+            },
+            (error: unknown) => this.log(`A push notice could not be sent: ${error instanceof Error ? error.message : String(error)}`),
+          ),
+        );
+      }
+    }
+  }
+
+  private track(work: Promise<void>): void {
+    this.pending.add(work);
+    void work.finally(() => this.pending.delete(work));
+  }
+
   /** Resolves when the given project has nothing running and nothing queued. For tests. */
   async settled(projectId: string): Promise<void> {
     await this.outbox.idle();
     await this.runtime(projectId).settled();
+    await Promise.allSettled([...this.pending]);
   }
 
   // ---- Subscriptions --------------------------------------------------------------
@@ -500,6 +607,7 @@ export class NodeCore {
         this.previews.revoke(event.payload.clientId);
         for (const listener of this.revokedListeners) listener(event.payload.clientId);
       }
+      if (event.type === 'network.set') for (const listener of this.networkListeners) listener(event.payload.lan);
       if (isPrivate(event)) continue;
       for (const sink of this.sinks.get('node') ?? []) sink.event('node', event);
     }
@@ -510,6 +618,8 @@ export class NodeCore {
       nodeId: this.nodeId,
       projects: listProjects(this.nodeStore.db),
       clients: listClients(this.nodeStore.db),
+      network: networkSetting(this.nodeStore.db),
+      notifications: notificationSetting(this.nodeStore.db),
     };
   }
 

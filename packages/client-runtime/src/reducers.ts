@@ -65,6 +65,10 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
         ...state,
         clients: state.clients.map((c) => (c.id === event.payload.clientId ? { ...c, revoked: true } : c)),
       };
+    case 'network.set':
+      return { ...state, network: event.payload };
+    case 'notifications.set':
+      return { ...state, notifications: event.payload.notifications };
     default:
       event satisfies never;
       return state;

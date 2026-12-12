@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentView, Limits, MessageView, PermissionView, QuestionView, TaskView, ThreadView } from './domain.js';
-import { ClientKind, DeviceName, Id, ProjectName, Stage, Timestamp } from './events.js';
+import { ClientKind, DeviceName, Id, ProjectName, Stage, Timestamp, Notifications } from './events.js';
 import { ClientScope } from './scopes.js';
 
 export const ProjectStatus = z.enum(['initializing', 'ready', 'archived']);
@@ -31,6 +31,8 @@ export const NodeState = z.object({
   nodeId: Id,
   projects: z.array(ProjectSummary),
   clients: z.array(ClientSummary),
+  network: z.object({ lan: z.boolean() }),
+  notifications: Notifications,
 });
 export type NodeState = z.infer<typeof NodeState>;
 

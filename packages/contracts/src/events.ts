@@ -33,6 +33,18 @@ export const DEFAULT_STAGES: readonly Stage[] = [
 ];
 
 export const ClientKind = z.enum(['device', 'local']);
+
+/** What reaches a paired phone as a push notification, as in Settings → Notifications. */
+export const Notifications = z.object({
+  question: z.boolean(),
+  approval: z.boolean(),
+  review: z.boolean(),
+  failed: z.boolean(),
+  budget: z.boolean(),
+  shipped: z.boolean(),
+});
+export type Notifications = z.infer<typeof Notifications>;
+export const DEFAULT_NOTIFICATIONS: Notifications = { question: true, approval: true, review: true, failed: true, budget: true, shipped: false };
 export type ClientKind = z.infer<typeof ClientKind>;
 
 /** Events stored in the node's own database. */
@@ -58,6 +70,17 @@ export const nodeEventPayloads = {
   }),
   'client.connected': z.object({ clientId: Id }),
   'client.revoked': z.object({ clientId: Id }),
+  /** Whether phones and browsers on the same network may reach the node. */
+  'network.set': z.object({ lan: z.boolean() }),
+  'notifications.set': z.object({ notifications: Notifications }),
+  /** Where the browser makers' push service delivers to one device. Never sent to clients. */
+  'push.subscribed': z.object({
+    clientId: Id,
+    endpoint: z.url().max(1024),
+    p256dh: z.string().min(1).max(256),
+    auth: z.string().min(1).max(64),
+  }),
+  'push.unsubscribed': z.object({ clientId: Id }),
 } as const;
 
 /** Events stored in a project's database. */
@@ -78,7 +101,7 @@ export type EventPayload<K extends EventType> = z.infer<(typeof eventPayloads)[K
  * Node events that are never sent to clients. Pairing codes are for the person who asked
  * for them, not for every connected client.
  */
-export const PRIVATE_NODE_EVENTS = ['pairing.code_created', 'pairing.failed'] as const;
+export const PRIVATE_NODE_EVENTS = ['pairing.code_created', 'pairing.failed', 'push.subscribed', 'push.unsubscribed'] as const;
 export type PrivateNodeEventType = (typeof PRIVATE_NODE_EVENTS)[number];
 export type PublicNodeEventType = Exclude<NodeEventType, PrivateNodeEventType>;
 

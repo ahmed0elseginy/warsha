@@ -24,7 +24,7 @@ const TYPES: Record<string, string> = {
  * a person sees comes over the WebSocket, after pairing. The page may load nothing from
  * any other address and may connect only back to this node.
  */
-export function serveWebFile(webDir: string, request: IncomingMessage, response: ServerResponse, host: string): void {
+export function serveWebFile(webDir: string, request: IncomingMessage, response: ServerResponse, host: string, secure = false): void {
   const headers: Record<string, string> = {
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
@@ -35,7 +35,7 @@ export function serveWebFile(webDir: string, request: IncomingMessage, response:
       "style-src 'self'",
       "font-src 'self'",
       "img-src 'self' data:",
-      `connect-src 'self' ws://${host}`,
+      `connect-src 'self' ${secure ? 'wss' : 'ws'}://${host}`,
       // Task previews, which are served from this node with a policy of their own.
       "frame-src 'self'",
       "base-uri 'none'",

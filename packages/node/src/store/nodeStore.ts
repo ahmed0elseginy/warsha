@@ -1,3 +1,4 @@
+import { DEFAULT_NOTIFICATIONS, type Notifications } from '@warsha/contracts';
 import type {
   ClientKind,
   ClientScope,
@@ -48,8 +49,24 @@ const spec: StoreSpec<NodeEventType> = {
     ) STRICT;
     CREATE INDEX pairing_codes_hash ON pairing_codes (code_hash);
     `,
+    `
+    CREATE TABLE settings (
+      key      TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      value    TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE push_subscriptions (
+      client_id  TEXT PRIMARY KEY,
+      owner_id   TEXT NOT NULL,
+      endpoint   TEXT NOT NULL,
+      p256dh     TEXT NOT NULL,
+      auth       TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    ) STRICT;
+    `,
   ],
-  projectionTables: ['projects', 'clients', 'pairing_codes'],
+  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions'],
   // Projectors read time from the event, never from the clock, so a replay gives the same rows.
   projectors: {
     'project.registered': (db, e) => {
@@ -98,6 +115,19 @@ const spec: StoreSpec<NodeEventType> = {
         e.at,
         e.payload.clientId,
       );
+      db.prepare('DELETE FROM push_subscriptions WHERE client_id = ?').run(e.payload.clientId);
+    },
+    'network.set': (db, e) => setSetting(db, e.ownerId, 'network', e.payload),
+    'notifications.set': (db, e) => setSetting(db, e.ownerId, 'notifications', e.payload.notifications),
+    'push.subscribed': (db, e) => {
+      const p = e.payload;
+      db.prepare(
+        `INSERT INTO push_subscriptions (client_id, owner_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (client_id) DO UPDATE SET endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
+      ).run(p.clientId, e.ownerId, p.endpoint, p.p256dh, p.auth, e.at);
+    },
+    'push.unsubscribed': (db, e) => {
+      db.prepare('DELETE FROM push_subscriptions WHERE client_id = ?').run(e.payload.clientId);
     },
   },
 };
@@ -156,6 +186,48 @@ export function getClient(db: Db, id: string): ClientRow | null {
 export function listLiveLocalClients(db: Db): string[] {
   const rows = db.prepare(`SELECT id FROM clients WHERE kind = 'local' AND revoked_at IS NULL`).all() as { id: string }[];
   return rows.map((r) => r.id);
+}
+
+function setSetting(db: Db, ownerId: string, key: string, value: unknown): void {
+  db.prepare('INSERT INTO settings (key, owner_id, value) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(
+    key,
+    ownerId,
+    JSON.stringify(value),
+  );
+}
+
+function getSetting<T extends object>(db: Db, key: string, fallback: T): T {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+  return row ? { ...fallback, ...(JSON.parse(row.value) as Partial<T>) } : fallback;
+}
+
+export function networkSetting(db: Db): { lan: boolean } {
+  return getSetting(db, 'network', { lan: false });
+}
+
+export function notificationSetting(db: Db): Notifications {
+  return getSetting(db, 'notifications', DEFAULT_NOTIFICATIONS);
+}
+
+export interface PushSubscriptionRow {
+  client_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/** Subscriptions of devices that may still be told things: paired, not revoked, Answer or Operate. */
+export function pushTargets(db: Db): PushSubscriptionRow[] {
+  return db
+    .prepare(
+      `SELECT s.client_id, s.endpoint, s.p256dh, s.auth FROM push_subscriptions s JOIN clients c ON c.id = s.client_id
+       WHERE c.revoked_at IS NULL AND c.scope IN ('answer', 'operate')`,
+    )
+    .all() as PushSubscriptionRow[];
+}
+
+export function hasPushSubscription(db: Db, clientId: string): boolean {
+  return db.prepare('SELECT 1 FROM push_subscriptions WHERE client_id = ?').get(clientId) !== undefined;
 }
 
 export function listClients(db: Db): ClientSummary[] {
