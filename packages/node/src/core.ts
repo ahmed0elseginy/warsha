@@ -152,7 +152,10 @@ export class NodeCore {
   /** Dev servers on this computer, forwarded to phones on the network. */
   readonly ports = new PortForwards();
   /** Dev servers forwarded through the relay, and share links to them. */
-  readonly relayPreviews = new RelayPreviews();
+  readonly relayPreviews = new RelayPreviews(async (port) => {
+    const found = (await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).find((p) => p.port === port);
+    return found !== undefined && !found.blocked;
+  });
   /** The link out to a relay, when the owner set one. Started by the node once its port is open. */
   readonly relay: RelayLink;
   /** The node's loopback API port, where relayed clients are handed. Set by the node. */
@@ -625,7 +628,9 @@ export class NodeCore {
       return { ok: true, data: {} };
     }
     if (type === 'ports.close') {
-      await this.ports.close(queryDefs['ports.close'].payload.parse(payload).port);
+      const { port } = queryDefs['ports.close'].payload.parse(payload);
+      await this.ports.close(port);
+      this.relayPreviews.closePort(port);
       return { ok: true, data: {} };
     }
     if (type === 'push.config') {

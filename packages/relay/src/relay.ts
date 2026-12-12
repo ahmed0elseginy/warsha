@@ -3,7 +3,7 @@ import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify } fro
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer as createHttp, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createHttps } from 'node:https';
-import type { AddressInfo } from 'node:net';
+import { isIPv4, isIPv6, type AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,31 @@ export interface Relay {
 
 interface NodeLink {
   control: WebSocket;
+}
+
+/**
+ * The key an address is counted under. One IPv6 network holds countless addresses, so its
+ * /64 counts as one, taken from the full form so every spelling of it lands on the same key.
+ */
+export function addressKey(raw: string): string {
+  const address = raw.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  if (isIPv4(address)) return address;
+  if (!isIPv6(address)) return address;
+  let text = address;
+  // An IPv4 address written at the end: two groups.
+  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)?.[1];
+  if (tail) {
+    const [a, b, c, d] = tail.split('.').map(Number) as [number, number, number, number];
+    text = text.slice(0, -tail.length) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head = '', rest] = text.split('::');
+  const front = head ? head.split(':') : [];
+  const back = rest === undefined ? [] : rest ? rest.split(':') : [];
+  const groups = rest === undefined ? front : [...front, ...Array<string>(8 - front.length - back.length).fill('0'), ...back];
+  const full = groups.map((g) => parseInt(g, 16));
+  // An IPv4 client seen through an IPv6 socket is that IPv4 client.
+  if (full.slice(0, 5).every((g) => g === 0) && full[5] === 0xffff) return `${full[6]! >> 8}.${full[6]! & 255}.${full[7]! >> 8}.${full[7]! & 255}`;
+  return `${full.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`;
 }
 
 interface Waiting {
@@ -129,9 +154,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     const peer = request.socket.remoteAddress;
     // The header is trusted only from a proxy on this machine, which wrote its last entry.
     const forwarded = options.behindProxy && loopback(peer) ? String(request.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : '';
-    const address = (forwarded || peer || 'unknown').replace(/^::ffff:/, '');
-    // One IPv6 network holds countless addresses: its /64 counts as one.
-    return address.includes(':') ? address.split(':').slice(0, 4).join(':') + '::/64' : address;
+    return addressKey(forwarded || peer || 'unknown');
   };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME });
 

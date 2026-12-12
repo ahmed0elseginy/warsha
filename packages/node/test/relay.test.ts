@@ -11,9 +11,11 @@ import {
 import { generateKeyPairSync } from 'node:crypto';
 import { createServer as createPlainServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { PassThrough, Writable } from 'node:stream';
+import { RelayPreviews } from '../src/network/relayPreviews.js';
 import { describe, expect, it } from 'vitest';
 import { WebSocket as RawSocket } from 'ws';
-import { startRelay, type Relay } from '../../relay/src/relay.js';
+import { addressKey, startRelay, type Relay } from '../../relay/src/relay.js';
 import { readLocalIdentity } from '../src/localClient.js';
 import { startNode, type RunningNode } from '../src/node.js';
 import { onCleanup, tempDir, waitFor } from './helpers.js';
@@ -249,5 +251,68 @@ describe('previews through the relay', () => {
     // Leaving the relay ends them all.
     await operator.command({ type: 'relay.set', payload: { url: null } });
     expect(((await operator.query('shares.list', {})) as { shares: unknown[] }).shares).toEqual([]);
+  });
+});
+
+describe('addresses the relay counts', () => {
+  it('puts every spelling of one IPv6 /64 under one key, and mapped IPv4 under its own', () => {
+    const key = addressKey('2001:db8:1:2::1');
+    for (const spelling of ['2001:0db8:0001:0002:0000:0000:0000:0001', '2001:db8:1:2:ffff::9', '[2001:DB8:1:2::abcd]', '2001:db8:1:2:0:0:0:7%eth0']) expect(addressKey(spelling)).toBe(key);
+    expect(addressKey('2001:db8:1:3::1')).not.toBe(key);
+    expect(addressKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(addressKey('::ffff:203.0.113.9')).toBe('203.0.113.9');
+    expect(addressKey('203.0.113.9')).toBe('203.0.113.9');
+  });
+});
+
+describe('relay previews, kept in check', () => {
+  const reply = () => {
+    const out = { status: 0, headers: {} as Record<string, unknown>, done: null as null | Promise<void> };
+    let finish!: () => void;
+    out.done = new Promise<void>((r) => (finish = r));
+    const body = new Writable({ write: (_c, _e, cb) => cb(), final: (cb) => (finish(), cb()) });
+    return { out, reply: { head: (status: number, headers: Record<string, unknown>) => ((out.status = status), (out.headers = headers)), body } };
+  };
+  const ask = async (previews: RelayPreviews, url: string, cookie?: string) => {
+    const link = new URL(url);
+    const r = reply();
+    const body = new PassThrough();
+    body.end();
+    previews.handle({ method: 'GET', url: `${link.pathname}${link.search}`, headers: { host: link.host, ...(cookie ? { cookie } : {}) }, body }, r.reply);
+    await r.out.done;
+    return r.out;
+  };
+  const target = { port: 41_234, process: 'vite', blocked: null } as unknown as Parameters<RelayPreviews['open']>[0];
+  const ROUTE = 'AAAAAAAAAAAAAAAAAAAAAA';
+
+  it('stops a preview once its port is no longer a project dev server, and on Stop', async () => {
+    let clock = 1_000_000;
+    let allowed = true;
+    const previews = new RelayPreviews(() => Promise.resolve(allowed), () => clock);
+    const { url } = previews.open(target, 'phone', 'https://relay.example.org', ROUTE);
+    const first = await ask(previews, url);
+    expect(first.status).toBe(303);
+    const cookie = String(first.headers['set-cookie']).split(';')[0]!;
+    allowed = false;
+    clock += 10_000;
+    expect((await ask(previews, new URL('/', url).toString(), cookie)).status).toBe(410);
+    // Gone for good: the port being fine again does not bring the old links back.
+    allowed = true;
+    expect((await ask(previews, new URL('/', url).toString(), cookie)).status).toBe(404);
+
+    const again = previews.open(target, 'phone', 'https://relay.example.org', ROUTE);
+    expect((await ask(previews, again.url)).status).toBe(303);
+    previews.closePort(target.port);
+    expect((await ask(previews, new URL('/', again.url).toString())).status).toBe(404);
+  });
+
+  it('keeps at most 64 browsers per share link, the newest', async () => {
+    const previews = new RelayPreviews();
+    const share = previews.share(target, 15, 'https://relay.example.org', ROUTE);
+    const cookies: string[] = [];
+    for (let i = 0; i < 70; i += 1) cookies.push(String((await ask(previews, share.url)).headers['set-cookie']).split(';')[0]!);
+    const page = new URL('/', share.url).toString();
+    expect((await ask(previews, page, cookies[0])).status).toBe(403);
+    expect(previews.shares('https://relay.example.org', ROUTE)[0]!.opens).toBe(70);
   });
 });
