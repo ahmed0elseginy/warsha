@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@warsha/contracts';
@@ -114,13 +114,40 @@ export function claudeArgs(options: TurnOptions, mcpConfigFile: string | null): 
   return args;
 }
 
+/** Where the person's own Claude Code keeps its sign-in on Linux. */
+const userConfig = (): string => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
+const credentialsOf = (): string => join(userConfig(), '.credentials.json');
+
+/**
+ * A Claude Code settings folder of the agent's own, with only the person's sign-in linked in.
+ * The person's settings, hooks, plugins and history stay out of reach, and a sandboxed agent
+ * cannot plant a hook that the person's own Claude Code would later run. Linux only: elsewhere
+ * the sign-in lives in the system keychain, and Claude Code runs with the person's folder.
+ */
+function agentConfig(home: string): string | null {
+  if (process.platform !== 'linux') return null;
+  const dir = join(home, 'claude');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const link = join(dir, '.credentials.json');
+  const linked = (() => {
+    try {
+      return lstatSync(link).isSymbolicLink();
+    } catch {
+      return false;
+    }
+  })();
+  if (!linked && existsSync(credentialsOf())) symlinkSync(credentialsOf(), link);
+  return dir;
+}
+
 export function claudeAdapter(command = 'claude'): EngineAdapter {
   return {
     id: 'claude-code',
     name: 'Claude Code',
     capabilities: { resume: true, usage: true, permissionRequests: true, sandbox: true, tools: true },
-    // Sign-in, settings and the session store. Without them Claude Code cannot resume a thread.
-    statePaths: () => [join(homedir(), '.claude'), join(homedir(), '.claude.json')],
+    // The agent's own settings folder sits in its home, which is writable already. The sign-in
+    // file is shared with the person, so a token refreshed in a turn stays good outside it.
+    statePaths: () => (existsSync(credentialsOf()) ? [credentialsOf()] : []),
     async detect() {
       const version = await versionOf(command);
       if (version === null) {
@@ -135,8 +162,9 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
     },
     startTurn(options) {
       let mcpConfigFile: string | null = null;
+      mkdirSync(options.home, { recursive: true, mode: 0o700 });
+      const configDir = agentConfig(options.home);
       if (options.tools) {
-        mkdirSync(options.home, { recursive: true, mode: 0o700 });
         mcpConfigFile = join(options.home, 'mcp.json');
         const config = {
           mcpServers: {
@@ -154,7 +182,7 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
         args: claudeArgs(options, mcpConfigFile),
         cwd: options.cwd,
         // An approval can wait on a person for a long time.
-        env: { MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000) },
+        env: { MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000), ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}) },
         stdin: options.prompt,
         sandbox: options.sandbox,
         onLine: readClaudeLine,

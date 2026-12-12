@@ -500,7 +500,12 @@ export class ProjectRuntime {
     // Confined when the project asks for it, this machine can, and the engine can be wrapped.
     const sandbox: SandboxPolicy | null =
       state.limits.sandbox && this.deps.engines.sandbox.available && adapter?.statePaths && info?.installed
-        ? { writable: [cwd, home, ...adapter.statePaths()], hidden: [this.deps.dataDir], readable: [this.deps.projectPath] }
+        ? {
+            // A turn without a task only talks: it reads the project but changes nothing in it.
+            writable: [...(task?.workspace.path ? [cwd] : []), home, ...adapter.statePaths(home)],
+            hidden: [this.deps.dataDir],
+            readable: [this.deps.projectPath],
+          }
         : null;
     if (sandbox) mkdirSync(home, { recursive: true, mode: 0o700 });
     this.store.transact((tx) => {

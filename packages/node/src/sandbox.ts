@@ -27,11 +27,17 @@ const COVERS =
 const SECRETS = [
   '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.password-store',
   '.config/gh', '.config/gcloud', '.config/git/credentials', '.config/op', '.config/google-chrome', '.config/chromium',
-  '.config/BraveSoftware', '.config/microsoft-edge', '.mozilla', '.local/share/keyrings', '.pki',
+  '.config/BraveSoftware', '.config/microsoft-edge', '.mozilla', '.local/share/keyrings', '.pki', '.Xauthority', '.ICEauthority',
+  '.vault-token', '.terraform.d', '.cargo/credentials', '.cargo/credentials.toml', '.config/hub', '.config/rclone', '.s3cfg',
+  // The person's own Claude Code settings, hooks and history. An agent gets a folder of its own.
+  '.claude', '.claude.json',
 ];
 
 /** Variables that hand a program a credential or a way to another process. Removed inside the sandbox. */
-const SECRET_ENV = /^(SSH_AUTH_SOCK|SSH_AGENT_PID|GPG_AGENT_INFO|DBUS_SESSION_BUS_ADDRESS|GH_TOKEN|GITHUB_TOKEN|GITLAB_TOKEN|NPM_TOKEN|NODE_AUTH_TOKEN|AWS_.*|AZURE_.*|GOOGLE_APPLICATION_CREDENTIALS|KUBECONFIG|DOCKER_HOST|XAUTHORITY|WAYLAND_DISPLAY|DISPLAY)$/;
+const SECRET_ENV = /^(SSH_AUTH_SOCK|SSH_AGENT_PID|GPG_AGENT_INFO|DBUS_.*|AWS_.*|AZURE_.*|GOOGLE_.*|KUBECONFIG|DOCKER_.*|XAUTHORITY|WAYLAND_DISPLAY|DISPLAY|VAULT_.*)$/;
+/** Anything named like a secret goes too, except the engine's own sign-in. */
+const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|_KEY$|_AUTH$)/i;
+const ENGINE_ENV = /^(ANTHROPIC_|CLAUDE_)/;
 
 function run(command: string, args: string[]): Promise<{ ok: boolean; output: string }> {
   return new Promise((done) => {
@@ -64,8 +70,10 @@ export async function detectSandbox(command = 'bwrap'): Promise<SandboxInfo> {
 /**
  * The command line that runs `command` confined by Bubblewrap.
  *
- * The whole file system is mounted read-only, then secrets are covered with empty folders,
- * then the writable places are mounted on top. Order matters: a later mount wins.
+ * The whole file system is mounted read-only, then the readable places, then secrets are
+ * covered with empty folders, then the writable places are mounted on top. A later mount
+ * wins, so a secret inside a readable folder stays covered, and only a place that is listed
+ * as writable on purpose can show through a cover.
  */
 export function confine(command: string, args: string[], cwd: string, policy: SandboxPolicy, bwrap = 'bwrap'): { command: string; args: string[] } {
   const home = homedir();
@@ -76,14 +84,14 @@ export function confine(command: string, args: string[], cwd: string, policy: Sa
     if (statSync(path).isDirectory()) out.push('--tmpfs', path);
     else out.push('--ro-bind', '/dev/null', path);
   };
-  // The session bus and the keyring live here: both are ways out of a sandbox.
-  cover(`/run/user/${userInfo().uid}`);
-  for (const name of SECRETS) cover(join(home, name));
-  for (const path of policy.hidden) cover(resolve(path));
   for (const path of policy.readable) {
     const full = resolve(path);
     if (existsSync(full)) out.push('--ro-bind', full, full);
   }
+  // The session bus and the keyring live here: both are ways out of a sandbox.
+  cover(`/run/user/${userInfo().uid}`);
+  for (const name of SECRETS) cover(join(home, name));
+  for (const path of policy.hidden) cover(resolve(path));
   for (const path of policy.writable) {
     const full = resolve(path);
     if (existsSync(full)) out.push('--bind', full, full);
@@ -96,5 +104,7 @@ export function confine(command: string, args: string[], cwd: string, policy: Sa
 
 /** The environment for a confined process: the caller's, without credentials and bus addresses. */
 export function confinedEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_ENV.test(name)));
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !SECRET_ENV.test(name) && (ENGINE_ENV.test(name) || !SECRET_NAME.test(name))),
+  );
 }

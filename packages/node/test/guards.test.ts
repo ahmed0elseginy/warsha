@@ -46,6 +46,7 @@ console.log(JSON.stringify({
   writeOutside: tryIt(() => fs.writeFileSync(outside + '/made.txt', 'x')),
   readOutside: tryIt(() => fs.readFileSync(outside + '/README.md', 'utf8')),
   readSecret: tryIt(() => fs.readFileSync(secret + '/key', 'utf8')),
+  readNested: tryIt(() => fs.readFileSync(outside + '/secret/key', 'utf8')),
   token: process.env.GH_TOKEN ?? null,
 }));
 `;
@@ -66,8 +67,19 @@ describe('the sandbox (stage 7)', () => {
   });
 
   it('takes credentials out of the environment', () => {
-    const env = confinedEnv({ PATH: '/usr/bin', GH_TOKEN: 'x', SSH_AUTH_SOCK: '/s', AWS_SECRET_ACCESS_KEY: 'y', HOME: '/h' });
-    expect(env).toEqual({ PATH: '/usr/bin', HOME: '/h' });
+    const env = confinedEnv({
+      PATH: '/usr/bin',
+      HOME: '/h',
+      GH_TOKEN: 'x',
+      SSH_AUTH_SOCK: '/s',
+      AWS_SECRET_ACCESS_KEY: 'y',
+      STRIPE_SECRET: 'z',
+      DB_PASSWORD: 'p',
+      OPENAI_API_KEY: 'k',
+      ANTHROPIC_API_KEY: 'engine',
+    });
+    // The engine keeps its own sign-in; every other secret goes.
+    expect(env).toEqual({ PATH: '/usr/bin', HOME: '/h', ANTHROPIC_API_KEY: 'engine' });
   });
 
   it.skipIf(!sandbox.available)('lets a confined program write in its folder only, and hides what it must not read', async () => {
@@ -78,12 +90,15 @@ describe('the sandbox (stage 7)', () => {
     for (const dir of [work, project, secret]) mkdirSync(dir);
     writeFileSync(join(project, 'README.md'), '# Shop');
     writeFileSync(join(secret, 'key'), 'top secret');
-    const policy = { writable: [work], hidden: [secret], readable: [project] };
+    // The secret sits inside a readable folder, and stays hidden all the same.
+    mkdirSync(join(project, 'secret'));
+    writeFileSync(join(project, 'secret', 'key'), 'top secret');
+    const policy = { writable: [work], hidden: [secret, join(project, 'secret')], readable: [project] };
     const code = PROBE.replace("process.argv[1] ?? '[]'", JSON.stringify(JSON.stringify([work, project, secret])));
     process.env.GH_TOKEN = 'a-token';
     try {
       const seen = await runProgram(code, work, policy);
-      expect(seen).toEqual({ writeInside: 'ok', writeOutside: 'EROFS', readOutside: 'ok', readSecret: 'ENOENT', token: null });
+      expect(seen).toEqual({ writeInside: 'ok', writeOutside: 'EROFS', readOutside: 'ok', readSecret: 'ENOENT', readNested: 'ENOENT', token: null });
       expect(readFileSync(join(secret, 'key'), 'utf8')).toBe('top secret');
     } finally {
       delete process.env.GH_TOKEN;

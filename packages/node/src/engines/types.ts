@@ -59,7 +59,7 @@ export interface EngineAdapter {
    * The engine's own files that must stay writable inside the node's sandbox (its sign-in
    * and session store). An engine without this is never wrapped by the node.
    */
-  statePaths?(): string[];
+  statePaths?(home: string): string[];
   startTurn(options: TurnOptions): EngineTurn;
 }
 
