@@ -503,7 +503,7 @@ export class ProjectRuntime {
         ? {
             // A turn without a task only talks: it reads the project but changes nothing in it.
             writable: [...(task?.workspace.path ? [cwd] : []), home, ...adapter.statePaths(home)],
-            hidden: [this.deps.dataDir],
+            hidden: [this.deps.dataDir, ...(adapter.hiddenPaths?.() ?? [])],
             readable: [this.deps.projectPath],
           }
         : null;

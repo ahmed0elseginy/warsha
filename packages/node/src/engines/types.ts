@@ -60,6 +60,8 @@ export interface EngineAdapter {
    * and session store). An engine without this is never wrapped by the node.
    */
   statePaths?(home: string): string[];
+  /** The engine's own places a confined turn must not read, on top of the node's list. */
+  hiddenPaths?(): string[];
   startTurn(options: TurnOptions): EngineTurn;
 }
 

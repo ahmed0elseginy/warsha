@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@warsha/contracts';
@@ -121,22 +121,28 @@ const credentialsOf = (): string => join(userConfig(), '.credentials.json');
 /**
  * A Claude Code settings folder of the agent's own, with only the person's sign-in linked in.
  * The person's settings, hooks, plugins and history stay out of reach, and a sandboxed agent
- * cannot plant a hook that the person's own Claude Code would later run. Linux only: elsewhere
- * the sign-in lives in the system keychain, and Claude Code runs with the person's folder.
+ * cannot plant a hook that the person's own Claude Code would later run. Confined and
+ * unconfined turns keep separate folders, so nothing a confined turn wrote there is ever read by
+ * an unconfined one. Linux only: elsewhere the sign-in lives in the system keychain, and Claude
+ * Code runs with the person's folder.
  */
-function agentConfig(home: string): string | null {
+function agentConfig(home: string, confined: boolean): string | null {
   if (process.platform !== 'linux') return null;
-  const dir = join(home, 'claude');
+  const dir = join(home, confined ? 'claude-confined' : 'claude');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const link = join(dir, '.credentials.json');
-  const linked = (() => {
+  const points = (() => {
     try {
-      return lstatSync(link).isSymbolicLink();
+      return readlinkSync(link);
     } catch {
-      return false;
+      return null;
     }
   })();
-  if (!linked && existsSync(credentialsOf())) symlinkSync(credentialsOf(), link);
+  // A link that a turn replaced or pointed elsewhere is put back.
+  if (points !== credentialsOf()) {
+    rmSync(link, { force: true, recursive: true });
+    if (existsSync(credentialsOf())) symlinkSync(credentialsOf(), link);
+  }
   return dir;
 }
 
@@ -148,6 +154,7 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
     // The agent's own settings folder sits in its home, which is writable already. The sign-in
     // file is shared with the person, so a token refreshed in a turn stays good outside it.
     statePaths: () => (existsSync(credentialsOf()) ? [credentialsOf()] : []),
+    hiddenPaths: () => [userConfig()],
     async detect() {
       const version = await versionOf(command);
       if (version === null) {
@@ -163,7 +170,7 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
     startTurn(options) {
       let mcpConfigFile: string | null = null;
       mkdirSync(options.home, { recursive: true, mode: 0o700 });
-      const configDir = agentConfig(options.home);
+      const configDir = agentConfig(options.home, options.sandbox !== null);
       if (options.tools) {
         mcpConfigFile = join(options.home, 'mcp.json');
         const config = {
