@@ -87,7 +87,12 @@ describe('the agent browser', () => {
 
     // The person's own click on the page, given as a share of its width and height.
     await browsers.tool('p', 'a', 'browser_back', {});
+    // Where a link goes, and which element the keyboard is on.
     await browsers.input('p', 'a', { kind: 'key', key: 'Tab' });
+    await browsers.tool('p', 'a', 'browser_type', { ref: 'e1', text: 'Sara' });
+    const outline = (await browsers.tool('p', 'a', 'browser_read', {})).text;
+    expect(outline).toMatch(/link "Terms" -> http:\/\/127\.0\.0\.1:\d+\/second/);
+    expect(outline).toMatch(/textbox "Name".*\(focused\)/);
 
     stop();
     await browsers.tool('p', 'a', 'browser_close', {});

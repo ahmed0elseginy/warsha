@@ -214,6 +214,9 @@ export class AgentBrowser {
     await this.call('Page.enable');
     await this.call('DOM.enable');
     await this.call('Accessibility.enable').catch(() => undefined);
+    // A headless page never has the window's focus; without this, focus rings and the
+    // page's own idea of which element is focused would never show.
+    await this.call('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
     await this.call('Emulation.setDeviceMetricsOverride', { width: VIEW.width, height: VIEW.height, deviceScaleFactor: 1, mobile: false });
     if (this.watched) await this.screencast(true);
   }
@@ -401,8 +404,11 @@ export class AgentBrowser {
           const value = node.value?.value;
           const checked = node.properties?.find((p) => p.name === 'checked')?.value.value;
           const disabled = node.properties?.find((p) => p.name === 'disabled')?.value.value === true;
+          const focused = node.properties?.find((p) => p.name === 'focused')?.value.value === true;
+          // Where a link goes, so an agent need not click it to find out.
+          const target = role === 'link' ? plain(node.properties?.find((p) => p.name === 'url')?.value.value) : '';
           add(
-            `[${ref}] ${role}${name ? ` ${quoted(name)}` : ''}${plain(value) !== '' ? ` = ${quoted(plain(value))}` : ''}${plain(checked) !== '' ? ` (checked: ${plain(checked)})` : ''}${disabled ? ' (disabled)' : ''}`,
+            `[${ref}] ${role}${name ? ` ${quoted(name)}` : ''}${target ? ` -> ${target.slice(0, 300)}` : ''}${plain(value) !== '' ? ` = ${quoted(plain(value))}` : ''}${plain(checked) !== '' ? ` (checked: ${plain(checked)})` : ''}${disabled ? ' (disabled)' : ''}${focused ? ' (focused)' : ''}`,
           );
         } else if (role === 'heading' && name) {
           const level = Number(node.properties?.find((p) => p.name === 'level')?.value.value ?? 2);

@@ -298,7 +298,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'browser_open',
     description:
-      'Open a web address in your own browser (the owner can watch it live and may click in it too). Returns the page as text, with a ref like [e3] for each thing you can click or type into. Use it to check what you build on its dev server.',
+      'Open a web address in your own browser (the owner can watch it live and may click in it too). Returns the page as text, with a ref like [e3] for each thing you can click or type into, where each link goes, and which one has the keyboard focus. Use it to check what you build on its dev server.',
     inputSchema: { type: 'object', properties: { url: text }, required: ['url'] },
     leadOnly: false,
     browser: true,
