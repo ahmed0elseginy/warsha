@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@warsha/contracts';
 import { runLineProcess, versionOf } from './process.js';
@@ -117,7 +118,9 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
   return {
     id: 'claude-code',
     name: 'Claude Code',
-    capabilities: { resume: true, usage: true, permissionRequests: true, sandbox: false, tools: true },
+    capabilities: { resume: true, usage: true, permissionRequests: true, sandbox: true, tools: true },
+    // Sign-in, settings and the session store. Without them Claude Code cannot resume a thread.
+    statePaths: () => [join(homedir(), '.claude'), join(homedir(), '.claude.json')],
     async detect() {
       const version = await versionOf(command);
       if (version === null) {
@@ -153,6 +156,7 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
         // An approval can wait on a person for a long time.
         env: { MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000) },
         stdin: options.prompt,
+        sandbox: options.sandbox,
         onLine: readClaudeLine,
       });
     },

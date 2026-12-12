@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BACKLOG,
@@ -13,7 +14,7 @@ import {
   type ThreadItem,
   type ThreadView,
 } from '@warsha/contracts';
-import { gateStage, nextStage, stageIndex } from '@warsha/model';
+import { dayOf, gateStage, nextStage, spentOn, stageIndex } from '@warsha/model';
 import { z } from 'zod';
 import { autoAllowed } from './autoAllow.js';
 import type { EngineRegistry } from './engines/registry.js';
@@ -21,6 +22,7 @@ import type { EngineTurn, TurnResult } from './engines/types.js';
 import * as git from './git.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
+import type { SandboxPolicy } from './sandbox.js';
 import type { Tx } from './store/eventStore.js';
 import type { ProjectStore } from './store/projectStore.js';
 
@@ -41,6 +43,8 @@ export interface RuntimeDeps {
   /** Where agents reach the tool server, or null while there is none. */
   toolUrl: () => string | null;
   log: (message: string) => void;
+  /** How long a minute of a turn's time limit lasts. */
+  minuteMs?: number;
 }
 
 /** Who a tool call comes from, as resolved from its token. */
@@ -59,6 +63,10 @@ interface RunningTurn {
   token: string;
   items: ThreadItem[];
   flushTimer: NodeJS.Timeout | null;
+  /** Counts the turn's working time against the limit. */
+  clock: NodeJS.Timeout | null;
+  /** Set when the node stopped the turn for running too long: what to tell the person. */
+  stopped: string | null;
 }
 
 export interface ToolOutcome {
@@ -118,6 +126,15 @@ export function moveTask(
   tx.append('task.moved', { taskId: task.id, from: task.stage, to, direction, reason, by }, { actor, commandId });
   if (to !== BACKLOG && (task.workspace.state === 'none' || task.workspace.state === 'failed')) {
     tx.enqueue('task.prepare', { taskId: task.id });
+  }
+  // The breaker for a task that agents keep passing back and forth (plan stage 7).
+  const moved = tx.state.tasks.find((t) => t.id === task.id);
+  if (by.kind === 'agent' && moved && !moved.hold && moved.sendBacks >= tx.state.limits.maxSendBacks) {
+    tx.append(
+      'task.held',
+      { taskId: task.id, detail: `Agents have sent ${task.key} back ${moved.sendBacks} times. It waits for you to look at it.` },
+      { actor: NODE },
+    );
   }
 }
 
@@ -233,6 +250,7 @@ export class ProjectRuntime {
   private reconcileQueued = false;
   private closed = false;
   private readonly prTimer: NodeJS.Timeout;
+  private readonly stopWatchingEngines: () => void;
 
   constructor(private readonly deps: RuntimeDeps) {
     this.store = deps.store;
@@ -260,6 +278,9 @@ export class ProjectRuntime {
       }
       this.scheduleReconcile();
     });
+
+    // Turns wait for the engines to be found: before that, every engine looks missing.
+    this.stopWatchingEngines = deps.engines.onChange(() => this.scheduleReconcile());
 
     this.recover();
     this.outbox.kick();
@@ -345,10 +366,11 @@ export class ProjectRuntime {
    * it gives the same answer after a restart as before it.
    */
   private reconcile(): void {
+    this.checkBreakers();
     const gate = gateStage(this.state);
     for (const task of this.state.tasks) {
       if (task.stage === BACKLOG || task.stage === SHIPPED || task.stage === gate) continue;
-      if (task.assigneeId !== null || task.workspace.state !== 'ready') continue;
+      if (task.assigneeId !== null || task.workspace.state !== 'ready' || task.hold) continue;
       const agent = this.pickAgent(task);
       if (agent) this.assign(task.id, agent.id);
     }
@@ -357,10 +379,54 @@ export class ProjectRuntime {
     }
   }
 
+  /** Why an agent may not start a turn now because of a token cap, or null. */
+  private capProblem(agent: AgentView): { reason: 'agent-tokens' | 'project-tokens'; detail: string } | null {
+    const state = this.state;
+    const today = dayOf(this.store.nowIso());
+    if (agent.capLiftedDay === today) return null;
+    const { agentTokensPerDay, projectTokensPerDay } = state.limits;
+    const own = spentOn(agent, today);
+    if (agentTokensPerDay !== null && own >= agentTokensPerDay) {
+      return { reason: 'agent-tokens', detail: `${agent.name} has used ${own} tokens today. The limit for one agent is ${agentTokensPerDay}.` };
+    }
+    const all = state.agents.reduce((sum, a) => sum + spentOn(a, today), 0);
+    if (projectTokensPerDay !== null && all >= projectTokensPerDay) {
+      return { reason: 'project-tokens', detail: `The project has used ${all} tokens today. Its limit is ${projectTokensPerDay}.` };
+    }
+    return null;
+  }
+
+  /**
+   * Opens and closes the breaker on each agent. A held agent gets no turns, which is the
+   * enforcement: nothing else in the node starts an engine.
+   */
+  private checkBreakers(): void {
+    const changes: ((tx: ProjectTx) => void)[] = [];
+    for (const agent of this.state.agents) {
+      if (agent.removed) continue;
+      const cap = this.capProblem(agent);
+      if (agent.hold) {
+        // A cap that was raised, or a new day, lets the agent go without anyone asking.
+        if (agent.hold.reason !== 'failures' && !cap) {
+          changes.push((tx) => tx.append('agent.released', { agentId: agent.id, by: 'node' }, { actor: NODE }));
+        }
+        continue;
+      }
+      const max = this.state.limits.maxFailures;
+      if (agent.failures >= max) {
+        const detail = `${agent.name} failed ${agent.failures} turns in a row. It is stopped until you release it.`;
+        changes.push((tx) => tx.append('agent.held', { agentId: agent.id, reason: 'failures', detail }, { actor: NODE }));
+      } else if (cap) {
+        changes.push((tx) => tx.append('agent.held', { agentId: agent.id, ...cap }, { actor: NODE }));
+      }
+    }
+    if (changes.length > 0) this.store.transact((tx) => changes.forEach((change) => change(tx)));
+  }
+
   /** The agent for a task at its stage: whoever worked on it there before, else the least busy. */
   private pickAgent(task: TaskView): AgentView | null {
     const state = this.state;
-    const staff = state.agents.filter((a) => !a.removed && a.stageKey === task.stage);
+    const staff = state.agents.filter((a) => !a.removed && !a.hold && a.stageKey === task.stage);
     if (staff.length === 0) return null;
     const before = staff.find((a) => state.threads.some((t) => t.agentId === a.id && t.taskId === task.id));
     if (before) return before;
@@ -401,6 +467,7 @@ export class ProjectRuntime {
   /** Starts a turn for an agent that has undelivered messages and is free to work. */
   private pump(agentId: string): void {
     const state = this.state;
+    if (!this.deps.engines.detected || state.agents.find((a) => a.id === agentId)?.hold) return;
     if (state.threads.some((t) => t.agentId === agentId && t.runningTurnId !== null)) return;
     const waiting = state.messages.filter(
       (m) => m.to.kind === 'agent' && m.to.agentId === agentId && m.deliveredInTurn === null && m.threadId !== null,
@@ -409,7 +476,7 @@ export class ProjectRuntime {
       const thread = state.threads.find((t) => t.id === first.threadId);
       if (!thread) continue;
       const task = thread.taskId === null ? null : (state.tasks.find((t) => t.id === thread.taskId) ?? null);
-      if (task && (task.workspace.state !== 'ready' || task.stage === SHIPPED)) continue;
+      if (task && (task.workspace.state !== 'ready' || task.stage === SHIPPED || task.hold)) continue;
       // One session per folder at a time: a task's worktree, or the project folder for
       // threads that belong to no task.
       if (state.threads.some((t) => t.runningTurnId !== null && t.taskId === thread.taskId)) continue;
@@ -426,16 +493,32 @@ export class ProjectRuntime {
     if (!agent) return;
     const turnId = randomUUID();
     const sessionId = randomUUID();
+    const adapter = this.deps.engines.get(agent.engine);
+    const info = this.deps.engines.infoOf(agent.engine);
+    const cwd = task?.workspace.path ?? this.deps.projectPath;
+    const home = join(this.deps.dataDir, 'agents', this.deps.projectId, agent.id);
+    // Confined when the project asks for it, this machine can, and the engine can be wrapped.
+    const sandbox: SandboxPolicy | null =
+      state.limits.sandbox && this.deps.engines.sandbox.available && adapter?.statePaths && info?.installed
+        ? { writable: [cwd, home, ...adapter.statePaths()], hidden: [this.deps.dataDir], readable: [this.deps.projectPath] }
+        : null;
+    if (sandbox) mkdirSync(home, { recursive: true, mode: 0o700 });
     this.store.transact((tx) => {
       tx.append(
         'turn.started',
-        { turnId, sessionId, threadId: thread.id, agentId, engine: agent.engine, messageIds: messages.map((m) => m.id) },
+        {
+          turnId,
+          sessionId,
+          threadId: thread.id,
+          agentId,
+          engine: agent.engine,
+          messageIds: messages.map((m) => m.id),
+          sandbox: sandbox ? 'files' : 'none',
+        },
         { actor: NODE },
       );
     });
 
-    const adapter = this.deps.engines.get(agent.engine);
-    const info = this.deps.engines.infoOf(agent.engine);
     if (!adapter || !info?.installed) {
       const name = adapter?.name ?? agent.engine;
       this.endTurn(thread.id, turnId, sessionId, agentId, {
@@ -450,18 +533,36 @@ export class ProjectRuntime {
     this.tokens.set(token, { agentId, threadId: thread.id, turnId, taskId: thread.taskId });
     const toolUrl = this.deps.toolUrl();
     const turn = adapter.startTurn({
-      cwd: task?.workspace.path ?? this.deps.projectPath,
+      cwd,
       prompt: messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`).join('\n\n'),
       systemPrompt: this.systemPrompt(agent),
       resumeRef: thread.engineRef,
       model: agent.model,
       permissionMode: agent.permissionMode,
-      home: join(this.deps.dataDir, 'agents', this.deps.projectId, agent.id),
+      home,
       context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: task?.stage ?? null },
       tools: toolUrl ? { url: toolUrl, token } : null,
+      sandbox,
     });
-    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null };
+    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };
     this.running.set(thread.id, running);
+
+    // The time limit of one turn. Time spent waiting for a person to allow something is not
+    // the agent's, so it does not count.
+    const minuteMs = this.deps.minuteMs ?? 60_000;
+    const step = Math.max(10, Math.min(5000, minuteMs / 10));
+    let worked = 0;
+    running.clock = setInterval(() => {
+      if (this.state.permissions.some((p) => p.turnId === turnId && p.decision === null)) return;
+      worked += step;
+      const minutes = this.state.limits.turnMinutes;
+      if (worked < minutes * minuteMs) return;
+      running.stopped = `Stopped after ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, the time limit for one turn.`;
+      if (running.clock) clearInterval(running.clock);
+      running.clock = null;
+      turn.interrupt();
+    }, step);
+    running.clock.unref();
 
     turn.onEvent((event) => {
       if (event.type === 'session') {
@@ -495,10 +596,13 @@ export class ProjectRuntime {
   }
 
   private async finishTurn(threadId: string, running: RunningTurn, result: TurnResult): Promise<void> {
+    if (running.clock) clearInterval(running.clock);
+    running.clock = null;
     if (this.closed) return;
     this.flushItems(threadId, running);
     let checkpoint: { taskId: string; ref: string; commit: string } | null = null;
-    let final = result;
+    // A turn the node stopped for running too long counts as failed, so the breaker sees it.
+    let final: TurnResult = running.stopped ? { outcome: 'failed', error: running.stopped, usage: result.usage } : result;
     const thread = this.state.threads.find((t) => t.id === threadId);
     const task = thread?.taskId ? this.state.tasks.find((t) => t.id === thread.taskId) : undefined;
     if (task?.workspace.branch && task.workspace.path && task.workspace.state === 'ready') {
@@ -514,7 +618,7 @@ export class ProjectRuntime {
         }
       } catch (error) {
         const problem = `The checkpoint could not be saved: ${errorMessage(error)}`;
-        final = result.outcome === 'completed' ? { ...result, outcome: 'failed', error: problem } : result;
+        final = final.outcome === 'completed' ? { ...final, outcome: 'failed', error: problem } : final;
       }
     }
     if (this.closed) return;
@@ -565,7 +669,7 @@ export class ProjectRuntime {
       `You are ${agent.name}, the ${agent.role} robot in a Warsha workshop: a team of coding agents working on one project.`,
       agent.role === 'lead'
         ? 'You are the lead. When the owner gives you a goal, split it into small tasks with create_task. You plan and coordinate; you do not edit files yourself.'
-        : 'You work on one task at a time, in your own copy of the repository. Stay inside it. Do not switch branches, push, or open pull requests: the workshop does that after the owner has reviewed the work.',
+        : 'You work on one task at a time, in your own copy of the repository. Stay inside it. The workshop saves your changes after every turn, so do not commit. Do not switch branches, push, or open pull requests: the workshop does that after the owner has reviewed the work.',
       'Report through the warsha tools: update_task when your part is finished or must go back, send_message to talk to another robot, ask_human when only the owner can decide. After ask_human, end your turn; the answer arrives as a new message.',
       `Stages of this project: ${stages}. The last one is the owner's review.`,
       `The team:\n${team}`,
@@ -943,8 +1047,10 @@ export class ProjectRuntime {
   async close(): Promise<void> {
     this.closed = true;
     clearInterval(this.prTimer);
+    this.stopWatchingEngines();
     for (const running of this.running.values()) {
       if (running.flushTimer) clearTimeout(running.flushTimer);
+      if (running.clock) clearInterval(running.clock);
       running.turn.interrupt();
     }
     await Promise.all([...this.running.values()].map((r) => r.turn.done));

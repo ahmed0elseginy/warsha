@@ -91,6 +91,25 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
+  'agent.release': ({ tx, actor, commandId }, { agentId }) => {
+    const agent = findAgent(tx.state, agentId);
+    if (!agent.hold) throw new Rejected('not_held', `${agent.name} is not held.`);
+    tx.append('agent.released', { agentId, by: 'human' }, { actor, commandId });
+    return {};
+  },
+
+  'limits.set': ({ tx, actor, commandId }, { limits }) => {
+    tx.append('limits.set', { limits }, { actor, commandId });
+    return {};
+  },
+
+  'task.release': ({ tx, actor, commandId }, { taskId }) => {
+    const task = findTask(tx.state, taskId);
+    if (!task.hold) throw new Rejected('not_held', `${task.key} is not held.`);
+    tx.append('task.released', { taskId }, { actor, commandId });
+    return {};
+  },
+
   'task.create': ({ tx, actor, commandId }, payload) => {
     const taskId = randomUUID();
     const key = `T-${tx.state.nextTaskNumber}`;

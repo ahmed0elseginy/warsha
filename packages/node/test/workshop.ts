@@ -50,10 +50,14 @@ const STATIONS: [string, AgentRole, string][] = [
 ];
 
 /** A running node with the scripted engine, one project, and optionally a full line of agents. */
-export async function openWorkshop(options: { projectPath?: string; dataDir?: string; staffed?: boolean } = {}): Promise<Workshop> {
+export async function openWorkshop(
+  options: { projectPath?: string; dataDir?: string; staffed?: boolean; minuteMs?: number } = {},
+): Promise<Workshop> {
   const projectPath = options.projectPath ?? makeRepo();
   const dataDir = options.dataDir ?? tempDir();
-  const node = await startNode({ dataDir, port: 0, engines: new EngineRegistry([demoAdapter({ fast: true, script: DEMO_SCRIPT })]) });
+  const node = await startNode({ dataDir, port: 0, engines: new EngineRegistry([demoAdapter({ fast: true, script: DEMO_SCRIPT })]),
+    minuteMs: options.minuteMs,
+  });
   onCleanup(() => node.stop());
   let counter = 0;
   const operator = { id: 'test-operator', scope: 'operate' } as const;

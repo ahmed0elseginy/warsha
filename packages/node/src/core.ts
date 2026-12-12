@@ -59,6 +59,7 @@ export interface CoreOptions {
   health?: HealthRegistry;
   engines?: EngineRegistry;
   log?: (message: string) => void;
+  minuteMs?: number;
 }
 
 /** A client the node has authenticated on this connection. */
@@ -115,6 +116,7 @@ export class NodeCore {
   toolUrl: string | null = null;
   private readonly runtimes = new Map<string, ProjectRuntime>();
   private readonly log: (message: string) => void;
+  private readonly minuteMs: number;
   private readonly sinks = new Map<Topic, Set<Sink>>();
   private readonly revokedListeners = new Set<(clientId: string) => void>();
   private readonly pairingSecret: string;
@@ -127,6 +129,7 @@ export class NodeCore {
     this.health = options.health ?? new HealthRegistry(this.now);
     this.engines = options.engines ?? new EngineRegistry();
     this.log = options.log ?? (() => undefined);
+    this.minuteMs = options.minuteMs ?? 60_000;
     mkdirSync(files.projectsDir(this.dataDir), { recursive: true, mode: 0o700 });
 
     this.nodeStore = openNodeStore(files.nodeDb(this.dataDir), { now: this.now });
@@ -435,6 +438,7 @@ export class NodeCore {
         health: this.health,
         toolUrl: () => this.toolUrl,
         log: this.log,
+        minuteMs: this.minuteMs,
       });
       this.runtimes.set(projectId, runtime);
     }

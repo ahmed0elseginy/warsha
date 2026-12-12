@@ -13,6 +13,7 @@ const options: TurnOptions = {
   home: '/data/agents/a1',
   context: { agentName: 'Naml', role: 'backend', taskKey: 'T-1', stageKey: 'build' },
   tools: { url: 'http://127.0.0.1:4517/mcp', token: 'secret-token' },
+  sandbox: null,
 };
 
 function read(reader: typeof readClaudeLine, lines: unknown[]) {

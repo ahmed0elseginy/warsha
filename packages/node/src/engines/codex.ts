@@ -101,7 +101,9 @@ export function codexAdapter(command = 'codex'): EngineAdapter {
   return {
     id: 'codex',
     name: 'Codex',
-    capabilities: { resume: true, usage: true, permissionRequests: false, sandbox: true, tools: true },
+    // Codex confines itself with its own --sandbox flag. The node does not wrap it a second
+    // time, and since that was never run here, it is not counted as sandboxed.
+    capabilities: { resume: true, usage: true, permissionRequests: false, sandbox: false, tools: true },
     async detect() {
       const version = await versionOf(command);
       if (version === null) return { installed: false, version: null, note: 'Codex was not found on this machine.' };

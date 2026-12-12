@@ -17,7 +17,8 @@ export function demoAdapter(options: { fast?: boolean; script?: string } = {}): 
   return {
     id: 'demo',
     name: 'Demo (scripted, no AI)',
-    capabilities: { resume: true, usage: true, permissionRequests: false, sandbox: false, tools: true },
+    capabilities: { resume: true, usage: true, permissionRequests: false, sandbox: true, tools: true },
+    statePaths: () => [],
     detect: () =>
       Promise.resolve({
         installed: true,
@@ -39,6 +40,7 @@ export function demoAdapter(options: { fast?: boolean; script?: string } = {}): 
           WARSHA_AGENT_TOKEN: turn.tools?.token ?? '',
         },
         stdin: turn.prompt,
+        sandbox: turn.sandbox,
         onLine(raw, emit) {
           const line = Line.parse(raw);
           if (line.type === 'result') return { outcome: line.outcome, error: line.error, usage: line.usage };

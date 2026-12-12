@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { confine, confinedEnv, type SandboxPolicy } from '../sandbox.js';
 import type { EngineEvent, EngineTurn, TurnResult } from './types.js';
 
 export interface LineProcess {
@@ -8,6 +9,8 @@ export interface LineProcess {
   cwd: string;
   env?: Record<string, string>;
   stdin: string;
+  /** When set, the process runs confined to these places. */
+  sandbox?: SandboxPolicy | null;
   /**
    * Turns one line of the engine's output into events, and into the final result when the
    * line carries it.
@@ -16,6 +19,10 @@ export interface LineProcess {
 }
 
 const KILL_AFTER_MS = 5000;
+/** After the process exits, how long its output may take to drain before the turn is closed anyway. */
+const DRAIN_MS = 3000;
+/** Own process group, so a stop reaches everything the engine started (not on Windows). */
+const GROUP = process.platform !== 'win32';
 const STDERR_TAIL = 2000;
 
 /** Runs an engine that prints one JSON object per line, as a turn. */
@@ -28,12 +35,31 @@ export function runLineProcess(spec: LineProcess): EngineTurn {
   let result: TurnResult | null = null;
   let stderr = '';
 
-  const child = spawn(spec.command, spec.args, {
+  const target = spec.sandbox ? confine(spec.command, spec.args, spec.cwd, spec.sandbox) : spec;
+  const child = spawn(target.command, target.args, {
     cwd: spec.cwd,
-    env: { ...process.env, ...spec.env },
+    env: { ...(spec.sandbox ? confinedEnv(process.env) : process.env), ...spec.env },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
+    detached: GROUP,
   });
+
+  /**
+   * Signals the whole process group. Signalling only the first process is not enough: a
+   * sandbox wrapper stopped in its first instant can leave the engine running, still holding
+   * the output pipe, and the turn would never end.
+   */
+  const signal = (name: NodeJS.Signals): void => {
+    if (GROUP && child.pid !== undefined) {
+      try {
+        process.kill(-child.pid, name);
+        return;
+      } catch {
+        // In its first instant the child may not lead its group yet: signal it directly.
+      }
+    }
+    child.kill(name);
+  };
 
   const done = new Promise<TurnResult>((resolve) => {
     let buffer = '';
@@ -71,12 +97,30 @@ export function runLineProcess(spec: LineProcess): EngineTurn {
     child.on('error', (error) => {
       resolve({ outcome: 'failed', error: `The engine could not be started: ${error.message}`, usage: null });
     });
-    child.on('close', (code, signal) => {
+    let finished = false;
+    const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
+      if (finished) return;
+      finished = true;
       if (buffer !== '') handle(buffer);
       if (interrupted) return resolve({ outcome: 'interrupted', error: null, usage: result?.usage ?? null });
       if (result) return resolve(result);
       const detail = stderr.trim() || (signal ? `stopped by ${signal}` : `exit code ${code ?? 'unknown'}`);
       resolve({ outcome: 'failed', error: `The engine stopped without finishing: ${detail}`, usage: null });
+    };
+    child.on('close', finish);
+    child.on('exit', (code, sig) => {
+      // The engine is done. Whatever it left running in its group goes too: what it printed
+      // is already in the pipe and is still read.
+      if (GROUP) signal('SIGKILL');
+      // If something outside the group still holds the output open, give it a moment to
+      // drain, then close the turn regardless.
+      setTimeout(() => {
+        if (finished) return;
+        signal('SIGKILL');
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(code, sig);
+      }, DRAIN_MS).unref();
     });
     // The prompt goes in on stdin so that it never appears in a process list.
     child.stdin.on('error', () => undefined);
@@ -86,12 +130,11 @@ export function runLineProcess(spec: LineProcess): EngineTurn {
   return {
     onEvent: (listener) => listeners.push(listener),
     interrupt() {
-      if (interrupted || child.exitCode !== null) return;
+      if (interrupted) return;
       interrupted = true;
-      child.kill('SIGTERM');
-      setTimeout(() => {
-        if (child.exitCode === null) child.kill('SIGKILL');
-      }, KILL_AFTER_MS).unref();
+      signal('SIGTERM');
+      // SIGKILL follows whatever happened to the first process, for anything still in its group.
+      setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS).unref();
     },
     done,
   };

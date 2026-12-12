@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentView, MessageView, PermissionView, QuestionView, TaskView, ThreadView } from './domain.js';
+import { AgentView, Limits, MessageView, PermissionView, QuestionView, TaskView, ThreadView } from './domain.js';
 import { ClientKind, DeviceName, Id, ProjectName, Stage, Timestamp } from './events.js';
 import { ClientScope } from './scopes.js';
 
@@ -46,6 +46,7 @@ export const ProjectState = z.object({
   questions: z.array(QuestionView),
   permissions: z.array(PermissionView),
   nextTaskNumber: z.number().int().positive(),
+  limits: Limits,
 });
 export type ProjectState = z.infer<typeof ProjectState>;
 

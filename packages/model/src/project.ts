@@ -1,5 +1,6 @@
 import {
   BACKLOG,
+  DEFAULT_LIMITS,
   SHIPPED,
   type AgentView,
   type ProjectEvent,
@@ -23,6 +24,7 @@ export function emptyProject(projectId: string): ProjectState {
     questions: [],
     permissions: [],
     nextTaskNumber: 1,
+    limits: DEFAULT_LIMITS,
   };
 }
 
@@ -41,6 +43,29 @@ function withoutUndefined<T extends object>(patch: T): Partial<T> {
  * It is also the only writer of an agent's status (plan 3.5).
  */
 export function applyProjectEvent(state: ProjectState, event: ProjectEvent): ProjectState {
+  const next = reduce(state, event);
+  if (next.agents === state.agents) return next;
+  // A held agent never reads as free to work, whatever else happened to it.
+  let changed = false;
+  const agents = next.agents.map((a) => {
+    if (!a.hold || a.removed || a.status === 'waiting' || a.status === 'working') return a;
+    changed = true;
+    return { ...a, status: 'waiting' as const, statusReason: a.hold.detail };
+  });
+  return changed ? { ...next, agents } : next;
+}
+
+/** The day of a timestamp in UTC, as YYYY-MM-DD. Token caps count per such day. */
+export function dayOf(at: string): string {
+  return at.slice(0, 10);
+}
+
+/** Tokens an agent has used on the given day. */
+export function spentOn(agent: AgentView, day: string): number {
+  return agent.spent.day === day ? agent.spent.tokens : 0;
+}
+
+function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
   const at = event.at;
   const task = (id: string, change: (task: TaskView) => TaskView): ProjectState => ({
     ...state,
@@ -66,6 +91,10 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
         currentThreadId: null,
         currentTaskId: null,
         removed: false,
+        hold: null,
+        failures: 0,
+        spent: { day: dayOf(at), tokens: 0 },
+        capLiftedDay: null,
       };
       return { ...state, agents: [...state.agents, agent] };
     }
@@ -84,9 +113,38 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
           statusReason: null,
           currentThreadId: null,
           currentTaskId: null,
+          hold: null,
         })),
         tasks: state.tasks.map((t) => (t.assigneeId === event.payload.agentId ? { ...t, assigneeId: null } : t)),
       };
+    case 'agent.held': {
+      const p = event.payload;
+      return {
+        ...state,
+        agents: update(state.agents, p.agentId, (a) => ({ ...a, hold: { reason: p.reason, detail: p.detail, at } })),
+      };
+    }
+    case 'agent.released': {
+      const p = event.payload;
+      return {
+        ...state,
+        agents: update(state.agents, p.agentId, (a) => ({
+          ...a,
+          hold: null,
+          failures: 0,
+          // A person's release of a token hold lifts the caps for the rest of that day.
+          capLiftedDay: p.by === 'human' && a.hold && a.hold.reason !== 'failures' ? dayOf(at) : a.capLiftedDay,
+          status: a.status === 'waiting' && a.statusReason === a.hold?.detail ? 'idle' : a.status,
+          statusReason: a.status === 'waiting' && a.statusReason === a.hold?.detail ? null : a.statusReason,
+        })),
+      };
+    }
+    case 'limits.set':
+      return { ...state, limits: event.payload.limits };
+    case 'task.held':
+      return task(event.payload.taskId, (t) => ({ ...t, hold: { detail: event.payload.detail, at } }));
+    case 'task.released':
+      return task(event.payload.taskId, (t) => ({ ...t, hold: null, sendBacks: 0 }));
 
     case 'task.created': {
       const p = event.payload;
@@ -99,6 +157,8 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
         stageEnteredAt: at,
         sentBack: null,
         assigneeId: null,
+        sendBacks: 0,
+        hold: null,
         workspace: { state: 'none', path: null, branch: null, baseBranch: null, baseCommit: null, error: null },
         publish: { state: 'none', pushed: false, prUrl: null, note: null, error: null },
         checkpoints: [],
@@ -115,6 +175,9 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
         stageEnteredAt: at,
         sentBack: p.direction === 'back' ? { from: p.from, reason: p.reason ?? '' } : null,
         assigneeId: null,
+        // Only agents sending it back count toward the breaker. A person's move clears it.
+        sendBacks: p.by.kind !== 'agent' ? 0 : p.direction === 'back' ? t.sendBacks + 1 : t.sendBacks,
+        hold: p.by.kind === 'human' ? null : t.hold,
         workspace:
           t.workspace.state === 'none' || t.workspace.state === 'failed'
             ? { ...t.workspace, state: p.to === BACKLOG ? 'none' : 'preparing', error: null }
@@ -178,6 +241,7 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
         lastOutcome: null,
         lastError: null,
         usage: { inputTokens: 0, outputTokens: 0, costUsd: null },
+        sandbox: 'none',
       };
       return { ...state, threads: [...state.threads, thread] };
     }
@@ -195,7 +259,7 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
       const delivered = new Set(p.messageIds);
       return {
         ...state,
-        threads: update(state.threads, p.threadId, (t) => ({ ...t, runningTurnId: p.turnId, turns: t.turns + 1 })),
+        threads: update(state.threads, p.threadId, (t) => ({ ...t, runningTurnId: p.turnId, turns: t.turns + 1, sandbox: p.sandbox })),
         agents: update(state.agents, p.agentId, (a) => ({
           ...a,
           status: 'working',
@@ -224,7 +288,13 @@ export function applyProjectEvent(state: ProjectState, event: ProjectEvent): Pro
               }
             : t.usage,
         })),
-        agents: update(state.agents, p.agentId, (a) => {
+        agents: update(state.agents, p.agentId, (before) => {
+          const used = p.usage ? p.usage.inputTokens + p.usage.outputTokens : 0;
+          const a = {
+            ...before,
+            spent: { day: dayOf(at), tokens: spentOn(before, dayOf(at)) + used },
+            failures: p.outcome === 'failed' ? before.failures + 1 : p.outcome === 'completed' ? 0 : before.failures,
+          };
           if (p.outcome === 'failed') {
             return { ...a, status: 'failed', statusReason: p.error ?? 'The turn failed.', currentThreadId: null };
           }

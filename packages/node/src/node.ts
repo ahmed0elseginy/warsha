@@ -22,6 +22,8 @@ export interface StartOptions {
   engines?: EngineRegistry;
   /** The folder with the built web app. */
   webDir?: string;
+  /** How long a minute of a turn's time limit lasts. Tests shorten it. */
+  minuteMs?: number;
 }
 
 /** Starts the whole node: lock, settings, databases, local identity and the API. */
@@ -32,7 +34,7 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
   try {
     const health = new HealthRegistry();
     const config = loadConfig(options.dataDir, health);
-    core = new NodeCore({ dataDir: options.dataDir, health, engines: options.engines, log: options.log });
+    core = new NodeCore({ dataDir: options.dataDir, health, engines: options.engines, log: options.log, minuteMs: options.minuteMs });
     await core.engines.detect();
     await ensureLocalIdentity(core);
     const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log, webDir: options.webDir });

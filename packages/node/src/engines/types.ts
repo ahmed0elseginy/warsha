@@ -1,4 +1,5 @@
 import type { EngineInfo, PermissionMode, ThreadItem, TurnOutcome, Usage } from '@warsha/contracts';
+import type { SandboxPolicy } from '../sandbox.js';
 
 /** What an engine reports while it works, in one shape for every engine (plan 3.4). */
 export type EngineEvent =
@@ -27,6 +28,8 @@ export interface TurnOptions {
   context: { agentName: string; role: string; taskKey: string | null; stageKey: string | null };
   /** Where the agent reaches the node's tools, and the token that says which agent it is. */
   tools: { url: string; token: string } | null;
+  /** Set when the node confines this turn. The adapter must start its process through it. */
+  sandbox: SandboxPolicy | null;
 }
 
 export interface EngineTurn {
@@ -52,6 +55,11 @@ export interface EngineAdapter {
   name: string;
   capabilities: EngineInfo['capabilities'];
   detect(): Promise<Detection>;
+  /**
+   * The engine's own files that must stay writable inside the node's sandbox (its sign-in
+   * and session store). An engine without this is never wrapped by the node.
+   */
+  statePaths?(): string[];
   startTurn(options: TurnOptions): EngineTurn;
 }
 

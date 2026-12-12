@@ -63,6 +63,43 @@ export const ThreadItem = z.discriminatedUnion('kind', [
 ]);
 export type ThreadItem = z.infer<typeof ThreadItem>;
 
+/**
+ * The guard rails of a project (plan stage 7). The node enforces them; a client only shows
+ * and edits them.
+ */
+export const Limits = z.object({
+  /** Tokens one agent may use in a day (UTC), input and output together. Null is no cap. */
+  agentTokensPerDay: z.number().int().min(1000).max(1_000_000_000).nullable(),
+  /** Tokens all agents of the project may use in a day (UTC). Null is no cap. */
+  projectTokensPerDay: z.number().int().min(1000).max(1_000_000_000).nullable(),
+  /** A turn that runs longer is stopped. Time spent waiting for a person does not count. */
+  turnMinutes: z.number().int().min(1).max(24 * 60),
+  /** After this many failed turns in a row, an agent is held until a person releases it. */
+  maxFailures: z.number().int().min(1).max(20),
+  /** After agents send a task back this many times, it is held for a person. */
+  maxSendBacks: z.number().int().min(1).max(20),
+  /** Run agents in the operating system's sandbox where this machine has one. */
+  sandbox: z.boolean(),
+});
+export type Limits = z.infer<typeof Limits>;
+
+export const DEFAULT_LIMITS: Limits = {
+  agentTokensPerDay: null,
+  projectTokensPerDay: null,
+  turnMinutes: 30,
+  maxFailures: 3,
+  maxSendBacks: 3,
+  sandbox: true,
+};
+
+/** Why the node stopped giving an agent turns. */
+export const HoldReason = z.enum(['agent-tokens', 'project-tokens', 'failures']);
+export type HoldReason = z.infer<typeof HoldReason>;
+
+/** What kept a turn inside its folder. `files`: writes limited to the task's folder, secrets hidden, network open. */
+export const SandboxKind = z.enum(['none', 'files']);
+export type SandboxKind = z.infer<typeof SandboxKind>;
+
 /** `backlog` and `shipped` bracket the project's own stages. */
 export const BACKLOG = 'backlog';
 export const SHIPPED = 'shipped';
@@ -76,6 +113,12 @@ export const projectDomainEvents = {
   'agent.added': z.object({ agent: Agent }),
   'agent.updated': z.object({ agentId: Id, patch: AgentPatch }),
   'agent.removed': z.object({ agentId: Id }),
+  /** The breaker opened: the agent gets no more turns until it is released. */
+  'agent.held': z.object({ agentId: Id, reason: HoldReason, detail: z.string() }),
+  'agent.released': z.object({ agentId: Id, by: z.enum(['human', 'node']) }),
+  'limits.set': z.object({ limits: Limits }),
+  'task.held': z.object({ taskId: Id, detail: z.string() }),
+  'task.released': z.object({ taskId: Id }),
 
   'task.created': z.object({ taskId: Id, key: z.string(), title: TaskTitle, description: TaskDescription, by: Party }),
   'task.moved': z.object({
@@ -120,6 +163,8 @@ export const projectDomainEvents = {
     agentId: Id,
     engine: Id,
     messageIds: z.array(Id),
+    /** Absent in events written before stage 7, which ran without a sandbox. */
+    sandbox: SandboxKind.default('none'),
   }),
   'turn.ended': z.object({
     turnId: Id,
@@ -183,6 +228,10 @@ export const projectDomainCommands = {
   'agent.add': { ...operate, payload: ProjectRef.extend({ agent: AgentInput }), result: z.object({ agentId: Id }) },
   'agent.update': { ...operate, payload: ProjectRef.extend({ agentId: Id, patch: AgentPatch }), result: Empty },
   'agent.remove': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
+  /** Lets a held agent work again. For a token cap, the cap is lifted for the rest of the day. */
+  'agent.release': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
+  'limits.set': { ...operate, payload: ProjectRef.extend({ limits: Limits }), result: Empty },
+  'task.release': { ...operate, payload: ProjectRef.extend({ taskId: Id }), result: Empty },
   'task.create': {
     ...operate,
     payload: ProjectRef.extend({
@@ -234,6 +283,14 @@ export const AgentView = Agent.extend({
   currentThreadId: Id.nullable(),
   currentTaskId: Id.nullable(),
   removed: z.boolean(),
+  /** Set while the breaker keeps this agent from working. */
+  hold: z.object({ reason: HoldReason, detail: z.string(), at: Timestamp }).nullable(),
+  /** Failed turns in a row. A completed turn or a release sets it back to 0. */
+  failures: z.number().int().nonnegative(),
+  /** Tokens used on `day` (UTC, YYYY-MM-DD), the last day this agent finished a turn. */
+  spent: z.object({ day: z.string(), tokens: z.number().int().nonnegative() }),
+  /** The day (UTC) for which a person lifted the token caps for this agent. */
+  capLiftedDay: z.string().nullable(),
 });
 export type AgentView = z.infer<typeof AgentView>;
 
@@ -247,6 +304,10 @@ export const TaskView = z.object({
   /** Set while the task sits at a stage it was returned to. */
   sentBack: z.object({ from: z.string(), reason: z.string() }).nullable(),
   assigneeId: Id.nullable(),
+  /** Times agents sent it back since a person last touched it. */
+  sendBacks: z.number().int().nonnegative(),
+  /** Set while the breaker keeps the task off the line, for a person to look at. */
+  hold: z.object({ detail: z.string(), at: Timestamp }).nullable(),
   workspace: z.object({
     state: z.enum(['none', 'preparing', 'ready', 'failed']),
     path: z.string().nullable(),
@@ -279,6 +340,8 @@ export const ThreadView = z.object({
   lastOutcome: TurnOutcome.nullable(),
   lastError: z.string().nullable(),
   usage: Usage,
+  /** How the last turn of this thread was confined. */
+  sandbox: SandboxKind,
 });
 export type ThreadView = z.infer<typeof ThreadView>;
 
@@ -343,7 +406,17 @@ export const EngineInfo = z.object({
 export type EngineInfo = z.infer<typeof EngineInfo>;
 
 /** Read model of the `engines` topic. Like health, it describes this machine, not the log. */
-export const EnginesState = z.object({ engines: z.array(EngineInfo) });
+export const EnginesState = z.object({
+  engines: z.array(EngineInfo),
+  /** What this machine can confine an agent with. */
+  sandbox: z.object({
+    available: z.boolean(),
+    /** The tool, for example `bubblewrap`. Null when there is none. */
+    tool: z.string().nullable(),
+    /** Why there is none, or what it does and does not cover. Shown as is. */
+    note: z.string(),
+  }),
+});
 export type EnginesState = z.infer<typeof EnginesState>;
 
 export const DiffFile = z.object({
