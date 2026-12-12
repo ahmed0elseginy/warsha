@@ -84,7 +84,9 @@ async function main(): Promise<void> {
   }
   await pause(700);
 
-  if (taskKey !== '') {
+  if (taskKey !== '' && stage === '') {
+    say(`${taskKey} has moved on from my station, so I can only talk about it. The file I wrote is warsha-demo/${taskKey}.md in its folder.`);
+  } else if (taskKey !== '') {
     say(`Reading ${taskKey} at the ${stage} station.`);
     await pause(900);
     if (has('ask') && firstTurn) {

@@ -559,7 +559,8 @@ export class FloorView {
       g.restore();
       this.floorText(zone.label, zone.x0 + 0.15, GY - 0.45, hi ? 13 : 20, 0.55);
     });
-    for (const spot of F.vacant) this.floorText(spot.label, spot.x, ly + 2.2, 10, 0.45);
+    // Where the station would stand, against the back wall, clear of the aisle and the next zone.
+    for (const spot of F.vacant) this.floorText(spot.label, spot.x, ly + 0.25, 10, 0.45);
     this.poly([P(0, 0), P(GX, 0), P(GX, 0, 2.4), P(0, 0, 2.4)], T.wall);
     this.poly([P(0, 0), P(0, GY), P(0, GY, 2.4), P(0, 0, 2.4)], T.wall2);
     for (let x = 5; x < GX - 1.5; x += 2.4) this.poly([P(x, 0, 0.95), P(x + 1.3, 0, 0.95), P(x + 1.3, 0, 1.95), P(x, 0, 1.95)], T.sky);

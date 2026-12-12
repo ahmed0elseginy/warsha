@@ -132,7 +132,7 @@ export function buildScene(state: ProjectState, name: string, labels: SceneLabel
     const x0 = x - 1.05;
     entrance.set(stage.key, x0 + 0.35);
     if (staff.length === 0) {
-      vacant.push({ x: x - 0.55, label: labels.vacant });
+      vacant.push({ x: x0 + 0.2, label: labels.vacant });
       x += 1.95;
     }
     staff.forEach((agent, k) => {

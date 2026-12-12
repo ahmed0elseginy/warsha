@@ -2,7 +2,7 @@ import type { AgentView, PermissionView, QuestionView, TaskView } from '@warsha/
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { gateTasks, heldAgents, heldTasks, holdText, liveAgents, openPermissions, openQuestions } from './derive.js';
+import { gateTasks, heldAgents, heldTasks, holdText, liveAgents, openPermissions, openQuestions, stageName, strandedTasks } from './derive.js';
 import { ago } from './format.js';
 import { useProject, useRun, useScope } from './hooks.js';
 import { Av, Empty, Icon, Scr } from './ui.js';
@@ -199,7 +199,8 @@ export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?:
   const broken = agentId ? [] : state.tasks.filter((task) => task.workspace.state === 'failed');
   const held = heldAgents(state).filter((a) => !agentId || a.id === agentId);
   const stuck = agentId ? [] : heldTasks(state);
-  if (questions.length + permissions.length + atGate.length + failed.length + broken.length + held.length + stuck.length === 0) {
+  const stranded = agentId ? [] : strandedTasks(state);
+  if (questions.length + permissions.length + atGate.length + failed.length + broken.length + held.length + stuck.length + stranded.length === 0) {
     return agentId ? null : (
       <div className="card">
         <Empty title={t('waiting.none')}>{t('waiting.none_note')}</Empty>
@@ -219,6 +220,26 @@ export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?:
       ))}
       {stuck.map((task) => (
         <HeldTaskCard key={task.id} task={task} />
+      ))}
+      {stranded.map((task) => (
+        <div key={task.id} className="card raised g" style={{ gap: 8 }}>
+          <div className="hd">
+            <Scr status="waiting" />
+            <span className="tag ltr">{task.key}</span>
+            <b style={{ fontWeight: 500 }} className="clip">
+              <bdi>{task.title}</bdi>
+            </b>
+          </div>
+          <div>{t('stranded.note', { stage: stageName(state, task.stage, t) })}</div>
+          <div className="row">
+            <Link className="btn accent" to="/p/$projectId/agents/new" params={{ projectId: id }}>
+              {t('stranded.add')}
+            </Link>
+            <Link className="btn" to="/p/$projectId/tasks" params={{ projectId: id }}>
+              {t('stranded.move')}
+            </Link>
+          </div>
+        </div>
       ))}
       {failed.map((agent) => (
         <Link key={agent.id} className="alert failed" to="/p/$projectId/agents/$agentId" params={{ projectId: id, agentId: agent.id }}>

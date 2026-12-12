@@ -96,6 +96,11 @@ export const en = {
     crew_solo: 'Solo line', crew_solo_note: 'A lead, one builder and one tester.', crew_small: 'Small line', crew_small_note: 'A lead, a planner, two builders, tests and docs.', crew_none: 'Empty floor', crew_none_note: 'Add agents yourself.',
   },
   pair: { title: 'Pair this browser', note: 'The node does not know this browser yet. Run this where the node runs, then open the link it prints or type the code here.', code: 'Pairing code', submit: 'Pair', pairing: 'Pairing' },
+  stranded: {
+    note: 'It waits at {{stage}}, where no agent works. Add an agent to that station, or move the task on yourself.',
+    add: 'Add an agent',
+    move: 'Move it on the board',
+  },
   hold: {
     title: '{{name}} is stopped',
     tag: 'Stopped',

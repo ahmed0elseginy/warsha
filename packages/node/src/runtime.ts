@@ -492,6 +492,7 @@ export class ProjectRuntime {
     if (!agent) return;
     const turnId = randomUUID();
     const sessionId = randomUUID();
+    const holds = task !== null && task.assigneeId === agentId;
     const adapter = this.deps.engines.get(agent.engine);
     const info = this.deps.engines.infoOf(agent.engine);
     const cwd = task?.workspace.path ?? this.deps.projectPath;
@@ -538,13 +539,15 @@ export class ProjectRuntime {
     const toolUrl = this.deps.toolUrl();
     const turn = adapter.startTurn({
       cwd,
-      prompt: messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`).join('\n\n'),
+      prompt: [...(task && !holds ? [this.notYours(task)] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
       systemPrompt: this.systemPrompt(agent),
       resumeRef: thread.engineRef,
       model: agent.model,
       permissionMode: agent.permissionMode,
       home,
-      context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: task?.stage ?? null },
+      // The stage is the agent's only while it holds the task there. Asked about a task that
+      // has moved on, it is told so, and does not report on a stage that is not its own.
+      context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: holds ? (task?.stage ?? null) : null },
       tools: toolUrl ? { url: toolUrl, token } : null,
       sandbox,
     });
@@ -660,6 +663,12 @@ export class ProjectRuntime {
 
   isRunning(agentId: string): boolean {
     return [...this.running.values()].some((r) => r.agentId === agentId);
+  }
+
+  /** Said before the messages when an agent is asked about a task that is no longer its own. */
+  private notYours(task: TaskView): string {
+    const where = task.stage === BACKLOG ? 'in the backlog' : task.stage === SHIPPED ? 'shipped' : `at the ${task.stage} stage`;
+    return `From the workshop:\n${task.key} is ${where} now and is not assigned to you. Answer the message below, and look at the task folder if that helps, but do not call update_task for it.`;
   }
 
   private systemPrompt(agent: AgentView): string {
