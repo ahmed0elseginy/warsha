@@ -13,7 +13,8 @@ import {
 import { gateStage, stageIndex } from '@warsha/model';
 import type { z } from 'zod';
 import type { EngineRegistry } from './engines/registry.js';
-import { advanceTask, ensureThread, findAgent, findTask, moveTask, Rejected, type ProjectRuntime, type ProjectTx } from './runtime.js';
+import { redactSecrets } from './redact.js';
+import { advanceTask, ensureThread, findAgent, findNote, findTask, MAX_NOTES, moveTask, Rejected, writeNote, type ProjectRuntime, type ProjectTx } from './runtime.js';
 
 export type ProjectCommandType = {
   [K in CommandType]: (typeof commandDefs)[K]['target'] extends 'project' ? K : never;
@@ -211,6 +212,29 @@ export const projectHandlers: ProjectHandlers = {
       },
       { actor, commandId },
     );
+    return {};
+  },
+
+  'note.add': ({ tx, actor, commandId }, { title, body }) => writeNote(tx, { kind: 'rule', title, body, by: HUMAN, taskId: null }, { actor, commandId }),
+
+  'note.edit': ({ tx, actor, commandId }, { noteId, title, body }) => {
+    findNote(tx.state, noteId);
+    tx.append('note.edited', { noteId, title: redactSecrets(title), body: redactSecrets(body), by: HUMAN }, { actor, commandId });
+    return {};
+  },
+
+  'note.forget': ({ tx, actor, commandId }, { noteId }) => {
+    if (findNote(tx.state, noteId).forgotten) return {};
+    tx.append('note.forgotten', { noteId }, { actor, commandId });
+    return {};
+  },
+
+  'note.restore': ({ tx, actor, commandId }, { noteId }) => {
+    if (!findNote(tx.state, noteId).forgotten) return {};
+    if (tx.state.notes.filter((n) => !n.forgotten).length >= MAX_NOTES) {
+      throw new Rejected('too_many_notes', `This project already keeps ${MAX_NOTES} notes. Forget one first.`);
+    }
+    tx.append('note.restored', { noteId }, { actor, commandId });
     return {};
   },
 

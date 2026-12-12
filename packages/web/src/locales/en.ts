@@ -1,6 +1,6 @@
 export const en = {
   nav: {
-    label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', previews: 'Previews', devices: 'Devices', settings: 'Settings', more: 'More',
+    label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', previews: 'Previews', memory: 'Memory', devices: 'Devices', settings: 'Settings', more: 'More',
     projects: 'Projects · {{count}}', add_project: 'Add a project',
   },
   trust: { banner: 'This phone does not trust Warsha yet, so the app cannot be installed or send notifications.', fix: 'Trust it' },
@@ -133,6 +133,20 @@ export const en = {
     picture: 'What {{name}} sees: {{page}}',
     type_here: 'Type into the page', type: 'Type', enter: 'Enter',
     footer: 'Live. {{name}} is using this browser; take over to click and type alongside.',
+  },
+  memory: {
+    rules: 'Rules from you', learned: 'Learned by agents', forgotten: 'Forgotten', results: 'Found',
+    search: 'Search memory', no_match: 'No note matches “{{query}}”.',
+    add: 'Add a rule', edit: 'Edit', edit_title: 'Edit {{key}}', forget: 'Forget', restore: 'Bring back', export: 'Export',
+    save: 'Save', cancel: 'Cancel', title: 'Title', body: 'Note', body_hint: 'What agents should know or do, in plain words.',
+    secrets_note: 'Keys, tokens and passwords are taken out before the note is kept.',
+    rule_from_you: 'Rule from you', learned_by: 'Learned by {{name}}', learned_by_on: 'Learned by {{name}} on {{task}}', an_agent: 'an agent',
+    written: 'written {{when}}', edited: 'edited {{when}}', today: 'today', you_on: 'You · {{when}}', from_task: 'from {{task}}',
+    used_where: 'Where it was used', times_one: 'once', times_other: '{{count}} times', not_used: 'No agent has said it used this note yet.',
+    forgotten_note: 'Forgotten. Agents no longer get this note. Bring it back to use it again.',
+    none: 'Nothing in memory yet', none_note: 'Rules you add here, and what agents learn while they work, are given to every agent at the start of each turn.',
+    how: 'Every agent gets these notes when it starts a turn. Forget a note and agents stop using it from their next turn.',
+    gone: 'That note is not in this project.',
   },
   previews: {
     shares: 'Share links', shares_none: 'None. A share link lets someone without a paired device open one port, until it expires.',

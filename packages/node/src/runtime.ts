@@ -7,6 +7,9 @@ import {
   type Actor,
   type AgentView,
   type MessageView,
+  type NoteKind,
+  type NoteView,
+  type Party,
   type ProjectEventType,
   type ProjectState,
   type QueryResult,
@@ -22,6 +25,9 @@ import { realDir, workHome, type EngineTurn, type TurnResult } from './engines/t
 import * as git from './git.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
+import { memoryForPrompt } from './memory.js';
+import { redactSecrets } from './redact.js';
+import { searchNotes } from './store/projectStore.js';
 import type { SandboxPolicy } from './sandbox.js';
 import type { Tx } from './store/eventStore.js';
 import type { ProjectStore } from './store/projectStore.js';
@@ -102,6 +108,34 @@ export function findAgent(state: ProjectState, agentId: string): AgentView {
   const agent = state.agents.find((a) => a.id === agentId && !a.removed);
   if (!agent) throw new Rejected('agent_not_found', 'There is no such agent.');
   return agent;
+}
+
+/** Most notes one project keeps in use; past it, old ones must be forgotten first. */
+export const MAX_NOTES = 500;
+
+export function findNote(state: ProjectState, noteId: string): NoteView {
+  const note = state.notes.find((n) => n.id === noteId);
+  if (!note) throw new Rejected('note_not_found', 'There is no such note.');
+  return note;
+}
+
+/** Writes a note, secrets taken out first, and returns its id and key. */
+export function writeNote(
+  tx: ProjectTx,
+  note: { kind: NoteKind; title: string; body: string; by: Party; taskId: string | null },
+  options: { actor: Actor; commandId?: string },
+): { noteId: string; key: string } {
+  if (tx.state.notes.filter((n) => !n.forgotten).length >= MAX_NOTES) {
+    throw new Rejected('too_many_notes', `This project already keeps ${MAX_NOTES} notes. Forget some that no longer hold first.`);
+  }
+  const noteId = randomUUID();
+  const key = `N-${tx.state.nextNoteNumber}`;
+  tx.append(
+    'note.added',
+    { noteId, key, kind: note.kind, title: redactSecrets(note.title), body: redactSecrets(note.body), by: note.by, taskId: note.taskId },
+    options,
+  );
+  return { noteId, key };
 }
 
 /** The thread of an agent on a task (or its general thread), created if it does not exist. */
@@ -229,6 +263,9 @@ const AskHuman = z.object({
   options: z.array(z.string().min(1).max(200)).max(8).default([]),
 });
 const Ack = z.object({ message_id: z.string().min(1) });
+const Remember = z.object({ title: z.string().trim().min(1).max(140), body: z.string().trim().max(8000).default('') });
+const SearchMemory = z.object({ query: z.string().trim().min(1).max(200) });
+const NoteUsed = z.object({ note: z.string().trim().min(1).max(100), how: z.string().trim().min(1).max(300) });
 const Approve = z.object({ tool_name: z.string(), input: z.unknown() }).loose();
 
 const text = { type: 'string' } as const;
@@ -294,6 +331,26 @@ export const TOOL_DEFINITIONS = [
       required: ['title'],
     },
     leadOnly: true,
+  },
+  {
+    name: 'remember',
+    description:
+      'Save a note to the memory of this project, for every agent that works on it later: a fact about the code, a command that works, a trap to avoid. One note per thing, with a short title. Do not save secrets, passing status, or what is already in the code or its docs.',
+    inputSchema: { type: 'object', properties: { title: text, body: text }, required: ['title'] },
+    leadOnly: false,
+  },
+  {
+    name: 'search_memory',
+    description: 'Search the memory of this project by words. Returns the matching notes with their keys.',
+    inputSchema: { type: 'object', properties: { query: text }, required: ['query'] },
+    leadOnly: false,
+  },
+  {
+    name: 'note_used',
+    description:
+      'Say that a note from memory changed what you did, with its key (like N-3). In how, say what you did because of it, in a few words that follow your name, like "kept the old column in migration 0008". The owner sees where each note was used.',
+    inputSchema: { type: 'object', properties: { note: text, how: text }, required: ['note', 'how'] },
+    leadOnly: false,
   },
   {
     name: 'browser_open',
@@ -813,6 +870,8 @@ export class ProjectRuntime {
       `The team:\n${team}`,
     ];
     if (agent.instructions.trim() !== '') lines.push(`Instructions from the owner:\n${agent.instructions.trim()}`);
+    const memory = memoryForPrompt(state);
+    lines.push(memory ?? 'The memory of this project is empty so far. When you learn something the next agent should know about this project, save it with remember.');
     return lines.join('\n\n');
   }
 
@@ -912,6 +971,31 @@ export class ProjectRuntime {
             { actor },
           );
           return `Sent to ${target.name}.`;
+        });
+      }
+      case 'remember': {
+        const input = Remember.parse(args);
+        return this.store.transact((tx) => {
+          const { key } = writeNote(tx, { kind: 'learned', title: input.title, body: input.body, by: self, taskId: context.taskId }, { actor });
+          return `Saved as ${key}. Agents get it from their next turn.`;
+        });
+      }
+      case 'search_memory': {
+        const { query } = SearchMemory.parse(args);
+        const ids = searchNotes(this.store.db, query, 10);
+        const notes = ids.map((id) => this.state.notes.find((n) => n.id === id)).filter((n) => n !== undefined);
+        if (notes.length === 0) return `No note matches "${query}".`;
+        return notes.map((n) => `${n.key} · ${n.title} (${n.kind === 'rule' ? 'rule from the owner' : 'learned'})${n.body ? `\n${n.body}` : ''}`).join('\n\n');
+      }
+      case 'note_used': {
+        const input = NoteUsed.parse(args);
+        return this.store.transact((tx) => {
+          const wanted = input.note.toUpperCase();
+          const note = tx.state.notes.find((n) => n.key.toUpperCase() === wanted || n.id === input.note);
+          if (!note) throw new Rejected('note_not_found', `There is no note ${input.note}.`);
+          if (note.forgotten) throw new Rejected('note_forgotten', `${note.key} was forgotten by the owner. Do not rely on it.`);
+          tx.append('note.used', { noteId: note.id, agentId: context.agentId, taskId: context.taskId, how: redactSecrets(input.how) }, { actor });
+          return `Noted that you used ${note.key}.`;
         });
       }
       case 'ask_human': {

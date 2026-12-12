@@ -6,7 +6,7 @@ import { useProject, useWarsha } from './hooks.js';
 import { setupUrl, useUntrusted } from './trust.js';
 import { Icon, Scr, type IconName } from './ui.js';
 
-type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'previews' | 'devices' | 'settings' | 'more';
+type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'previews' | 'memory' | 'devices' | 'settings' | 'more';
 
 const PATHS = {
   home: '/p/$projectId',
@@ -16,6 +16,7 @@ const PATHS = {
   review: '/p/$projectId/review',
   questions: '/p/$projectId/questions',
   previews: '/p/$projectId/previews',
+  memory: '/p/$projectId/memory',
   devices: '/p/$projectId/devices',
   settings: '/p/$projectId/settings',
   more: '/p/$projectId/more',
@@ -48,7 +49,7 @@ export function Shell() {
     </Link>
   );
   const tab = (key: Section, icon: IconName, dot = 0) => (
-    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
+    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'memory', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
       <Icon name={icon} />
       {t(`nav.${key}`)}
       {dot > 0 ? <span className="dotn">{dot}</span> : null}
@@ -95,6 +96,7 @@ export function Shell() {
         {item('review', 'review', atGate, true)}
         {item('questions', 'ask', waiting, true)}
         {item('previews', 'globe')}
+        {item('memory', 'book')}
         <div className="sec">{t('nav.agents')}</div>
         {agents.map((agent) => (
           <Link

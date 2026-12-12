@@ -66,7 +66,8 @@ import {
   pushTargets,
   type NodeStore,
 } from './store/nodeStore.js';
-import { openProjectStore } from './store/projectStore.js';
+import { openProjectStore, searchNotes } from './store/projectStore.js';
+import { exportFileName, memoryMarkdown } from './memory.js';
 
 export interface CoreOptions {
   dataDir: string;
@@ -680,6 +681,14 @@ export class NodeCore {
     const project = getProject(this.nodeStore.db, parsed.data.projectId);
     if (!project || project.status !== 'ready') return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
     const runtime = this.runtime(project.id);
+    if (type === 'memory.search') {
+      const { query } = queryDefs['memory.search'].payload.parse(payload);
+      return { ok: true, data: { noteIds: searchNotes(runtime.store.db, query) } };
+    }
+    if (type === 'memory.export') {
+      const markdown = memoryMarkdown(runtime.store.state, project.name, new Date().toISOString());
+      return { ok: true, data: { fileName: exportFileName(project.name), markdown } };
+    }
     if (type === 'task.preview' && 'taskId' in parsed.data) {
       const found = runtime.previewFolder(parsed.data.taskId);
       if (!found.folder) return { ok: true, data: { available: false, note: found.note, url: null, pages: [], expiresAt: null } };
@@ -690,11 +699,14 @@ export class NodeCore {
       const link = this.previews.open(found.folder, client.id);
       return { ok: true, data: { available: true, note: null, url: link.path, pages, expiresAt: link.expiresAt } };
     }
-    if (type === 'task.diff' && 'taskId' in parsed.data) {
-      const { taskId, turnId } = parsed.data as { taskId: string; turnId?: string };
+    if (type === 'task.diff') {
+      const { taskId, turnId } = queryDefs['task.diff'].payload.parse(payload);
       return { ok: true, data: await runtime.diff(taskId, turnId) };
     }
-    if ('threadId' in parsed.data) return { ok: true, data: runtime.threadItems(parsed.data.threadId, parsed.data.limit) };
+    if (type === 'thread.items') {
+      const { threadId, limit } = queryDefs['thread.items'].payload.parse(payload);
+      return { ok: true, data: runtime.threadItems(threadId, limit) };
+    }
     return bad(`Unknown query "${type}".`);
   }
 

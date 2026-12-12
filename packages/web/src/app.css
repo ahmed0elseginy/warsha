@@ -158,6 +158,10 @@ a.atab:hover { background: var(--inset); }
 
 /* ---------- forms ---------- */
 .lab { display: grid; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.field { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); min-width: 0; color: var(--muted); }
+.field:focus-within { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.field .bare { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; color: var(--text); }
+.mem { white-space: pre-line; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
 .inp { height: 32px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); padding: 0 10px; font-size: 13px; outline: 0; width: 100%; min-width: 0; color: var(--text); }
 .inp:focus { border-color: var(--line-strong); box-shadow: var(--shadow); }
 select.inp { appearance: auto; }

@@ -105,6 +105,14 @@ export const BACKLOG = 'backlog';
 export const SHIPPED = 'shipped';
 
 const Body = z.string().trim().min(1).max(20_000);
+
+/** Plan 3.9. A rule the owner wrote, or something an agent learned while working. */
+export const NoteKind = z.enum(['rule', 'learned']);
+export type NoteKind = z.infer<typeof NoteKind>;
+export const NoteTitle = z.string().trim().min(1).max(140);
+export const NoteBody = z.string().trim().max(8000);
+/** What an agent did with a note, in its own words. */
+export const NoteUse = z.string().trim().min(1).max(300);
 const Reason = z.string().trim().min(1).max(2000);
 const TaskTitle = z.string().trim().min(1).max(140);
 const TaskDescription = z.string().max(20_000);
@@ -151,6 +159,13 @@ export const projectDomainEvents = {
   'task.ship_requested': z.object({ taskId: Id, how: z.enum(['merge-local', 'mark', 'check-pr']) }),
   'task.ship_failed': z.object({ taskId: Id, error: z.string() }),
   'task.shipped': z.object({ taskId: Id, how: z.enum(['merged', 'marked']) }),
+
+  'note.added': z.object({ noteId: Id, key: z.string(), kind: NoteKind, title: NoteTitle, body: NoteBody, by: Party, taskId: Id.nullable() }),
+  'note.edited': z.object({ noteId: Id, title: NoteTitle, body: NoteBody, by: Party }),
+  /** Agents stop getting it from their next turn. It stays in the archive and can come back. */
+  'note.forgotten': z.object({ noteId: Id }),
+  'note.restored': z.object({ noteId: Id }),
+  'note.used': z.object({ noteId: Id, agentId: Id, taskId: Id.nullable(), how: NoteUse }),
 
   'thread.created': z.object({ threadId: Id, agentId: Id, taskId: Id.nullable() }),
   'thread.engine_ref_set': z.object({ threadId: Id, ref: z.string() }),
@@ -261,6 +276,10 @@ export const projectDomainCommands = {
     payload: ProjectRef.extend({ agentId: Id, body: Body, taskId: Id.nullable().default(null) }),
     result: z.object({ messageId: Id }),
   },
+  'note.add': { ...operate, payload: ProjectRef.extend({ title: NoteTitle, body: NoteBody.default('') }), result: z.object({ noteId: Id, key: z.string() }) },
+  'note.edit': { ...operate, payload: ProjectRef.extend({ noteId: Id, title: NoteTitle, body: NoteBody }), result: Empty },
+  'note.forget': { ...operate, payload: ProjectRef.extend({ noteId: Id }), result: Empty },
+  'note.restore': { ...operate, payload: ProjectRef.extend({ noteId: Id }), result: Empty },
   'turn.interrupt': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
   'question.answer': { ...answer, payload: ProjectRef.extend({ questionId: Id, answer: Body }), result: Empty },
   'permission.resolve': {
@@ -359,6 +378,26 @@ export const MessageView = z.object({
   acked: z.boolean(),
 });
 export type MessageView = z.infer<typeof MessageView>;
+
+export const NoteView = z.object({
+  id: Id,
+  /** N-1, N-2 and so on, in the order notes were written. */
+  key: z.string(),
+  kind: NoteKind,
+  title: z.string(),
+  body: z.string(),
+  by: Party,
+  /** The task it was learned on. */
+  taskId: Id.nullable(),
+  createdAt: Timestamp,
+  editedAt: Timestamp.nullable(),
+  forgotten: z.boolean(),
+  /** Times agents said they used it. */
+  useCount: z.number().int().nonnegative(),
+  /** The most recent of those uses, oldest first. */
+  uses: z.array(z.object({ agentId: Id, taskId: Id.nullable(), how: z.string(), at: Timestamp })),
+});
+export type NoteView = z.infer<typeof NoteView>;
 
 export const QuestionView = z.object({
   id: Id,
@@ -574,6 +613,18 @@ export const queryDefs = {
       /** Whether the asking device has a subscription. */
       subscribed: z.boolean(),
     }),
+  },
+  /** Notes of a project whose words match, best first. Forgotten notes are not searched. */
+  'memory.search': {
+    scope: 'view',
+    payload: z.object({ projectId: Id, query: z.string().trim().min(1).max(200) }),
+    result: z.object({ noteIds: z.array(Id) }),
+  },
+  /** Every note of a project as one markdown file, forgotten ones in their own section. */
+  'memory.export': {
+    scope: 'view',
+    payload: z.object({ projectId: Id }),
+    result: z.object({ fileName: z.string(), markdown: z.string() }),
   },
   'thread.items': {
     scope: 'view',

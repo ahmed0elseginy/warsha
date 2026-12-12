@@ -21,6 +21,7 @@ import { Agents } from './screens/Agents.js';
 import { Chat } from './screens/Chat.js';
 import { Devices } from './screens/Devices.js';
 import { FloorScreen, Home } from './screens/Home.js';
+import { Memory } from './screens/Memory.js';
 import { More } from './screens/More.js';
 import { Onboarding } from './screens/Onboarding.js';
 import { Pair } from './screens/Pair.js';
@@ -103,6 +104,8 @@ const routeTree = rootRoute.addChildren([
     child('/review/$taskId', Review),
     child('/questions', Questions),
     child('/previews', Previews),
+    child('/memory', Memory),
+    child('/memory/$noteId', Memory),
     child('/devices', Devices),
     child('/settings', Settings),
     child('/more', More),

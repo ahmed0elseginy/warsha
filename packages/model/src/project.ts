@@ -12,6 +12,8 @@ import {
 const MAX_MESSAGES = 1000;
 const MAX_ANSWERED = 100;
 const MAX_CHECKPOINTS = 50;
+/** Uses of one note kept in the read model; the count goes on. */
+const MAX_NOTE_USES = 20;
 
 export function emptyProject(projectId: string): ProjectState {
   return {
@@ -23,7 +25,9 @@ export function emptyProject(projectId: string): ProjectState {
     messages: [],
     questions: [],
     permissions: [],
+    notes: [],
     nextTaskNumber: 1,
+    nextNoteNumber: 1,
     limits: DEFAULT_LIMITS,
   };
 }
@@ -335,6 +339,41 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
     }
     case 'message.acked':
       return { ...state, messages: update(state.messages, event.payload.messageId, (m) => ({ ...m, acked: true })) };
+
+    case 'note.added': {
+      const p = event.payload;
+      const note = {
+        id: p.noteId,
+        key: p.key,
+        kind: p.kind,
+        title: p.title,
+        body: p.body,
+        by: p.by,
+        taskId: p.taskId,
+        createdAt: at,
+        editedAt: null,
+        forgotten: false,
+        useCount: 0,
+        uses: [],
+      };
+      return { ...state, notes: [...state.notes, note], nextNoteNumber: state.nextNoteNumber + 1 };
+    }
+    case 'note.edited': {
+      const p = event.payload;
+      return { ...state, notes: update(state.notes, p.noteId, (n) => ({ ...n, title: p.title, body: p.body, editedAt: at })) };
+    }
+    case 'note.forgotten':
+      return { ...state, notes: update(state.notes, event.payload.noteId, (n) => ({ ...n, forgotten: true })) };
+    case 'note.restored':
+      return { ...state, notes: update(state.notes, event.payload.noteId, (n) => ({ ...n, forgotten: false })) };
+    case 'note.used': {
+      const p = event.payload;
+      const use = { agentId: p.agentId, taskId: p.taskId, how: p.how, at };
+      return {
+        ...state,
+        notes: update(state.notes, p.noteId, (n) => ({ ...n, useCount: n.useCount + 1, uses: [...n.uses, use].slice(-MAX_NOTE_USES) })),
+      };
+    }
 
     case 'question.asked': {
       const p = event.payload;

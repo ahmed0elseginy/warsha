@@ -427,3 +427,32 @@ takes over, the person and the agent both act at once.
   watching from a phone away from home uses data.
 - Tried on Linux with Chrome. Not on macOS or Windows.
 - No mock-up covered the controls bar (Back, Hand back, the type field on phones).
+
+## 12. Stage 10 as built (2026-12-12): memory
+
+Plan 3.9 and the approved Memory screen. A note is a rule the owner wrote, or something an
+agent learned while working, with who wrote it, the task it came from and when. Every agent
+gets the notes in use at the start of every turn.
+
+| Part | What it does | Where |
+|---|---|---|
+| Records | `note.added`, `note.edited`, `note.forgotten`, `note.restored`, `note.used` in the project's log. Notes get keys N-1, N-2… The shared model folds them, so the app and the node see the same notes | `contracts/src/domain.ts`, `model/src/project.ts` |
+| Secrets | Taken out before a note is kept, so they reach neither the log, the index, the prompt nor an export: keys with known prefixes, tokens, private keys, passwords in addresses, `NAME_TOKEN=value` and the like | `node/src/redact.ts` |
+| Search | SQLite FTS5 (Arabic included), rebuilt from the log like any projection. Only notes in use are found. Every word must match as a word or its start; failing that, any word | `node/src/store/projectStore.ts` |
+| Agents | The prompt carries every rule, then learned notes newest first, up to 12 000 characters, and says how many more there are. Tools: `remember`, `search_memory`, `note_used` (key and what the agent did because of it). At most 500 notes in use per project | `node/src/memory.ts`, `runtime.ts` |
+| Screen | Rules from you, Learned by agents, search, the open note with Edit and Forget, Where it was used. Add a rule. Phones get the list, then the note | `web/src/screens/Memory.tsx` |
+| Export | Every note as one markdown file, forgotten ones in their own section | `memory.export` query |
+| Tests | Rules, edit, forget, restore; agent tools; secrets; Arabic search and a rebuilt index; the prompt and its budget; export | `node/test/memory.test.ts` |
+
+Tried with a real agent: Ankabut (Claude Code) answered a question the owner's rule
+decided, recorded that it used the rule, and saved what it learned as a note.
+
+**Limits, said plainly**
+
+- A note is only as true as the agent that wrote it. Ankabut's first note repeated a
+  limit of the browser tools that had been fixed that day. The owner reads, edits or forgets.
+- Uses are what agents report with `note_used`; a note an agent followed without saying so
+  shows no use.
+- Search matches words, not meaning. The plan's optional index by meaning is not built.
+- No mock-up covered: the Forgotten list with Bring back, the Found list while searching,
+  the Export button, and the Add a rule and Edit form.
