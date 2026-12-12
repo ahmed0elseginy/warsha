@@ -32,6 +32,7 @@ import {
   PAIRING_CODE_TTL_MS,
   verifyAuth,
 } from './auth.js';
+import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
 import { HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
@@ -115,6 +116,8 @@ export class NodeCore {
   /** Set by the API server once it listens: where agents reach the tool server. */
   toolUrl: string | null = null;
   private readonly runtimes = new Map<string, ProjectRuntime>();
+  /** Links that show a task's folder in a browser for a while. */
+  readonly previews = new Previews();
   private readonly log: (message: string) => void;
   private readonly minuteMs: number;
   private readonly sinks = new Map<Topic, Set<Sink>>();
@@ -465,8 +468,22 @@ export class NodeCore {
     const project = getProject(this.nodeStore.db, parsed.data.projectId);
     if (!project || project.status !== 'ready') return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
     const runtime = this.runtime(project.id);
-    if ('taskId' in parsed.data) return { ok: true, data: await runtime.diff(parsed.data.taskId, parsed.data.turnId) };
-    return { ok: true, data: runtime.threadItems(parsed.data.threadId, parsed.data.limit) };
+    if (type === 'task.preview' && 'taskId' in parsed.data) {
+      const found = runtime.previewFolder(parsed.data.taskId);
+      if (!found.folder) return { ok: true, data: { available: false, note: found.note, url: null, pages: [], expiresAt: null } };
+      const pages = Previews.pages(found.folder);
+      if (pages.length === 0) {
+        return { ok: true, data: { available: false, note: 'There is no HTML page in this task\'s folder yet.', url: null, pages: [], expiresAt: null } };
+      }
+      const link = this.previews.open(found.folder);
+      return { ok: true, data: { available: true, note: null, url: link.path, pages, expiresAt: link.expiresAt } };
+    }
+    if (type === 'task.diff' && 'taskId' in parsed.data) {
+      const { taskId, turnId } = parsed.data as { taskId: string; turnId?: string };
+      return { ok: true, data: await runtime.diff(taskId, turnId) };
+    }
+    if ('threadId' in parsed.data) return { ok: true, data: runtime.threadItems(parsed.data.threadId, parsed.data.limit) };
+    return bad(`Unknown query "${type}".`);
   }
 
   /** Resolves when the given project has nothing running and nothing queued. For tests. */

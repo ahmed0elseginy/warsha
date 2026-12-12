@@ -15,6 +15,7 @@ import { newNonce } from './auth.js';
 import type { AuthedClient, NodeCore, Sink } from './core.js';
 import { errorMessage } from './health.js';
 import { handleToolRequest, TOOL_PATH } from './toolServer.js';
+import { PREVIEW_PREFIX } from './previews.js';
 import { DEFAULT_WEB_DIR, serveWebFile } from './webFiles.js';
 
 /** Until network access is built (stage 8), the node listens on this machine only. */
@@ -65,7 +66,12 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   let port = options.port;
 
   const http: Server = createServer((request, response) => {
-    const path = (request.url ?? '').split('?')[0];
+    const path = (request.url ?? '').split('?')[0] ?? '';
+    // A previewed page runs as an origin of its own, so what it loads says "Origin: null".
+    if (path.startsWith(PREVIEW_PREFIX) && hostAllowed(request) && [undefined, 'null', ...origins()].includes(request.headers.origin)) {
+      core.previews.serve(request, response);
+      return;
+    }
     if (path === TOOL_PATH && allowed(request)) {
       handleToolRequest(core, request, response).catch((error: unknown) => {
         log(`Tool request failed: ${errorMessage(error)}`);
@@ -84,11 +90,15 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
 
   // A page on another site can open a WebSocket to localhost, and a hostile DNS name can
   // point at it. Both are refused before the upgrade.
+  const hosts = (): string[] => [`127.0.0.1:${port}`, `localhost:${port}`];
+  const origins = (): string[] => hosts().map((host) => `http://${host}`);
+  function hostAllowed(request: IncomingMessage): boolean {
+    return hosts().includes(request.headers.host ?? '');
+  }
   function allowed(request: IncomingMessage): boolean {
-    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-    if (!hosts.includes(request.headers.host ?? '')) return false;
+    if (!hostAllowed(request)) return false;
     const { origin } = request.headers;
-    return origin === undefined || hosts.some((host) => origin === `http://${host}`);
+    return origin === undefined || origins().includes(origin);
   }
 
   http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {

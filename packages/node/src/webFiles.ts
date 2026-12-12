@@ -36,6 +36,8 @@ export function serveWebFile(webDir: string, request: IncomingMessage, response:
       "font-src 'self'",
       "img-src 'self' data:",
       `connect-src 'self' ws://${host}`,
+      // Task previews, which are served from this node with a policy of their own.
+      "frame-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",

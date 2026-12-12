@@ -1076,6 +1076,16 @@ export class ProjectRuntime {
 
   // ---- Reads ---------------------------------------------------------------------------
 
+  /** The folder a preview of the task shows: its own copy of the project, while it has one. */
+  previewFolder(taskId: string): { folder: string | null; note: string | null } {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return { folder: null, note: 'There is no such task.' };
+    if (task.workspace.state !== 'ready' || !task.workspace.path) {
+      return { folder: null, note: task.stage === SHIPPED ? 'This task has shipped; its folder is gone.' : 'This task has no folder yet.' };
+    }
+    return { folder: task.workspace.path, note: null };
+  }
+
   async diff(taskId: string, turnId: string | undefined): Promise<QueryResult<'task.diff'>> {
     const none = (note: string): QueryResult<'task.diff'> => ({ available: false, note, files: [], patch: '', truncated: false });
     const task = this.state.tasks.find((t) => t.id === taskId);

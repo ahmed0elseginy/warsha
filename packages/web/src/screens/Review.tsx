@@ -9,6 +9,82 @@ import { Page } from '../Shell.js';
 import { Dialog, Empty, Icon, Scr } from '../ui.js';
 
 type Diff = QueryResult<'task.diff'>;
+type PreviewLink = QueryResult<'task.preview'>;
+
+/**
+ * The task's folder as a browser shows it. The node serves it under a link that works for
+ * an hour, as an origin of its own: the page cannot read or act as the app.
+ */
+function Preview({ task }: { task: TaskView }) {
+  const { t } = useTranslation();
+  const { id } = useProject();
+  const { client } = useSession();
+  const [link, setLink] = useState<PreviewLink | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState<string | null>(null);
+  const [width, setWidth] = useState<'phone' | 'desktop'>('desktop');
+  const [reload, setReload] = useState(0);
+  const stamp = `${task.checkpoints.length}:${task.workspace.state}`;
+
+  useEffect(() => {
+    let live = true;
+    client.query('task.preview', { projectId: id, taskId: task.id }).then(
+      (result) => live && (setLink(result), setError(null)),
+      (failure: unknown) => live && setError(failure instanceof Error ? failure.message : String(failure)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, id, task.id, stamp]);
+
+  if (error) return <div className="banner bad">{error}</div>;
+  if (!link) return <div className="note">{t('preview.loading')}</div>;
+  if (!link.available || !link.url) {
+    return (
+      <div className="card">
+        <Empty title={t('preview.none')}>{link.note}</Empty>
+      </div>
+    );
+  }
+  const shown = page && link.pages.includes(page) ? page : (link.pages[0] ?? '');
+  const src = `${link.url}${shown.split('/').map(encodeURIComponent).join('/')}`;
+  return (
+    <div className="g preview" style={{ gridTemplateRows: 'auto minmax(0,1fr)', minHeight: 0 }}>
+      <div className="hd" style={{ flexWrap: 'wrap' }}>
+        {link.pages.length > 1 ? (
+          <select className="inp ltr" style={{ width: 'auto', maxWidth: 260 }} value={shown} onChange={(event) => setPage(event.target.value)} aria-label={t('preview.page')}>
+            {link.pages.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="mono ltr note">{shown}</span>
+        )}
+        <span className="scope" role="radiogroup" aria-label={t('preview.width')}>
+          {(['phone', 'desktop'] as const).map((w) => (
+            <button key={w} role="radio" aria-checked={width === w} className={width === w ? 'on' : ''} onClick={() => setWidth(w)}>
+              {t(`preview.${w}`)}
+            </button>
+          ))}
+        </span>
+        <span className="end">
+          <button className="btn sm" onClick={() => setReload((n) => n + 1)}>
+            {t('preview.reload')}
+          </button>
+          <a className="btn sm" href={src} target="_blank" rel="noopener noreferrer">
+            {t('preview.open')}
+          </a>
+        </span>
+      </div>
+      <div className={`frame ${width}`}>
+        <iframe key={`${src}:${reload}`} src={src} title={t('preview.title', { key: task.key })} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" />
+      </div>
+      <div className="note">{t('preview.note')}</div>
+    </div>
+  );
+}
 
 /** Splits one patch into the part for each file. */
 function splitPatch(patch: string): Map<string, string[]> {
@@ -82,6 +158,7 @@ function Gate({ task }: { task: TaskView }) {
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [view, setView] = useState<'changes' | 'preview'>('changes');
   const stamp = `${task.checkpoints.length}:${task.publish.state}:${task.updatedAt}`;
 
   useEffect(() => {
@@ -128,6 +205,13 @@ function Gate({ task }: { task: TaskView }) {
         </div>
       </div>
       <div className="row">
+        <span className="scope" role="radiogroup" aria-label={t('preview.view')}>
+          {(['changes', 'preview'] as const).map((v) => (
+            <button key={v} role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
+              {t(`preview.view_${v}`)}
+            </button>
+          ))}
+        </span>
         {builders.length > 0 ? (
           <span className="chip" style={{ cursor: 'default' }}>
             {t('review.worked', { names: [...new Set(builders)].join(', ') })}
@@ -146,7 +230,8 @@ function Gate({ task }: { task: TaskView }) {
           </span>
         ) : null}
       </div>
-      <div className="g" style={{ alignContent: 'start', minHeight: 0, overflow: 'auto' }}>
+      {view === 'preview' ? <Preview task={task} /> : null}
+      <div className="g" style={{ alignContent: 'start', minHeight: 0, overflow: 'auto', display: view === 'preview' ? 'none' : undefined }}>
         {publish.error ? <div className="banner bad">{publish.error}</div> : null}
         {publish.state === 'published' && publish.note ? <div className="banner">{publish.note}</div> : null}
         {publish.prUrl ? (

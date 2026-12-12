@@ -449,6 +449,20 @@ export const queryDefs = {
       truncated: z.boolean(),
     }),
   },
+  'task.preview': {
+    scope: 'view',
+    payload: z.object({ projectId: Id, taskId: Id }),
+    result: z.object({
+      available: z.boolean(),
+      /** Why there is nothing to show, when `available` is false. */
+      note: z.string().nullable(),
+      /** A link on this node that serves the task's folder for a while. */
+      url: z.string().nullable(),
+      /** The pages in the folder, relative to it, the first one opened by default. */
+      pages: z.array(z.string()),
+      expiresAt: Timestamp.nullable(),
+    }),
+  },
   'thread.items': {
     scope: 'view',
     payload: z.object({ projectId: Id, threadId: Id, limit: z.number().int().min(1).max(1000).default(300) }),
