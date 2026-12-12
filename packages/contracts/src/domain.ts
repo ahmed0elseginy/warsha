@@ -516,6 +516,26 @@ export const queryDefs = {
     payload: z.object({ port: z.number().int().min(1024).max(65535), host: z.string().max(64) }),
     result: z.object({ url: z.string(), expiresAt: Timestamp }),
   },
+  /** The browsers agents have open, and which installed browser they use, if any. */
+  'browser.list': {
+    scope: 'view',
+    payload: z.object({}),
+    result: z.object({
+      available: z.string().nullable(),
+      browsers: z.array(z.object({ projectId: z.string(), agentId: z.string(), agentName: z.string().nullable(), agentRole: AgentRole.nullable(), url: z.string(), title: z.string(), startedAt: z.string() })),
+    }),
+  },
+  /** The person clicks, scrolls or types in an agent's browser, alongside the agent. */
+  'browser.input': {
+    scope: 'operate',
+    payload: z.object({ projectId: z.string().max(100), agentId: z.string().max(100), input: z.unknown() }),
+    result: z.object({}),
+  },
+  'browser.close': {
+    scope: 'operate',
+    payload: z.object({ projectId: z.string().max(100), agentId: z.string().max(100) }),
+    result: z.object({}),
+  },
   /** A one-time link that opens a forwarded port through the relay, for this device. */
   'ports.openRemote': {
     scope: 'operate',

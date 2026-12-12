@@ -77,7 +77,9 @@ export async function handleToolRequest(core: NodeCore, request: IncomingMessage
       case 'tools/call': {
         const name = typeof message.params?.name === 'string' ? message.params.name : '';
         const outcome = await caller.runtime.callTool(caller.context, name, message.params?.arguments ?? {});
-        return result({ content: [{ type: 'text', text: outcome.text }], isError: !outcome.ok });
+        const content: unknown[] = [{ type: 'text', text: outcome.text }];
+        if (outcome.image) content.push({ type: 'image', data: outcome.image.data, mimeType: outcome.image.mimeType });
+        return result({ content, isError: !outcome.ok });
       }
       default:
         return send(200, { jsonrpc: '2.0', id, error: { code: -32601, message: `Unknown method "${String(method)}"` } });

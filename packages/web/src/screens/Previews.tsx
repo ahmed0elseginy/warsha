@@ -6,6 +6,7 @@ import { useScope, useSession, useWarsha } from '../hooks.js';
 import { HOME } from '../session.js';
 import { Page } from '../Shell.js';
 import { Empty, Icon, Scr } from '../ui.js';
+import { AgentBrowserPanel, AgentBrowserView, sameBrowser, useAgentBrowsers, type OpenBrowser } from './AgentBrowser.js';
 
 type Port = QueryResult<'ports.list'>['ports'][number];
 type Share = QueryResult<'shares.list'>['shares'][number];
@@ -46,6 +47,15 @@ export function Previews() {
   const shares = useShares(relayUrl !== null && canOperate, sharesVersion);
   const [shareMinutes, setShareMinutes] = useState<(typeof SHARE_MINUTES)[number]>(60);
   const [made, setMade] = useState<string | null>(null);
+  const agentBrowsers = useAgentBrowsers();
+  // An agent's browser shown instead of a port, and whether the person holds the controls.
+  const [watching, setWatching] = useState<{ browser: OpenBrowser; control: boolean } | null>(null);
+  const watched = watching ? (agentBrowsers?.browsers.find((b) => sameBrowser(watching.browser, b)) ?? watching.browser) : null;
+  const watch = (browser: OpenBrowser, control: boolean) => {
+    setWatching({ browser, control: control && canOperate });
+    setChosen(null);
+    setSrc(null);
+  };
   const lan = useWarsha((s) => s.node?.network.lan) ?? false;
   const [ports, setPorts] = useState<Port[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +80,7 @@ export function Previews() {
   }, [client, reload]);
 
   const open = async (port: Port) => {
+    setWatching(null);
     setChosen(port.port);
     setError(null);
     if (ON_COMPUTER) {
@@ -197,6 +208,7 @@ export function Previews() {
             ))}
           </div>
           {sharesPanel}
+          <AgentBrowserPanel list={agentBrowsers} chosen={watched} canOperate={canOperate} onPick={watch} />
           {!ON_COMPUTER && !canOperate ? <div className="note">{t('previews.operate_only')}</div> : null}
           <div className="note">{ON_COMPUTER ? (lan ? t('previews.note_computer_lan') : t('previews.note_computer')) : t('previews.note_phone')}</div>
         </div>
@@ -207,9 +219,16 @@ export function Previews() {
                 <span className="ltr">:{p.port}</span> {p.process ?? ''}
               </button>
             ))}
+            {agentBrowsers?.browsers.map((browser) => (
+              <button key={`${browser.projectId}:${browser.agentId}`} className="chip" aria-pressed={sameBrowser(watched, browser)} onClick={() => watch(browser, false)}>
+                <Icon name="globe" /> {browser.agentName ?? t('agent_browser.title')}
+              </button>
+            ))}
           </div>
           {error ? <div className="banner bad">{error}</div> : null}
-          {shown && src ? (
+          {watched ? (
+            <AgentBrowserView browser={watched} control={watching?.control ?? false} canOperate={canOperate} onControl={(control) => setWatching((w) => (w ? { ...w, control } : w))} />
+          ) : shown && src ? (
             <div className="browser">
               <header>
                 <div className="url ltr">

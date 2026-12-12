@@ -15,6 +15,8 @@ export const files = {
   projectsDir: (dataDir: string) => join(dataDir, 'projects'),
   projectDb: (dataDir: string, projectId: string) => join(dataDir, 'projects', `${projectId}.db`),
   localClient: (dataDir: string) => join(dataDir, 'local-client.json'),
+  /** Agents' browser profiles, deleted when each browser closes. */
+  browsersDir: (dataDir: string) => join(dataDir, 'browsers'),
   lock: (dataDir: string) => join(dataDir, 'node.lock'),
   /** Each task's own copy of its project. */
   worktreesDir: (dataDir: string) => join(dataDir, 'worktrees'),

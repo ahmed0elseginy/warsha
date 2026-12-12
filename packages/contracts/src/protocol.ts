@@ -8,12 +8,28 @@ export const PROTOCOL_VERSION = 1;
 
 export const WS_PATH = '/ws';
 
-export const Topic = z.string().regex(/^(node|health|engines|project:[A-Za-z0-9_-]{1,100})$/);
-export type Topic = 'node' | 'health' | 'engines' | `project:${string}`;
+export const Topic = z.string().regex(/^(node|health|engines|project:[A-Za-z0-9_-]{1,100}|browser:[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,100})$/);
+/** `browser:<project>:<agent>` carries pictures of that agent's browser, each as a snapshot. */
+export type Topic = 'node' | 'health' | 'engines' | `project:${string}` | `browser:${string}:${string}`;
 
 export function projectTopic(projectId: string): Topic {
   return `project:${projectId}`;
 }
+
+export function browserTopic(projectId: string, agentId: string): Topic {
+  return `browser:${projectId}:${agentId}`;
+}
+
+/** One picture of an agent's browser, or `open: false` while it has none. */
+export const BrowserView = z.object({
+  open: z.boolean(),
+  frame: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  url: z.string().optional(),
+  title: z.string().optional(),
+});
+export type BrowserView = z.infer<typeof BrowserView>;
 
 /** The bytes a client signs to prove it holds the key it paired with. */
 export function authChallenge(nonce: string): Uint8Array<ArrayBuffer> {

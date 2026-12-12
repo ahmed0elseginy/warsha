@@ -42,6 +42,11 @@ export interface RuntimeDeps {
   health: HealthRegistry;
   /** Where agents reach the tool server, or null while there is none. */
   toolUrl: () => string | null;
+  /** The agents' browsers, when this node has one to run. */
+  browser?: {
+    available(): boolean;
+    tool(projectId: string, agentId: string, name: string, args: unknown): Promise<ToolOutcome>;
+  };
   log: (message: string) => void;
   /** How long a minute of a turn's time limit lasts. */
   minuteMs?: number;
@@ -72,6 +77,8 @@ interface RunningTurn {
 export interface ToolOutcome {
   ok: boolean;
   text: string;
+  /** A picture to show the agent with the text. */
+  image?: { data: string; mimeType: string };
 }
 
 export class Rejected extends Error {
@@ -287,6 +294,63 @@ export const TOOL_DEFINITIONS = [
       required: ['title'],
     },
     leadOnly: true,
+  },
+  {
+    name: 'browser_open',
+    description:
+      'Open a web address in your own browser (the owner can watch it live and may click in it too). Returns the page as text, with a ref like [e3] for each thing you can click or type into. Use it to check what you build on its dev server.',
+    inputSchema: { type: 'object', properties: { url: text }, required: ['url'] },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_read',
+    description: 'Read the page open in your browser again, with fresh refs. Refs change when the page changes.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_click',
+    description: 'Click an element of the page by its ref from browser_read. Returns the page after the click.',
+    inputSchema: { type: 'object', properties: { ref: text }, required: ['ref'] },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_type',
+    description: 'Replace the text of a field, by its ref from browser_read. With submit true, Enter is pressed afterwards.',
+    inputSchema: { type: 'object', properties: { ref: text, text, submit: { type: 'boolean' } }, required: ['ref', 'text'] },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_press',
+    description: 'Press one key in the page: Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, PageUp, PageDown, Home, End or Space.',
+    inputSchema: { type: 'object', properties: { key: text }, required: ['key'] },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_back',
+    description: 'Go back to the previous page.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_screenshot',
+    description: 'A picture of the page as it looks now, 1280 by 800.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+    browser: true,
+  },
+  {
+    name: 'browser_close',
+    description: 'Close your browser when you are done with it.',
+    inputSchema: { type: 'object', properties: {} },
+    leadOnly: false,
+    browser: true,
   },
   {
     name: 'approve',
@@ -760,11 +824,16 @@ export class ProjectRuntime {
 
   toolsFor(context: ToolContext): (typeof TOOL_DEFINITIONS)[number][] {
     const agent = this.state.agents.find((a) => a.id === context.agentId);
-    return TOOL_DEFINITIONS.filter((tool) => !tool.leadOnly || agent?.role === 'lead');
+    const browser = this.deps.browser?.available() ?? false;
+    return TOOL_DEFINITIONS.filter((tool) => (!tool.leadOnly || agent?.role === 'lead') && (browser || !('browser' in tool)));
   }
 
   /** Runs one tool call for the agent the token belongs to. The node checks every right here. */
   async callTool(context: ToolContext, name: string, args: unknown): Promise<ToolOutcome> {
+    if (name.startsWith('browser_')) {
+      if (!this.deps.browser?.available()) return { ok: false, text: 'There is no browser on this computer for agents to use.' };
+      return this.deps.browser.tool(this.deps.projectId, context.agentId, name, args);
+    }
     try {
       return { ok: true, text: await this.runTool(context, name, args) };
     } catch (error) {

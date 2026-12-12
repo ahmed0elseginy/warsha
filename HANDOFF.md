@@ -83,7 +83,6 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 **Before stage 10 of the build**
 - The owner tries stages 8 and 9 on a real phone and a real relay (sections 10 and 11),
   approves or changes the screens that had no mock-up, and says what to change.
-- The agent browser view (stage 9's last part) is still to build, as its own step.
 - Stages 1 to 9 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
   CI has never run. macOS and Windows are untested until it does.
 
@@ -387,3 +386,30 @@ No mock-up covered: the From anywhere row and its form on Devices, the "From any
 Same Wi-Fi only" switch on the pairing card, the panels for other computers (the mock-up
 has a version of them), the "Or open another computer" line on the first-run steps, the
 share duration picker, and the "This phone does not trust Warsha yet" banner from stage 8.
+
+
+### 11b. The agent browser (2026-12-12)
+
+Owner decisions on 2026-12-12: agents drive it with Warsha's own tools; it uses a browser
+already installed (nothing is downloaded); agents may open any web address; when the person
+takes over, the person and the agent both act at once.
+
+| Part | What it does | Where |
+|---|---|---|
+| Browser | Chrome, Chromium, Edge or Brave found on the computer (`WARSHA_BROWSER` names another), run headless at 1280 by 800, one per agent, at most four, in a fresh profile deleted when it closes; closed after 15 minutes unused and unwatched. Controlled over a pipe (`--remote-debugging-pipe`), so no port exists that an agent or another program could reach. Downloads are refused; pop-ups and new tabs open in the one page | `node/src/browser/` |
+| Agent tools | `browser_open`, `browser_read` (the page as text with a ref per thing to act on), `browser_click`, `browser_type`, `browser_press`, `browser_back`, `browser_screenshot` (a picture), `browser_close`. Offered only when a browser is installed. Only http and https: never files on the computer, nor the browser's own pages | `runtime.ts`, `toolServer.ts` |
+| Live view | Previews has the mock-up's Agent browser panel (and a chip on phones). The picture streams as JPEG, about five a second while someone watches, nothing while nobody does | `web/src/screens/AgentBrowser.tsx` |
+| Take over | Operate devices click, scroll, press keys and type into the page, alongside the agent. On a phone a field sends text | same |
+| Tests | Real Chrome where installed: read, type, click, a refused file address, a picture, a pop-up opening in the page, the watcher's stream, close | `node/test/browser.test.ts` |
+
+**Limits, said plainly**
+
+- The browser runs outside the agent's sandbox, as the person, with the network open:
+  an agent can reach any site, the computer's own ports included, through it. It cannot
+  read files through it.
+- When both act at once the agent is not told the person clicked; its next
+  `browser_read` shows the page as it is.
+- Pictures go through the relay encrypted like the rest of the app, but they are large:
+  watching from a phone away from home uses data.
+- Tried on Linux with Chrome. Not on macOS or Windows.
+- No mock-up covered the controls bar (Back, Hand back, the type field on phones).

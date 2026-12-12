@@ -23,6 +23,7 @@ import {
   type QueryType,
   type Receipt,
   type Topic,
+  type AgentRole,
 } from '@warsha/contracts';
 import { z } from 'zod';
 import {
@@ -36,6 +37,8 @@ import {
 import { listeningPorts, PortForwards } from './network/ports.js';
 import { RelayLink, relayUrlProblem } from './network/relay.js';
 import { RelayPreviews } from './network/relayPreviews.js';
+import { AgentBrowsers, OwnerInput } from './browser/agentBrowser.js';
+import type { FoundBrowser } from './browser/findBrowser.js';
 import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
@@ -73,6 +76,8 @@ export interface CoreOptions {
   minuteMs?: number;
   /** How notices reach a push service. Tests pass their own. */
   sendPush?: SendPush;
+  /** Which installed browser agents use. Tests pass their own, or none. */
+  findBrowser?: () => FoundBrowser | null;
 }
 
 /** What the network side reports for the `node.network` query. Set by the node at start. */
@@ -152,6 +157,8 @@ export class NodeCore {
   /** Dev servers on this computer, forwarded to phones on the network. */
   readonly ports = new PortForwards();
   /** Dev servers forwarded through the relay, and share links to them. */
+  /** The browsers agents drive, which a person can watch and use too. */
+  readonly browsers: AgentBrowsers;
   readonly relayPreviews = new RelayPreviews(async (port) => {
     const found = (await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).find((p) => p.port === port);
     return found !== undefined && !found.blocked;
@@ -174,6 +181,7 @@ export class NodeCore {
 
   constructor(options: CoreOptions) {
     this.dataDir = options.dataDir;
+    this.browsers = new AgentBrowsers(files.browsersDir(this.dataDir), options.findBrowser);
     this.now = options.now ?? (() => new Date());
     this.health = options.health ?? new HealthRegistry(this.now);
     this.engines = options.engines ?? new EngineRegistry();
@@ -552,6 +560,7 @@ export class NodeCore {
         engines: this.engines,
         health: this.health,
         toolUrl: () => this.toolUrl,
+        browser: { available: () => this.browsers.available() !== null, tool: (p, a, name, args) => this.browsers.tool(p, a, name, args) },
         log: this.log,
         minuteMs: this.minuteMs,
       });
@@ -619,6 +628,32 @@ export class NodeCore {
       if (type === 'ports.openRemote') return { ok: true, data: this.relayPreviews.open(target, client.id, relayUrl, route) };
       const { minutes } = queryDefs['shares.create'].payload.parse(payload);
       return { ok: true, data: this.relayPreviews.share(target, minutes, relayUrl, route, client.id) };
+    }
+    if (type === 'browser.list') {
+      const found = this.browsers.available();
+      const agents = new Map<string, { name: string; role: AgentRole }>();
+      for (const runtime of this.runtimes.values()) for (const agent of runtime.store.state.agents) agents.set(agent.id, { name: agent.name, role: agent.role });
+      return {
+        ok: true,
+        data: {
+          available: found?.name ?? null,
+          browsers: this.browsers.list().map((b) => ({ ...b, agentName: agents.get(b.agentId)?.name ?? null, agentRole: agents.get(b.agentId)?.role ?? null })),
+        },
+      };
+    }
+    if (type === 'browser.input') {
+      const { projectId, agentId, input } = queryDefs['browser.input'].payload.parse(payload);
+      try {
+        await this.browsers.input(projectId, agentId, OwnerInput.parse(input));
+      } catch (error) {
+        return bad(error instanceof Error ? error.message : String(error));
+      }
+      return { ok: true, data: {} };
+    }
+    if (type === 'browser.close') {
+      const { projectId, agentId } = queryDefs['browser.close'].payload.parse(payload);
+      await this.browsers.close(projectId, agentId);
+      return { ok: true, data: {} };
     }
     if (type === 'shares.list') {
       return { ok: true, data: { shares: this.relayPreviews.shares(relaySetting(this.nodeStore.db).url, this.relay.route()) } };
@@ -757,6 +792,16 @@ export class NodeCore {
    * events it missed; without it, or when it is too far behind, it gets a full snapshot.
    */
   subscribe(topic: Topic, afterSeq: number | undefined, sink: Sink): Result<{ unsubscribe: () => void }> {
+    if (topic.startsWith('browser:')) {
+      const [, projectId = '', agentId = ''] = topic.split(':');
+      const project = getProject(this.nodeStore.db, projectId);
+      if (!project || project.status !== 'ready' || !this.runtime(projectId).store.state.agents.some((a) => a.id === agentId)) {
+        return { ok: false, code: 'unknown_topic', message: 'There is no such agent to watch.' };
+      }
+      // Pictures, not events: each one replaces the last, so none is stored or replayed.
+      const unsubscribe = this.browsers.watch(projectId, agentId, (view) => sink.snapshot(topic, 0, view));
+      return { ok: true, unsubscribe };
+    }
     if (topic === 'health') {
       sink.snapshot('health', 0, this.health.snapshot());
     } else if (topic === 'engines') {
@@ -812,6 +857,8 @@ export class NodeCore {
     await this.outbox.stop();
     await Promise.all([...this.runtimes.values()].map((runtime) => runtime.close()));
     this.nodeStore.close();
+    // Last: waiting for browsers to exit must not give pending work a chance to run.
+    await this.browsers.closeAll();
   }
 }
 
