@@ -73,7 +73,7 @@ export const en = {
     reload: 'Reload',
     open: 'Open in a new tab',
     title: 'Preview of {{key}}',
-    note: 'The files in the task\'s folder, as they are now. The page runs on its own, cut off from the app and from the internet, so anything it loads from the web is missing here.',
+    note: 'The files in the task\'s folder, as they are now. The page runs apart from the app and cannot load anything from the web, so fonts or scripts from other sites are missing here. A link on it can still take you, and what the page holds, to another site.',
   },
   review: {
     at_gate: 'At the gate', none: 'Nothing to review', none_note: 'A task arrives here when the last station is done with it.', gone: 'This task is no longer at the gate',

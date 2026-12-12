@@ -475,7 +475,7 @@ export class NodeCore {
       if (pages.length === 0) {
         return { ok: true, data: { available: false, note: 'There is no HTML page in this task\'s folder yet.', url: null, pages: [], expiresAt: null } };
       }
-      const link = this.previews.open(found.folder);
+      const link = this.previews.open(found.folder, client.id);
       return { ok: true, data: { available: true, note: null, url: link.path, pages, expiresAt: link.expiresAt } };
     }
     if (type === 'task.diff' && 'taskId' in parsed.data) {
@@ -497,6 +497,7 @@ export class NodeCore {
   private publishNodeEvents(events: NodeEvent[]): void {
     for (const event of events) {
       if (event.type === 'client.revoked') {
+        this.previews.revoke(event.payload.clientId);
         for (const listener of this.revokedListeners) listener(event.payload.clientId);
       }
       if (isPrivate(event)) continue;

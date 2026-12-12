@@ -86,7 +86,10 @@ describe('previews of a task folder', () => {
     symlinkSync(outside, join(folder, 'linked'));
     const url = (await preview(w, taskId)).url ?? '';
 
-    for (const path of ['.env', '.git/HEAD', '..%2F..%2F..%2Fetc%2Fpasswd', '%2e%2e/%2e%2e/README.md', 'linked/secret.txt']) {
+    writeFileSync(join(folder, 'notes.sqlite'), 'db');
+    // A link with an innocent name that points at a hidden file in the folder.
+    symlinkSync(join(folder, '.env'), join(folder, 'env.txt'));
+    for (const path of ['notes.sqlite', 'env.txt', '.env', '.git/HEAD', '..%2F..%2F..%2Fetc%2Fpasswd', '%2e%2e/%2e%2e/README.md', 'linked/secret.txt']) {
       expect((await get(w.node.port, `${url}${path}`)).status, path).toBe(404);
     }
     expect((await get(w.node.port, '/preview/not-a-token/index.html')).status).toBe(404);
@@ -100,7 +103,7 @@ describe('previews of a task folder', () => {
     const previews = new Previews(() => now);
     const folder = tempDir();
     writeFileSync(join(folder, 'index.html'), 'x');
-    const link = previews.open(folder);
+    const link = previews.open(folder, 'owner');
     expect(link.expiresAt).toBe(new Date(60 * 60 * 1000).toISOString());
     now = 60 * 60 * 1000 + 1;
     let status = 0;
@@ -111,5 +114,31 @@ describe('previews of a task folder', () => {
       },
     } as never);
     expect(status).toBe(404);
+  });
+
+  it('ends the links a device opened when its access is revoked', () => {
+    const previews = new Previews();
+    const folder = tempDir();
+    writeFileSync(join(folder, 'index.html'), 'x');
+    const mine = previews.open(folder, 'phone');
+    const theirs = previews.open(folder, 'laptop');
+    previews.revoke('phone');
+    const statusOf = (path: string): number => {
+      let status = 0;
+      previews.serve({ method: 'GET', url: `${path}index.html` } as never, {
+        writeHead(code: number) {
+          status = code;
+          return { end: () => undefined };
+        },
+        on: () => undefined,
+        once: () => undefined,
+        emit: () => undefined,
+        end: () => undefined,
+        write: () => true,
+      } as never);
+      return status;
+    };
+    expect(statusOf(mine.path)).toBe(404);
+    expect(statusOf(theirs.path)).toBe(200);
   });
 });
