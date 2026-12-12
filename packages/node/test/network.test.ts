@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { connect } from 'node:tls';
 import { describe, expect, it } from 'vitest';
 import { ensureTls, isPrivateIpv4 } from '../src/network/tls.js';
+import { PortForwards } from '../src/network/ports.js';
 import { onCleanup, tempDir, waitFor } from './helpers.js';
 import { generateKeyPair, nodeUrl, NodeClient } from '@warsha/client-runtime';
 import { request as httpRequest } from 'node:http';
@@ -316,5 +317,50 @@ describe('previews of dev servers, over the network', () => {
 
     await operator.command({ type: 'network.set', payload: { lan: false } });
     await waitFor(() => !node.core.ports.forwarded(devPort), 'the forward to close');
+  });
+});
+
+describe('port forwards', () => {
+  const get = (port: number, path: string, ca: string, cookie?: string) =>
+    new Promise<Reply>((done, fail) => {
+      const req = httpsRequest(
+        { host: '127.0.0.1', port, path, ca, checkServerIdentity: () => undefined, headers: { host: `127.0.0.1:${port}`, ...(cookie ? { cookie } : {}) } },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        },
+      );
+      req.on('error', fail);
+      req.end();
+    });
+
+  it('refuses debuggers, and revoking one device leaves the others in', async () => {
+    const tls = await ensureTls(tempDir(), []);
+    const forwards = new PortForwards();
+    forwards.setTls(tls);
+    onCleanup(() => forwards.closeAll());
+    await expect(forwards.open({ port: 9229, process: 'node', blocked: 'debugger' }, 'a', '127.0.0.1')).rejects.toThrow(/never/);
+
+    const dev = createPlainServer((_req, res) => res.end('ok'));
+    await new Promise<void>((r) => dev.listen(0, '127.0.0.1', r));
+    onCleanup(() => new Promise<void>((r) => dev.close(() => r())));
+    const target = { port: (dev.address() as AddressInfo).port, process: 'node', blocked: null };
+
+    const enter = async (client: string): Promise<{ port: number; cookie: string }> => {
+      const link = new URL((await forwards.open(target, client, '127.0.0.1')).url);
+      const first = await get(Number(link.port), `${link.pathname}${link.search}`, tls.caPem);
+      return { port: Number(link.port), cookie: String(first.headers['set-cookie']).split(';')[0]! };
+    };
+    const a = await enter('a');
+    const b = await enter('b');
+    expect(a.port).toBe(b.port);
+    expect(a.cookie).not.toBe(b.cookie);
+
+    await forwards.revoke('a');
+    expect((await get(a.port, '/', tls.caPem, a.cookie)).status).toBe(403);
+    expect((await get(b.port, '/', tls.caPem, b.cookie)).status).toBe(200);
+    await forwards.revoke('b');
+    expect(forwards.forwarded(target.port)).toBe(false);
   });
 });

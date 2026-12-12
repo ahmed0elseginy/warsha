@@ -278,7 +278,7 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
 | QR pairing | Devices shows two steps: a QR code for the setup page with the fingerprint, then a QR code that pairs the phone over HTTPS. A phone that opens the pairing link gets the scopes the code was made with | `web/src/screens/Devices.tsx`, `Pair.tsx` |
 | Install | Manifest, icons and a service worker, so the app can be added to the Home Screen | `web/public/` |
 | Push notices | Web push, end to end encrypted, through the browser makers' push services only (Google, Apple, Mozilla, Microsoft; others are refused). Kinds: questions, approvals, ready for review, failed turns, budget stops, shipped (off by default). Settings has a Notifications section; each device turns it on for itself, and View-only devices cannot. Notices carry the project and task name, never code or diffs. A revoked device loses its subscription | `node/src/network/push.ts`, `core.ts` (`notify`), `web/src/screens/Notify.tsx` |
-| Port previews | Previews lists dev servers running from the project or task folders, and nothing else on the computer. Databases, browsers and coding engines are listed and never forwarded. On the computer a port opens directly; on a phone it opens through a forward of its own on its own port and the node's certificate. The link is one-time and made for one device; it is traded for a cookie, so the site is an origin apart from Warsha and never sees the node's cookies. Forwards close when network access goes off, the device is revoked, or after 12 hours | `node/src/network/ports.ts`, `web/src/screens/Previews.tsx` |
+| Port previews | Previews lists dev servers running from the project or task folders, and nothing else on the computer. Databases, browsers, coding engines, debuggers and notebooks (by port, program name, or flags such as `--inspect`) are listed and never forwarded. On the computer a port opens directly; on a phone it opens through a forward of its own on its own port and the node's certificate, and only for an Operate device. The link is one-time and made for one device; it is traded for a cookie of that device's own, so the site is an origin apart from Warsha and never sees the node's cookies. Revoking a device ends its cookies and drops its connections; a forward closes when no device holds one, when network access goes off, or after 12 hours | `node/src/network/ports.ts`, `web/src/screens/Previews.tsx` |
 | Tests | 157 in all. The certificate and its constraints (checked with OpenSSL), the port's refusals, pairing over `wss`, the setup page, restart, push payloads and refusals, and a full port preview: link exchange, one use only, cookies kept apart | `node/test/network.test.ts`, `push.test.ts` |
 
 **Tried by hand**
@@ -304,6 +304,8 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
 
 - Anyone on the same Wi-Fi can reach the port and see the setup page. Everything else needs
   a paired device. A shared or public Wi-Fi is not a place to turn this on.
+- Debuggers are recognised from a list. A debugger this list does not know would be forwarded
+  to an Operate device that asks for it.
 - A previewed site runs with whatever the dev server serves. Its scripts run in the phone's
   browser on an origin of its own, apart from Warsha, but not in a sandbox.
 - Share links for people without a paired device are stage 9, as is the agent browser.

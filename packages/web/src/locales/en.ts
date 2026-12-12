@@ -109,7 +109,7 @@ export const en = {
   },
   engines: { found: 'Found', missing: 'Not found', ready: 'Ready to use.', asks: 'Asks you before commands, when the agent’s mode says so.', no_asks: 'Cannot ask before a command.', sandboxed: 'Sandboxed' },
   previews: {
-    ports: 'Ports on this computer', here: 'Opens directly on this computer', forwarded: 'Forwarded to your paired devices', not_forwarded: 'Not forwarded yet', never_database: 'A database: never forwarded', never_control: 'A browser or coding engine: never forwarded',
+    ports: 'Ports on this computer', here: 'Opens directly on this computer', forwarded: 'Forwarded to your paired devices', not_forwarded: 'Not forwarded yet', never_database: 'A database: never forwarded', never_control: 'A browser or coding engine: never forwarded', never_debugger: 'A debugger or notebook: never forwarded', operate_only: 'Opening a preview on this device needs Operate.',
     stop: 'Stop', private: 'private', frame: 'The site on port {{port}}',
     pick: 'Pick a port', pick_note: 'Choose a dev server on the left to see it here.',
     none: 'Nothing to preview', none_note: 'No dev server is running from your project folders. Start one there, or ask an agent to, and it shows up here.',

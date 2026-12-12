@@ -489,15 +489,16 @@ export const queryDefs = {
           port: z.number().int(),
           process: z.string().nullable(),
           /** Databases, browsers and coding engines are listed and never forwarded. */
-          blocked: z.enum(['database', 'control']).nullable(),
+          blocked: z.enum(['database', 'control', 'debugger']).nullable(),
           forwarded: z.boolean(),
         }),
       ),
     }),
   },
-  /** A one-time link that opens a forwarded port on a phone. Needs network access on. */
+  /** A one-time link that opens a forwarded port on a phone. Needs network access on, and
+   *  Operate: what a dev server serves can act on the computer it runs on. */
   'ports.open': {
-    scope: 'answer',
+    scope: 'operate',
     payload: z.object({ port: z.number().int().min(1024).max(65535), host: z.string().max(64) }),
     result: z.object({ url: z.string(), expiresAt: Timestamp }),
   },

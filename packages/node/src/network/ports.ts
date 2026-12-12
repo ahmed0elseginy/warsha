@@ -17,6 +17,10 @@ const DATABASE_PORTS = new Set([1433, 1521, 2181, 3306, 5432, 5433, 5672, 5984, 
 const DATABASE_NAMES = /^(postgres|postmaster|mysqld|mariadbd|mongod|mongos|redis-server|redis|memcached|clickhouse|cockroach|influxd|neo4j|java.*kafka|elasticsearch|rabbitmq|beam\.smp|cassandra|couchdb)/i;
 /** Browsers and coding engines: their ports drive them remotely, so they are never forwarded. */
 const CONTROL_NAMES = /^(chrome|chromium|google-chrome|msedge|firefox|headless_shell|chrome_crashpad|claude|codex|code|cursor|agent-browser)/i;
+/** Debuggers and notebooks: reaching one is running code on this computer. Never forwarded. */
+const DEBUG_PORTS = new Set([4444, 5678, 8888, 9222, 9229, 9230]);
+const DEBUG_NAMES = /^(jupyter|ipykernel|debugpy|gdbserver|lldb|dlv|node-inspect)/i;
+const DEBUG_FLAGS = /(^|\s)(--inspect(-brk|-wait)?(=\S*)?|--remote-debugging-port(=\S*)?|-m debugpy|--debug-port(=\S*)?|--listen=\S*|jupyter|notebook|ipykernel)(\s|$)/i;
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const EXCHANGE_MS = 2 * 60 * 1000;
 const QUERY_KEY = 'warsha_preview';
@@ -26,7 +30,7 @@ export interface OpenPort {
   /** The program listening, when this system says. */
   process: string | null;
   /** Why it is listed but never forwarded. */
-  blocked: 'database' | 'control' | null;
+  blocked: 'database' | 'control' | 'debugger' | null;
 }
 
 interface Found {
@@ -34,6 +38,8 @@ interface Found {
   process: string | null;
   /** The folder the program was started in. */
   cwd: string | null;
+  /** Its command line, when this system says. */
+  command: string | null;
 }
 
 // ---- Finding open ports --------------------------------------------------------------------
@@ -60,7 +66,7 @@ function linuxPorts(): Found[] {
       byInode.set(cols[9] ?? '', hexPort(cols[1] ?? ''));
     }
   }
-  const owners = new Map<number, { process: string | null; cwd: string | null }>();
+  const owners = new Map<number, { process: string | null; cwd: string | null; command: string | null }>();
   for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p))) {
     let fds: string[];
     try {
@@ -86,11 +92,13 @@ function linuxPorts(): Found[] {
             return null;
           }
         };
-        owners.set(port, { process: read(() => readFileSync(`/proc/${pid}/comm`, 'utf8').trim()), cwd: read(() => readlinkSync(`/proc/${pid}/cwd`)) });
+        owners.set(port, { process: read(() => readFileSync(`/proc/${pid}/comm`, 'utf8').trim()), cwd: read(() => readlinkSync(`/proc/${pid}/cwd`)),
+          command: read(() => readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ')),
+        });
       }
     }
   }
-  return [...new Set(byInode.values())].map((port) => ({ port, process: owners.get(port)?.process ?? null, cwd: owners.get(port)?.cwd ?? null }));
+  return [...new Set(byInode.values())].map((port) => ({ port, process: owners.get(port)?.process ?? null, cwd: owners.get(port)?.cwd ?? null, command: owners.get(port)?.command ?? null }));
 }
 
 /** macOS: lsof lists this user's listening sockets, and then the folders their programs run in. */
@@ -112,7 +120,15 @@ async function lsofPorts(): Promise<Found[]> {
       else if (line.startsWith('n') && pid) cwds.set(pid, line.slice(1));
     }
   }
-  return [...found].map(([port, f]) => ({ port, process: f.process || null, cwd: cwds.get(f.pid) ?? null }));
+  return [...found].map(([port, f]) => ({ port, process: f.process || null, cwd: cwds.get(f.pid) ?? null, command: null }));
+}
+
+function blockedFor(p: Found): OpenPort['blocked'] {
+  const name = p.process ?? '';
+  if (DATABASE_PORTS.has(p.port) || DATABASE_NAMES.test(name)) return 'database';
+  if (CONTROL_NAMES.test(name)) return 'control';
+  if (DEBUG_PORTS.has(p.port) || DEBUG_NAMES.test(name) || DEBUG_FLAGS.test(p.command ?? '')) return 'debugger';
+  return null;
 }
 
 const inside = (folder: string, roots: readonly string[]): boolean => roots.some((root) => folder === root || folder.startsWith(root.endsWith(sep) ? root : root + sep));
@@ -135,7 +151,7 @@ export async function listeningPorts(exclude: readonly number[], roots: readonly
     .map((p) => ({
       port: p.port,
       process: p.process,
-      blocked: DATABASE_PORTS.has(p.port) || DATABASE_NAMES.test(p.process ?? '') ? ('database' as const) : CONTROL_NAMES.test(p.process ?? '') ? ('control' as const) : null,
+      blocked: blockedFor(p),
     }))
     .sort((a, b) => a.port - b.port);
 }
@@ -146,11 +162,10 @@ interface Forward {
   target: number;
   server: Server;
   port: number;
-  clientId: string;
-  /** The cookie a browser holds once it has opened the link. */
-  session: string;
-  /** One-time keys in links not yet opened. */
-  exchanges: Map<string, number>;
+  /** Cookies browsers hold once they have opened a link, each for the device it was made for. */
+  sessions: Map<string, { clientId: string; until: number }>;
+  /** One-time keys in links not yet opened, each for one device. */
+  exchanges: Map<string, { clientId: string; until: number }>;
   expires: number;
 }
 
@@ -179,7 +194,6 @@ function forwardHeaders(request: IncomingMessage, target: number): Record<string
   for (const [key, value] of Object.entries(request.headers)) if (value !== undefined) headers[key] = value;
   // Dev servers expect to be asked for by their own name.
   headers.host = `localhost:${target}`;
-  if (headers.origin) headers.origin = `http://localhost:${target}`;
   const cookie = withoutOurCookies(request.headers.cookie);
   if (cookie === undefined) delete headers.cookie;
   else headers.cookie = cookie;
@@ -219,10 +233,10 @@ export class PortForwards {
     let forward = this.forwards.get(target.port);
     if (!forward || forward.expires < this.now()) {
       if (forward) await this.close(target.port);
-      forward = await this.start(target.port, clientId, this.tls);
+      forward = await this.start(target.port, this.tls);
     }
     const key = randomBytes(24).toString('base64url');
-    forward.exchanges.set(key, this.now() + EXCHANGE_MS);
+    forward.exchanges.set(key, { clientId, until: this.now() + EXCHANGE_MS });
     return { url: `https://${host}:${forward.port}/?${QUERY_KEY}=${key}`, expiresAt: new Date(forward.expires).toISOString() };
   }
 
@@ -236,7 +250,14 @@ export class PortForwards {
   }
 
   async revoke(clientId: string): Promise<void> {
-    for (const forward of [...this.forwards.values()]) if (forward.clientId === clientId) await this.close(forward.target);
+    for (const forward of [...this.forwards.values()]) {
+      let held = false;
+      for (const [key, session] of forward.sessions) if (session.clientId === clientId) held = forward.sessions.delete(key);
+      for (const [key, offer] of forward.exchanges) if (offer.clientId === clientId) forward.exchanges.delete(key);
+      if (forward.sessions.size === 0 && forward.exchanges.size === 0) await this.close(forward.target);
+      // Drop the revoked device's open requests and sockets. Other devices reconnect with their own cookie.
+      else if (held) forward.server.closeAllConnections();
+    }
   }
 
   async closeAll(): Promise<void> {
@@ -248,14 +269,13 @@ export class PortForwards {
     return addresses.some((a) => request.headers.host === `${a}:${port}`) && fromPrivateNetwork(request.socket.remoteAddress);
   }
 
-  private async start(target: number, clientId: string, tls: NodeTls): Promise<Forward> {
+  private async start(target: number, tls: NodeTls): Promise<Forward> {
     const cookie = `__warsha_${target}`;
     const forward: Forward = {
       target,
       server: createHttps({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' }),
       port: 0,
-      clientId,
-      session: randomBytes(24).toString('base64url'),
+      sessions: new Map(),
       exchanges: new Map(),
       expires: this.now() + SESSION_MS,
     };
@@ -263,7 +283,9 @@ export class PortForwards {
     const admitted = (request: IncomingMessage): boolean => {
       if (forward.expires < this.now() || !this.hostAllowed(request, forward.port)) return false;
       const held = cookieOf(request, cookie);
-      return held !== null && same(held, forward.session);
+      if (held === null) return false;
+      for (const [key, session] of forward.sessions) if (same(held, key)) return session.until >= this.now();
+      return false;
     };
 
     forward.server.on('request', (request: IncomingMessage, response: ServerResponse) => {
@@ -280,13 +302,15 @@ export class PortForwards {
       const url = new URL(request.url ?? '/', 'https://preview.invalid');
       const key = url.searchParams.get(QUERY_KEY);
       if (key !== null && this.hostAllowed(request, forward.port)) {
-        const until = forward.exchanges.get(key);
+        const offer = forward.exchanges.get(key);
         forward.exchanges.delete(key);
-        if (until !== undefined && until >= this.now()) {
+        if (offer !== undefined && offer.until >= this.now()) {
+          const session = randomBytes(24).toString('base64url');
+          forward.sessions.set(session, { clientId: offer.clientId, until: forward.expires });
           url.searchParams.delete(QUERY_KEY);
           response
             .writeHead(303, {
-              'set-cookie': `${cookie}=${forward.session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(SESSION_MS / 1000)}`,
+              'set-cookie': `${cookie}=${session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(SESSION_MS / 1000)}`,
               location: `${url.pathname}${url.search}`,
               'cache-control': 'no-store',
               'referrer-policy': 'no-referrer',

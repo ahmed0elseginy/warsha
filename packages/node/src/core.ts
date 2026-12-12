@@ -548,7 +548,7 @@ export class NodeCore {
       if (!['127.0.0.1', 'localhost', ...status.addresses].includes(host)) return bad('That is not an address of this computer.');
       const target = (await listeningPorts([...this.ownPorts(), ...this.ports.ownPorts()], this.portRoots())).find((p) => p.port === port);
       if (!target) return bad(`No dev server of your projects listens on port ${port}.`);
-      if (target.blocked) return bad(target.blocked === 'database' ? 'Databases are never forwarded.' : 'Browsers and coding engines are never forwarded.');
+      if (target.blocked) return bad(target.blocked === 'database' ? 'Databases are never forwarded.' : target.blocked === 'debugger' ? 'Debuggers and notebooks are never forwarded.' : 'Browsers and coding engines are never forwarded.');
       return { ok: true, data: await this.ports.open(target, client.id, host) };
     }
     if (type === 'ports.close') {

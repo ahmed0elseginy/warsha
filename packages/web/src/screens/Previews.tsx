@@ -44,6 +44,11 @@ export function Previews() {
       setSrc(`http://localhost:${port.port}/`);
       return;
     }
+    if (!canOperate) {
+      setSrc(null);
+      setError(t('previews.operate_only'));
+      return;
+    }
     try {
       const { url } = await client.query('ports.open', { port: port.port, host: location.hostname });
       setSrc(url);
@@ -95,6 +100,7 @@ export function Previews() {
               </div>
             ))}
           </div>
+          {!ON_COMPUTER && !canOperate ? <div className="note">{t('previews.operate_only')}</div> : null}
           <div className="note">{ON_COMPUTER ? (lan ? t('previews.note_computer_lan') : t('previews.note_computer')) : t('previews.note_phone')}</div>
         </div>
         <div className="g" style={{ gridTemplateRows: 'auto minmax(0,1fr)', minHeight: 0 }}>
