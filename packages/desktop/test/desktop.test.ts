@@ -143,6 +143,26 @@ describe('the node, run by the desktop app', () => {
     expect(await provesItself(tempDir(), port)).toBe(false);
   }, 30_000);
 
+  it('never trusts a program that passes the question on to the real node on another port', async () => {
+    const dataDir = tempDir();
+    const realPort = (await freePort(20_000 + Math.floor(Math.random() * 20_000)))!;
+    const node = new NodeProcess(launch(dataDir), () => undefined);
+    onCleanup(() => node.stop());
+    expect((await node.start(realPort)).kind).toBe('ready');
+    // The impostor holds the port the app checks and asks the real node for each answer.
+    const relay = createHttpServer((request, response) => {
+      fetch(`http://127.0.0.1:${realPort}${request.url ?? '/'}`)
+        .then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
+        .catch(() => response.writeHead(502).end());
+    });
+    await new Promise<void>((resolve) => relay.listen(0, '127.0.0.1', resolve));
+    onCleanup(() => new Promise<void>((resolve) => relay.close(() => resolve())));
+    const relayPort = (relay.address() as { port: number }).port;
+    expect(await provesItself(dataDir, realPort)).toBe(true);
+    expect(await provesItself(dataDir, relayPort)).toBe(false);
+    expect(await findRunningNode(dataDir, relayPort)).toBeNull();
+  }, 30_000);
+
   it('says the port is in use, with the code the window shows', async () => {
     const blocker = createServer();
     await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));

@@ -28,12 +28,16 @@ export function readLocalProofSecret(dataDir: string): string | null {
 /** A challenge is 64 hexadecimal characters: 32 random bytes from the asker. */
 export const NONCE = /^[0-9a-f]{64}$/;
 
-export function proofFor(secret: string, nonce: string): string {
-  return createHmac('sha256', secret).update(`warsha-local-proof:${nonce}`).digest('hex');
+/**
+ * The answer covers the port the question arrived on, so a program on one port cannot pass the
+ * question to the real node on another and hand back its answer as its own.
+ */
+export function proofFor(secret: string, port: number, nonce: string): string {
+  return createHmac('sha256', secret).update(`warsha-local-proof:${port}:${nonce}`).digest('hex');
 }
 
-export function proofMatches(secret: string, nonce: string, answer: string): boolean {
-  const expected = Buffer.from(proofFor(secret, nonce));
+export function proofMatches(secret: string, port: number, nonce: string, answer: string): boolean {
+  const expected = Buffer.from(proofFor(secret, port, nonce));
   const given = Buffer.from(answer.trim());
   return given.length === expected.length && timingSafeEqual(given, expected);
 }

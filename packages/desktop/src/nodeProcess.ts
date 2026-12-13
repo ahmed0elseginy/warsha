@@ -47,7 +47,7 @@ export async function provesItself(dataDir: string, port: number, timeoutMs = 15
   try {
     const response = await fetch(`http://127.0.0.1:${port}${LOCAL_PROOF_PATH}?nonce=${nonce}`, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
     if (!response.ok) return false;
-    return proofMatches(secret, nonce, (await response.text()).slice(0, 200));
+    return proofMatches(secret, port, nonce, (await response.text()).slice(0, 200));
   } catch {
     // Nothing listening, or not the node: the same as no proof.
     return false;

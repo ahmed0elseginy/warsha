@@ -588,7 +588,8 @@ lists working agents in English and in Arabic.
   folder's node. Each node start writes a fresh secret to `local-proof.key` (readable only by
   the owner) and answers a challenge with it at `/local-proof`, on the local port only. A
   program of another user that took the port cannot answer, so the app shows the failure page
-  instead of trusting it.
+  instead of trusting it. The answer covers the port the question arrived on, so a program
+  cannot pass the question on to the real node on another port and reuse its answer.
 - The desktop bridge (`window.warshaDesktop`) answers only the top page of the window, and only
   Warsha's own pages: never a frame, and never a preview (`/preview/…`), which is someone's
   dev server shown through the node.

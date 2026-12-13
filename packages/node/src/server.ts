@@ -115,7 +115,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
         response.writeHead(400, { 'content-type': 'text/plain' }).end('Bad challenge\n');
         return;
       }
-      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(proofFor(options.localProof, nonce));
+      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(proofFor(options.localProof, request.socket.localPort ?? 0, nonce));
       return;
     }
     serveWebFile(options.webDir ?? DEFAULT_WEB_DIR, request, response, request.headers.host ?? '', secure);
