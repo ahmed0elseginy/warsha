@@ -1,7 +1,7 @@
 import type { Limits } from '@warsha/contracts';
 import { gateStage } from '@warsha/model';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { usePrefs, type Language, type Theme } from '../prefs.js';
@@ -11,7 +11,7 @@ import { liveAgents, tokensToday } from '../derive.js';
 import { Av, Icon, Meter, Scr } from '../ui.js';
 import { NotificationSettings } from './Notify.js';
 import { Connections } from './Services.js';
-import { ThisComputer } from './Computer.js';
+import { DesktopUpdates, ThisComputer } from './Computer.js';
 import { desktop } from '../desktop.js';
 
 type SectionKey = 'general' | 'line' | 'guards' | 'notifications' | 'engines' | 'connections' | 'computer' | 'about';
@@ -393,6 +393,7 @@ function About() {
   const health = useWarsha((s) => s.health?.services) ?? [];
   return (
     <div className="g">
+      {desktop() ? <DesktopUpdates /> : null}
       <div className="pn">
         <header>{t('settings.health')}</header>
         {health.map((service) => (
@@ -432,6 +433,10 @@ export function Settings() {
   const { t } = useTranslation();
   const { section: asked } = useParams({ strict: false });
   const [section, setSection] = useState<SectionKey>(SECTIONS.includes(asked as SectionKey) ? (asked as SectionKey) : 'general');
+  // A link to another section while Settings is open moves to it, as opening Settings would.
+  useEffect(() => {
+    if (SECTIONS.includes(asked as SectionKey)) setSection(asked as SectionKey);
+  }, [asked]);
   // This computer exists only in the desktop app.
   const sections = desktop() ? SECTIONS : SECTIONS.filter((key) => key !== 'computer');
   return (

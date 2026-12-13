@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'design/**', 'docs/**', 'packages/web/public/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'design/**', 'docs/**', 'packages/web/public/**', 'packages/desktop/app/**', 'packages/desktop/release/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -25,6 +25,6 @@ export default tseslint.config(
   {
     files: ['packages/desktop/scripts/**/*.mjs', 'packages/desktop/static/**/*.js'],
     ...tseslint.configs.disableTypeChecked,
-    languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: { window: 'readonly', document: 'readonly', location: 'readonly', URLSearchParams: 'readonly' } },
+    languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: { window: 'readonly', document: 'readonly', location: 'readonly', URLSearchParams: 'readonly', process: 'readonly', console: 'readonly' } },
   },
 );

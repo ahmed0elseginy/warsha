@@ -1,0 +1,72 @@
+# How the installers are made. `npm run dist -w @warsha/desktop` makes them for the system it
+# runs on; the release workflow runs it on Windows, macOS and Linux.
+#
+# They are not signed: signing needs paid Apple and Windows developer accounts. Windows and
+# macOS warn the first time Warsha opens, and README says how to open it anyway. Signing can be
+# added here later (win.signtoolOptions, mac.identity) without changing anything else.
+
+appId: app.warsha.desktop
+productName: Warsha
+copyright: Copyright © 2026 the Warsha authors
+
+directories:
+  app: app
+  output: release
+  buildResources: build
+
+# A plain folder, not an archive: the node runs as its own process from these files.
+asar: false
+# The database module is built for Electron's own Node.js.
+npmRebuild: true
+buildDependenciesFromSource: false
+
+publish:
+  provider: github
+  owner: ahmed0elseginy
+  repo: warsha
+  # Each release starts as a draft, to read over before anyone can download it.
+  releaseType: draft
+
+win:
+  icon: ../../design/assets/icon-windows.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Warsha-Setup-${version}.${ext}
+
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  shortcutName: Warsha
+
+mac:
+  icon: ../../design/assets/icon-macos-1024.png
+  category: public.app-category.developer-tools
+  # Signed for this machine only (ad hoc), not by a developer: Apple silicon runs nothing
+  # unsigned, and a developer signature needs the paid account.
+  identity: '-'
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: Warsha-${version}-${arch}.${ext}
+
+dmg:
+  title: Warsha ${version}
+
+linux:
+  icon: ../../design/assets/icon-macos-1024.png
+  category: Development
+  synopsis: Run a team of coding agents as a workshop you can see
+  maintainer: Warsha contributors
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  artifactName: Warsha-${version}-${arch}.${ext}
+  desktop:
+    entry:
+      StartupWMClass: Warsha

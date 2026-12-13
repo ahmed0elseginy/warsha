@@ -16,7 +16,7 @@ along from your phone.
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-c98a1b.svg)
 ![English and Arabic](https://img.shields.io/badge/i18n-English%20%C2%B7%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-555.svg)
 
-[Quick start](#quick-start) · [What it does](#what-it-does) · [How it works](#how-it-works) ·
+[Download](#download) · [What it does](#what-it-does) · [How it works](#how-it-works) ·
 [Status](#status) · [Contributing](#contributing)
 
 <br>
@@ -69,7 +69,32 @@ unanswered. Warsha puts them in one workshop:
   </tr>
 </table>
 
-## Quick start
+## Download
+
+Get Warsha for your system from the [latest release](https://github.com/ahmed0elseginy/warsha/releases/latest):
+
+| System | File | Updates |
+|---|---|---|
+| Windows | `Warsha-Setup-<version>.exe` | Installs itself on restart |
+| macOS, Apple silicon | `Warsha-<version>-arm64.dmg` | Tells you, and offers the download |
+| macOS, Intel | `Warsha-<version>-x64.dmg` | Tells you, and offers the download |
+| Linux | `Warsha-<version>-x86_64.AppImage` | Installs itself on restart |
+| Debian, Ubuntu | `Warsha-<version>-amd64.deb` | Tells you, and offers the download |
+
+Open it, and Warsha starts, pairs its own window and keeps running in the tray. The first-run
+steps ask for a project folder, an engine and a crew. Pick **Demo** to try it without an AI
+account. You need Git, and the engines you want to use (Claude Code or Codex), installed on
+the computer.
+
+**The first time you open it.** These builds are not signed yet, since signing needs paid Apple and
+Microsoft developer accounts, so your system asks before running them:
+
+- **Windows** says "Windows protected your PC". Click **More info**, then **Run anyway**.
+- **macOS** says it cannot check the app. Open **System Settings → Privacy & Security**, scroll
+  down and click **Open Anyway** next to Warsha. This is needed once.
+- **Linux**: make the AppImage runnable (`chmod +x Warsha-*.AppImage`) and open it.
+
+## Run from source
 
 You need **Node.js 22.12 or newer** and Git.
 
@@ -92,19 +117,14 @@ In a second terminal, ask for a one-time link and open it in a browser on the sa
 npm run warsha -- open
 ```
 
-The first-run steps ask for a project folder, an engine and a crew. Pick **Demo** to try it
-without an AI account. `npm run warsha -- --help` lists every command.
-
-### Or run the desktop app
-
-The desktop app starts the node itself, pairs its own window, and keeps working in the tray
-when you close the window:
+`npm run warsha -- --help` lists every command. To run the desktop app from source instead:
 
 ```bash
 npm run desktop
 ```
 
-Installers for Windows, macOS and Linux are on the way. Until then, run it from source.
+To make the installers for the system you are on, run `npm run build`, then
+`npm run dist -w @warsha/desktop`. They land in `packages/desktop/release`.
 
 ## How it works
 
@@ -139,7 +159,7 @@ and is tested on Linux, macOS and Windows.
 | 8–9 | Same-network access, relay and many devices | Done |
 | 10 | Memory | Done |
 | 11 | Triggers and integrations | Done, Slack is postponed |
-| 12 | Desktop app | Tray app done. Installers and updates next |
+| 12 | Desktop app, installers and updates | Done, unsigned for now |
 | 13 | Mobile app | Planned |
 | 14 | Extras: files view, skills, more engines, voice, teams | Planned |
 

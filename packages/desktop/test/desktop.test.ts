@@ -9,6 +9,7 @@ import { configuredPort, findRunningNode, freePort, NodeProcess, provesItself, t
 import { autostartEntry, LogFiles, loadSettings, saveSettings, setLinuxAutostart, settingsFile } from '../src/settings.js';
 import { languageOf, stringsFor } from '../src/strings.js';
 import { summarize } from '../src/summary.js';
+import { Updater } from '../src/updates.js';
 
 const CLI = join(import.meta.dirname, '..', '..', 'node', 'dist', 'cli.js');
 const launch = (dataDir: string): NodeLaunch => ({ command: process.execPath, args: [CLI, 'serve', '--report', '--data-dir', dataDir], env: { ...process.env } });
@@ -53,12 +54,32 @@ describe('the tray summary', () => {
   });
 });
 
+describe('updates', () => {
+  const updater = (packaged: boolean, platform: NodeJS.Platform, appImage?: string) =>
+    new Updater({ packaged, version: '0.1.0', platform, appImage, installedAt: null, log: () => undefined, onChange: () => undefined });
+
+  it('install themselves only where the copy can be replaced: Windows and the AppImage', () => {
+    expect(updater(true, 'win32').canInstall).toBe(true);
+    expect(updater(true, 'linux', '/home/a/Warsha.AppImage').canInstall).toBe(true);
+    // The .deb, and an unsigned Mac app, are told about a new version and offered the download.
+    expect(updater(true, 'linux').canInstall).toBe(false);
+    expect(updater(true, 'darwin').canInstall).toBe(false);
+  });
+
+  it('say a copy run from source gets none, without asking GitHub', async () => {
+    const source = updater(false, 'linux');
+    expect(source.get().status).toEqual({ state: 'unavailable' });
+    expect((await source.check()).status).toEqual({ state: 'unavailable' });
+    expect(updater(true, 'win32').get().status).toEqual({ state: 'idle' });
+  });
+});
+
 describe('desktop settings', () => {
   it('starts with login off, keeps what is saved and sets aside a damaged file', () => {
     const dir = tempDir();
-    expect(loadSettings(dir)).toEqual({ version: 1, openAtLogin: false });
-    saveSettings(dir, { version: 1, openAtLogin: true });
-    expect(loadSettings(dir).openAtLogin).toBe(true);
+    expect(loadSettings(dir)).toEqual({ version: 1, openAtLogin: false, installed: null });
+    saveSettings(dir, { version: 1, openAtLogin: true, installed: { version: '0.1.0', since: '2026-12-13T10:00:00.000Z' } });
+    expect(loadSettings(dir)).toEqual({ version: 1, openAtLogin: true, installed: { version: '0.1.0', since: '2026-12-13T10:00:00.000Z' } });
     writeFileSync(settingsFile(dir), '{ not json');
     expect(loadSettings(dir).openAtLogin).toBe(false);
     expect(existsSync(settingsFile(dir))).toBe(false);

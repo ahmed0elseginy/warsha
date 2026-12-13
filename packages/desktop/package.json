@@ -9,14 +9,23 @@
   "main": "dist/main.js",
   "scripts": {
     "static": "node scripts/static.mjs",
-    "start": "node scripts/static.mjs && electron ."
+    "start": "node scripts/static.mjs && electron .",
+    "stage": "node scripts/stage.mjs",
+    "dist": "node scripts/stage.mjs && electron-builder --publish never",
+    "release": "node scripts/stage.mjs && electron-builder --publish always",
+    "smoke": "node scripts/smoke-installed.mjs"
   },
   "dependencies": {
     "@warsha/client-runtime": "0.0.0",
     "@warsha/contracts": "0.0.0",
-    "@warsha/node": "0.0.0"
+    "@warsha/node": "0.0.0",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
-    "electron": "^45.7.0"
-  }
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "homepage": "https://github.com/ahmed0elseginy/warsha",
+  "author": "Warsha contributors"
 }

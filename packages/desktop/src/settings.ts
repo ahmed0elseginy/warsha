@@ -7,9 +7,11 @@ export interface DesktopSettings {
   version: 1;
   /** Start Warsha, without its window, when the owner logs in. Off until they turn it on. */
   openAtLogin: boolean;
+  /** Which version of the app last ran, and since when: the date About shows. */
+  installed: { version: string; since: string } | null;
 }
 
-export const DEFAULT_SETTINGS: DesktopSettings = { version: 1, openAtLogin: false };
+export const DEFAULT_SETTINGS: DesktopSettings = { version: 1, openAtLogin: false, installed: null };
 
 export function settingsFile(userData: string): string {
   return join(userData, 'desktop.json');
@@ -22,7 +24,9 @@ export function loadSettings(userData: string): DesktopSettings {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
     if (typeof raw === 'object' && raw !== null && (raw as { version?: unknown }).version === 1) {
-      return { version: 1, openAtLogin: (raw as { openAtLogin?: unknown }).openAtLogin === true };
+      const { openAtLogin, installed } = raw as { openAtLogin?: unknown; installed?: { version?: unknown; since?: unknown } | null };
+      const valid = typeof installed?.version === 'string' && typeof installed.since === 'string';
+      return { version: 1, openAtLogin: openAtLogin === true, installed: valid ? { version: String(installed.version), since: String(installed.since) } : null };
     }
     throw new Error('unknown version');
   } catch {

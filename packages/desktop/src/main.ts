@@ -8,6 +8,7 @@ import { configuredPort, findRunningNode, freePort, NodeProcess, type NodeLaunch
 import { LogFiles, loadSettings, saveSettings, setLinuxAutostart, type DesktopSettings } from './settings.js';
 import { languageOf, stringsFor, type Strings } from './strings.js';
 import { summarize, type TraySummary } from './summary.js';
+import { RELEASES, Updater } from './updates.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticDir = join(here, 'static');
@@ -36,13 +37,16 @@ let client: NodeClient | null = null;
 let warsha: WarshaStore | null = null;
 let summary: TraySummary | null = null;
 let quitting = false;
+let updater: Updater;
+/** Set by "Restart now": once the node has stopped, the downloaded update is installed and Warsha starts again. */
+let restartIntoUpdate = false;
 
 /** How to run the node: the bundled copy in an installed app, the workspace's while developing. */
 function launch(): NodeLaunch {
   if (app.isPackaged) {
     return {
       command: process.execPath,
-      args: [join(process.resourcesPath, 'node', 'dist', 'cli.js'), 'serve', '--report', '--data-dir', dataDir],
+      args: [join(app.getAppPath(), 'node', 'dist', 'cli.js'), 'serve', '--report', '--data-dir', dataDir],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     };
   }
@@ -288,6 +292,13 @@ async function quitNow(): Promise<void> {
   quitWindow?.destroy();
   await node.stop();
   tray?.destroy();
+  updater.stop();
+  // A downloaded update is installed whenever Warsha quits; "Restart now" also starts it again.
+  if (updater.get().status.state === 'ready') {
+    logs.write(restartIntoUpdate ? 'installing the update and starting again' : 'installing the update');
+    updater.install(restartIntoUpdate);
+    return;
+  }
   app.exit(0);
 }
 
@@ -371,7 +382,21 @@ function registerCalls(): void {
   });
   handle('confirmQuit', 'shell', () => quitNow());
   handle('cancelQuit', 'shell', () => {
+    restartIntoUpdate = false;
     quitWindow?.close();
+  });
+  handle('updates', 'any', () => updater.get());
+  handle('checkUpdates', 'any', () => updater.check());
+  handle('installUpdate', 'any', () => {
+    if (updater.get().status.state !== 'ready') return;
+    // Working agents are asked to stop first, through the same question as Quit.
+    restartIntoUpdate = true;
+    requestQuit();
+  });
+  handle('openReleases', 'any', (_event, version) => {
+    // Only the releases page or one release of it, never an address a page chose.
+    const tag = typeof version === 'string' && /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version) ? `/tag/v${version}` : '';
+    return shell.openExternal(`${RELEASES}${tag}`);
   });
 }
 
@@ -403,7 +428,12 @@ async function smoke(dir: string): Promise<void> {
       report.thisComputer = await rendered(win, '[role="switch"]');
       await settle(800);
       await picture(win, 'this-computer');
+      if (first) await win.loadURL(`${origin()}/#/p/${first}/settings/about`);
+      report.about = await rendered(win, '.pn');
+      await settle(800);
+      await picture(win, 'about');
       report.summary = summary;
+      report.updates = updater.get();
       {
         const quit = openQuitWindow();
         await new Promise<void>((resolve) => quit.webContents.once('did-finish-load', () => resolve()));
@@ -455,6 +485,10 @@ if (!app.requestSingleInstanceLock()) {
     logs.prune();
     logs.write(`Warsha desktop ${app.getVersion()} starting; data folder ${dataDir}`);
     settings = loadSettings(app.getPath('userData'));
+    if (settings.installed?.version !== app.getVersion()) {
+      settings = { ...settings, installed: { version: app.getVersion(), since: new Date().toISOString() } };
+      saveSettings(app.getPath('userData'), settings);
+    }
     node = new NodeProcess(launch(), (line) => logs.write(line));
     node.onExit((code) => {
       if (quitting) return;
@@ -466,6 +500,16 @@ if (!app.requestSingleInstanceLock()) {
       void showWindow();
     });
     registerCalls();
+    updater = new Updater({
+      packaged: app.isPackaged,
+      version: app.getVersion(),
+      platform: process.platform,
+      appImage: process.env.APPIMAGE,
+      installedAt: settings.installed?.since ?? null,
+      log: (line) => logs.write(line),
+      onChange: (updates) => window?.webContents.send('desktop:updates', updates),
+    });
+    if (!smokeDir) updater.start();
     tray = new Tray(nativeImage.createFromPath(join(staticDir, process.platform === 'darwin' ? 'favicon-32.png' : 'mark-64.png')).resize({ width: process.platform === 'win32' ? 16 : 22 }));
     tray.on('click', () => void showWindow());
     refreshTray();

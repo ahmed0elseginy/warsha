@@ -12,6 +12,17 @@ contextBridge.exposeInMainWorld('warshaDesktop', {
   setOpenAtLogin: (on: boolean) => call('setOpenAtLogin', on === true),
   setPort: (port: number) => call('setPort', Number(port)),
   showLogs: () => call('showLogs'),
+  updates: () => call('updates'),
+  checkUpdates: () => call('checkUpdates'),
+  installUpdate: () => call('installUpdate'),
+  openReleases: (version: string | null) => call('openReleases', typeof version === 'string' ? version : null),
+  onUpdates: (listener: (updates: unknown) => void) => {
+    const handler = (_event: unknown, updates: unknown) => listener(updates);
+    ipcRenderer.on('desktop:updates', handler);
+    return () => {
+      ipcRenderer.removeListener('desktop:updates', handler);
+    };
+  },
   // The desktop app's own pages: the quit question and the page shown when Warsha cannot start.
   page: () => call('page'),
   retry: () => call('retry'),

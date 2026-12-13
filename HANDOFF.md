@@ -613,3 +613,38 @@ lists working agents in English and in Arabic.
 - Found on the way, not caused by this stage: removing secrets from note text grows faster than
   linearly on some hostile input. Notes are capped at 8000 characters, which bounds it to tens
   of milliseconds, and the test now says so instead of calling it linear.
+
+## 17. Stage 12, piece 2 (2026-12-13): installers, updates and releases
+
+Warsha now installs like any desktop app. Nobody needs Node.js, the repository or a terminal.
+
+| Part | What it does | Where |
+|---|---|---|
+| Staging | `scripts/stage.mjs` bundles the desktop app and the node with esbuild into `packages/desktop/app`: `main.js`, the node's `cli.js` and the demo engine's script, the web app where the node looks for it (`../../web/dist`), the desktop pages, and the database module. The bundles have no other dependencies | `desktop/scripts/stage.mjs` |
+| The node, installed | Runs on Electron's own Node.js (`ELECTRON_RUN_AS_NODE=1`) from `app/node/dist/cli.js`. electron-builder rebuilds `better-sqlite3` for Electron. The app is a plain folder, not an asar archive, because the node runs as its own process from those files. The demo engine is told it runs under Electron too | `desktop/src/main.ts`, `node/src/engines/demo.ts` |
+| Installers | Windows NSIS (per user, one click), macOS dmg and zip for Apple silicon and Intel, Linux AppImage and deb. Draft releases on the repository's GitHub Releases | `desktop/electron-builder.yml` |
+| Signing | None yet: the owner cannot buy the accounts. macOS builds are signed ad hoc, which Apple silicon needs to run anything; that is not a developer signature. README says how to open the app the first time on each system | `electron-builder.yml`, `README.md` |
+| Updates | `electron-updater` checks the releases 30 seconds after start, then daily, and when asked. Windows and the AppImage download the update and install it when Warsha quits; "Restart now" asks first if agents are working, then installs and starts again. An unsigned Mac app and the deb cannot replace themselves, so they say a version is out and open its release page | `desktop/src/updates.ts` |
+| About, Updates | The approved mock-up: the update row (not checked, checking, downloading, ready with Restart now, out with Download, failed with Try again) and the installed version with the date it first ran here and What changed | `web/src/screens/Computer.tsx` (`DesktopUpdates`) |
+| Release workflow | A `v*` tag builds on Windows, macOS and Linux, checks the tag matches the version, starts each installed app once with a fresh data folder (`scripts/smoke-installed.mjs`: the bundled node starts, the database loads, the window pairs, the quit question shows), then puts the files and the updater's `latest*.yml` on a draft release. The files are also kept with the run | `.github/workflows/release.yml` |
+
+**Making a release:** set the version in `packages/desktop/package.json`, commit, push a tag
+`v<version>`, wait for the workflow, read the draft release over and publish it. Installed
+copies see it within a day, or at once with Check for updates.
+
+Tried on Linux (Fedora, Wayland): the AppImage starts its own node on Electron's Node.js with a
+fresh folder, pairs its window, runs a project with Demo agents through ten turns with
+checkpoints and a folder per task, shows About and quits cleanly, stopping the node.
+
+**Also fixed on the way:** following a link from one Settings section to another kept showing the
+first section.
+
+**Limits, said plainly**
+
+- Windows, macOS and the deb are built and started only by the release workflow; this machine
+  cannot build the deb (Fedora lacks the old `libcrypt.so.1` its packager needs) and is not
+  Windows or a Mac.
+- An update that installs itself has not been tried end to end yet: that needs two published
+  releases. The first release after 0.1.0 is the test.
+- Without signing, Windows SmartScreen and macOS Gatekeeper warn on first open, and the Mac
+  app cannot update itself.

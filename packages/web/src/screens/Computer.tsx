@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { desktop, type Computer } from '../desktop.js';
+import { desktop, type Computer, type Updates } from '../desktop.js';
+import { ago, dateOf } from '../format.js';
 import { useToasts } from '../toast.js';
 import { Toggle } from '../ui.js';
 
@@ -106,6 +107,114 @@ export function ThisComputer() {
           </span>
           <button className="btn sm" onClick={() => void app.showLogs()}>
             {t('computer.show')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Settings, About, Updates: only in the desktop app, which can replace itself. */
+export function DesktopUpdates() {
+  const { t } = useTranslation();
+  const push = useToasts((s) => s.push);
+  const app = desktop();
+  const [updates, setUpdates] = useState<Updates | null>(null);
+
+  useEffect(() => {
+    if (!app) return;
+    app.updates().then(setUpdates, (error: unknown) => push(String(error)));
+    return app.onUpdates(setUpdates);
+  }, [app, push]);
+
+  if (!app || !updates) return null;
+  const { status } = updates;
+  const failed = (error: unknown) => push(String(error));
+  const check = () => app.checkUpdates().then(setUpdates, failed);
+  const mac = navigator.userAgent.includes('Mac');
+
+  let row: { title: string; note: string; action: ReactNode };
+  switch (status.state) {
+    case 'unavailable':
+      row = { title: t('updates.source'), note: t('updates.source_note'), action: null };
+      break;
+    case 'checking':
+      row = { title: t('updates.checking'), note: '', action: <button className="btn sm" disabled>{t('updates.check')}</button> };
+      break;
+    case 'downloading':
+      row = { title: t('updates.downloading', { version: status.version }), note: t('updates.downloading_note', { percent: status.percent }), action: null };
+      break;
+    case 'ready':
+      row = {
+        title: t('updates.ready', { version: status.version }),
+        note: t('updates.ready_note'),
+        action: (
+          <button className="btn sm primary" onClick={() => void app.installUpdate().catch(failed)}>
+            {t('updates.restart')}
+          </button>
+        ),
+      };
+      break;
+    case 'manual':
+      row = {
+        title: t('updates.out', { version: status.version }),
+        note: mac ? t('updates.out_mac') : t('updates.out_other'),
+        action: (
+          <button className="btn sm" onClick={() => void app.openReleases(status.version).catch(failed)}>
+            {t('updates.download')}
+          </button>
+        ),
+      };
+      break;
+    case 'failed':
+      row = {
+        title: t('updates.failed'),
+        note: status.message,
+        action: (
+          <button className="btn sm" onClick={() => void check()}>
+            {t('updates.retry')}
+          </button>
+        ),
+      };
+      break;
+    default:
+      row = {
+        // Never "up to date" before a check has said so.
+        title: status.state === 'current' ? t('updates.current') : t('updates.not_checked'),
+        note: status.state === 'current' ? t('updates.checked', { when: ago(status.checkedAt) }) : '',
+        action: (
+          <button className="btn sm" onClick={() => void check()}>
+            {t('updates.check')}
+          </button>
+        ),
+      };
+  }
+
+  return (
+    <div className="g">
+      <div>
+        <div style={{ font: '500 16px/24px var(--f-ui)' }}>{t('updates.title')}</div>
+        <div className="note">{t('updates.note')}</div>
+      </div>
+      <div className="pn">
+        <div className="li static">
+          <span className="grow">
+            {row.title}
+            {row.note ? (
+              <span className="sub" style={{ whiteSpace: 'normal' }}>
+                {row.note}
+              </span>
+            ) : null}
+          </span>
+          {row.action}
+        </div>
+        <div className="li static">
+          <span className="grow">
+            {t('updates.installed')}
+            <span className="sub">{updates.installedAt ? t('updates.installed_note', { version: updates.installed, date: dateOf(updates.installedAt) }) : updates.installed}</span>
+          </span>
+          <button className="btn sm" onClick={() => void app.openReleases(updates.installed).catch(failed)}>
+            {t('updates.changes')}
           </button>
         </div>
       </div>

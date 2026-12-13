@@ -31,6 +31,8 @@ export function demoAdapter(options: { fast?: boolean; script?: string } = {}): 
         args: [options.script ?? script],
         cwd: turn.cwd,
         env: {
+          // Inside the desktop app, the Node.js that runs the node is Electron's own.
+          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
           WARSHA_DEMO_FAST: options.fast ? '1' : '0',
           WARSHA_DEMO_ROLE: turn.context.role,
           WARSHA_DEMO_TASK: turn.context.taskKey ?? '',
