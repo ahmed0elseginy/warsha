@@ -1,0 +1,22 @@
+{
+  "name": "@warsha/desktop",
+  "productName": "Warsha",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Warsha on the desktop: the web app in a window, with the node kept running in the tray",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "static": "node scripts/static.mjs",
+    "start": "node scripts/static.mjs && electron ."
+  },
+  "dependencies": {
+    "@warsha/client-runtime": "0.0.0",
+    "@warsha/contracts": "0.0.0",
+    "@warsha/node": "0.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}

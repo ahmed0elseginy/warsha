@@ -21,4 +21,10 @@ export default tseslint.config(
     },
   },
   { files: ['eslint.config.js'], ...tseslint.configs.disableTypeChecked },
+  // The desktop app's own page script and build script are plain JavaScript, outside any tsconfig.
+  {
+    files: ['packages/desktop/scripts/**/*.mjs', 'packages/desktop/static/**/*.js'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: { window: 'readonly', document: 'readonly', location: 'readonly', URLSearchParams: 'readonly' } },
+  },
 );

@@ -5,15 +5,15 @@ each project is a factory, each agent is a robot at a station, and each task is 
 moves along a production line. It is a rebuild from scratch that takes the idea of Munder
 Difflin, the architecture lessons of T3 Code, and its own identity.
 
-**Status on 2026-12-12: design finished, stages 1 to 10 of 14 built.** There is a node, agents
+**Status on 2026-12-13: design finished, stages 1 to 11 of 14 built, stage 12 under way.** There is a node, agents
 on real engines, a branch and folder per task, a line of stages, and a web app with the
 factory floor, with token caps, a breaker and a sandbox for agents on Linux. Phones pair by
 QR code, on the same Wi-Fi or from anywhere through a relay the owner runs, end to end
 encrypted; they get push notices, preview dev servers and share them by link. Agents keep a
 memory per project that the owner can read, correct and search, schedules and webhooks send work to
 them, and they can use GitHub, Linear or another API through Warsha without
-ever seeing its key.
-[HANDOFF.md](HANDOFF.md) sections 7 to 15 list what exists and its limits.
+ever seeing its key. A desktop app keeps Warsha running in the tray.
+[HANDOFF.md](HANDOFF.md) sections 7 to 16 list what exists and its limits.
 
 ## Run it
 
@@ -40,6 +40,15 @@ npm run warsha -- open
 The first-run steps ask for a project folder, an engine and a crew. The Demo engine needs no
 AI account. `npm run warsha -- --help` lists the other commands.
 
+Or run the desktop app, which starts Warsha itself, pairs its own window and keeps working in
+the tray when the window is closed:
+
+```bash
+npm run desktop
+```
+
+There are no installers yet; they come with the second half of stage 12.
+
 ## Open the design
 
 Open [design/index.html](design/index.html) in a browser. It is one file with five tabs:
@@ -61,7 +70,7 @@ back to system fonts.
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | Every decision made so far, the rules for continuing, and what is left. Read this first when picking the work up again |
 | [docs/](docs/00-README.md) | 19 documents. 01 to 15 describe Munder Difflin (a separate repository, `HarnessMD/munder-difflin`) as it is. 16 is the rebuild plan, 17 the identity brief, 18 the product direction and competitor comparison |
-| [packages/](packages/) | The code: `contracts` (the shared schemas), `model` (how events become state), `node` (the headless core, the engines and the `warsha` command), `client-runtime` (connection and state for every client) and `web` (the app) |
+| [packages/](packages/) | The code: `contracts` (the shared schemas), `model` (how events become state), `node` (the headless core, the engines and the `warsha` command), `client-runtime` (connection and state for every client), `web` (the app), `relay` (the self-hosted relay) and `desktop` (the Electron shell) |
 | [design/](design/) | The design pages, `system.css` (the design tokens), and two scripts |
 | [design/assets/](design/assets/) | 36 exported logo and icon files: SVG, PNG and ICO |
 | [design/archive/](design/archive/) | Three earlier looks that were set aside |

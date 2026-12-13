@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warsha</title>
+<link rel="stylesheet" href="system.css">
+<style>
+  html, body { height: 100%; }
+  body { display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
+  .box { width: min(100%, 480px); display: grid; gap: 12px; padding: 20px; align-content: start; }
+  .title { display: flex; align-items: center; gap: 10px; font: 500 16px/24px var(--f-ui); }
+  .body { font-size: 13px; line-height: 20px; color: var(--muted); margin: 0; }
+  .err { background: var(--inset); padding: 8px; border-radius: 4px; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; margin: 0; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  .li { cursor: default; }
+  .li:hover { background: transparent; }
+  .li .grow { display: grid; }
+  .li:last-child { border-bottom: 0; }
+  [dir=rtl] .li { text-align: right; }
+  [hidden] { display: none !important; }
+  body.quit { place-items: start stretch; padding: 0; }
+  body.quit .box { width: auto; border: 0; box-shadow: none; border-radius: 0; background: transparent; }
+</style>
+</head>
+<body>
+<div class="card raised box" id="failure" hidden>
+  <div class="title"><span class="scr failed"></span><span id="f-title"></span></div>
+  <p class="body" id="f-message"></p>
+  <pre class="mono err" id="f-detail"></pre>
+  <p class="note" id="f-hint"></p>
+  <div class="acts">
+    <button class="btn" id="f-logs"></button>
+    <button class="btn" id="f-port" hidden></button>
+    <button class="btn primary" id="f-retry"></button>
+  </div>
+</div>
+<div class="card raised box" id="quit" hidden>
+  <div class="title" id="q-title"></div>
+  <p class="body" id="q-body"></p>
+  <div class="pn" id="q-list"></div>
+  <div class="acts">
+    <button class="btn" id="q-keep"></button>
+    <button class="btn primary" id="q-quit"></button>
+  </div>
+</div>
+<script src="shell.js"></script>
+</body>
+</html>

@@ -556,3 +556,48 @@ the repository"; Ankabut answered the issue, named that line, ignored it and cha
 - The address needs the relay to be connected. Without a relay there is no address.
 - Deliveries are recorded in the project's log, up to 32 kB each, and every paired device of
   the project can read them.
+
+## 16. Stage 12, piece 1 (2026-12-13): the desktop app
+
+The desktop app is the web app in a window, plus what a browser cannot do. The owner approved
+the mock-ups (`design/screens.html`, section `desktop`) and these choices: installers are
+unsigned for now, because no developer accounts can be bought yet; updates will come from the
+repository's GitHub Releases; closing the window keeps Warsha running in the tray; starting at
+login is a switch, off at first. Slack (stage 11, piece 4) is put off.
+
+| Part | What it does | Where |
+|---|---|---|
+| The node | Runs `warsha serve --report` as a child process and reads one JSON line: ready, or failed with the error code. It stops the node over the IPC channel, which closes the databases on every system (a signal on Windows does not), and a node whose app has gone stops by itself. If a node is already running on the data folder (started from a terminal), the app uses it and leaves it running on quit | `desktop/src/nodeProcess.ts`, `node/src/cli.ts` |
+| The window | Loads the node's own address and pairs itself once with a one-time code, as any browser does. Links to other sites open in the browser; the window never shows anything but Warsha. Closing it hides it | `desktop/src/main.ts` |
+| The tray | Whether Warsha is running, how many agents work, what waits for the owner, each project's state, Open, Pair a phone, Quit. It reads the same state as the web app through `client-runtime` and decides nothing | `desktop/src/summary.ts` |
+| Quitting | With agents working, a window lists them and asks: Keep working, or Quit and stop them. Cmd Q and the system's quit go through the same question | `desktop/static/shell.html` |
+| This computer | A Settings section shown only in the desktop app: start at login (macOS and Windows through the system, Linux through `~/.config/autostart`), what closing does, the data folder, the port (changing it restarts the node), the log files (one per day, 14 days kept) | `web/src/screens/Computer.tsx`, `desktop/src/settings.ts` |
+| Could not start | The window says why, shows the error and offers Show log files, Use another port (when the port is taken) and Try again. A node that ends by itself later shows the same page | `desktop/static/shell.html` |
+| Words | English or Arabic, following the computer's language, with Arabic duals | `desktop/src/strings.ts` |
+| Smoke check | `--smoke=<folder>` starts the app, pictures the window, This computer and the quit question (or the failure page, then presses Use another port), writes `report.json` and quits. The release checks of piece 2 run it on each system | `desktop/src/main.ts` |
+| Tests | The tray summary, Arabic words, settings, the autostart file, log pruning, and a real node started, found by a second launch, refused on a taken port, stopped cleanly and seen to crash | `desktop/test/desktop.test.ts` |
+
+Run it with `npm run desktop`. Tried on Linux (Wayland): a fresh folder pairs and opens first
+run; a terminal-started node is used and left running; a taken port shows the failure page and
+Use another port brings Warsha up on the next free port and pairs again; the quit question
+lists working agents in English and in Arabic.
+
+**Differences from the mock-ups**
+
+- The tray's "Copy a link for a phone" is "Pair a phone" and opens the Devices screen, where
+  pairing already lives with its QR code and scope.
+- The tray has no keyboard shortcut: Ctrl Shift W would be taken from every other program on
+  the computer, including closing browser windows.
+- The tray menu is the system's own menu, so its look follows the system, with the same rows.
+
+**Limits, said plainly**
+
+- The tray menu itself cannot be pictured by the smoke check; its rows come from
+  `summarize`, which is tested.
+- While developing, the node runs on the system's Node.js. The installed app will run it on
+  Electron's own Node.js, with the database module rebuilt for it; that path is piece 2 and is
+  not tried yet.
+- No installers, signing or updates yet: piece 2.
+- Found on the way, not caused by this stage: removing secrets from note text grows faster than
+  linearly on some hostile input. Notes are capped at 8000 characters, which bounds it to tens
+  of milliseconds, and the test now says so instead of calling it linear.

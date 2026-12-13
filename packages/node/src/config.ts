@@ -93,6 +93,14 @@ export function loadVersioned<T>(spec: VersionedFile<T>): LoadResult<T> {
 
 export class NewerVersionError extends Error {}
 
+/** Changes the port the node listens on next time it starts. Used by the desktop app while the node is stopped. */
+export function setConfigPort(dataDir: string, port: number): Config {
+  const current = loadVersioned({ file: files.config(dataDir), schema: Config, version: MIGRATIONS.length + 1, migrations: MIGRATIONS, defaults: DEFAULT_CONFIG });
+  const next = Config.parse({ ...current.value, port });
+  writeAtomic(files.config(dataDir), next);
+  return next;
+}
+
 export function loadConfig(dataDir: string, health: HealthRegistry): Config {
   const result = loadVersioned({
     file: files.config(dataDir),

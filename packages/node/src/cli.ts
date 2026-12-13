@@ -26,6 +26,7 @@ Usage: warsha <command> [options]
                               Register a folder as a project
 
 Options:
+  --report                    With serve: print one JSON line when ready or failed, for the desktop app
   --data-dir <folder>         Where the node keeps its data (default: ${defaultDataDir()})
   --port <number>             Port to listen on or connect to (default: from settings)
 `;
@@ -86,8 +87,16 @@ function snapshotOf(client: NodeClient, topic: 'node' | 'health'): Promise<unkno
   });
 }
 
-async function serve(dataDir: string, port: number | undefined): Promise<void> {
-  const node = await startNode({ dataDir, port, log: (message) => process.stderr.write(`${message}\n`) });
+async function serve(dataDir: string, port: number | undefined, report: boolean): Promise<void> {
+  let node: Awaited<ReturnType<typeof startNode>>;
+  try {
+    node = await startNode({ dataDir, port, log: (message) => process.stderr.write(`${message}\n`) });
+  } catch (error) {
+    // The desktop app reads this line to say why the node did not start.
+    if (report) print(JSON.stringify({ failed: { message: errorMessage(error), code: (error as { code?: unknown }).code ?? null } }));
+    throw error;
+  }
+  if (report) print(JSON.stringify({ ready: { port: node.port, nodeId: node.core.nodeId } }));
   print(`Warsha node ${node.core.nodeId}`);
   print(`Listening on ${nodeUrl('127.0.0.1', node.port)} (this machine only)`);
   print('Run "warsha open" in another terminal for a link to the app.');
@@ -106,6 +115,14 @@ async function serve(dataDir: string, port: number | undefined): Promise<void> {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
+  // Started by the desktop app: it asks over this channel, which works the same on every
+  // system, and a node whose app has gone away stops instead of running on unseen.
+  if (process.send) {
+    process.on('message', (message) => {
+      if (message === 'stop') stop();
+    });
+    process.on('disconnect', stop);
+  }
 }
 
 async function main(): Promise<void> {
@@ -117,6 +134,7 @@ async function main(): Promise<void> {
       scope: { type: 'string' },
       name: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
+      report: { type: 'boolean' },
     },
   });
   const [command, ...rest] = positionals;
@@ -128,7 +146,7 @@ async function main(): Promise<void> {
   const port = parsePort(values.port);
 
   if (command === 'serve') {
-    await serve(dataDir, port);
+    await serve(dataDir, port, values.report === true);
     return;
   }
 

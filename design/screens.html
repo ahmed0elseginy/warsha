@@ -447,6 +447,44 @@ shell('settings','Connect a service',`<div class="g one" style="grid-template-co
  <div class="pn"><header>Agents who may use it<span class="num">2 of 5</span></header>${ag('Uqab','lead',1)}${ag('Naml','backend',1)}${ag('Ankabut','frontend',0)}${ag('Saluqi','tests',0)}${ag('Fil','docs',0)}</div></div>`),
 [['Three to start','GitHub, Linear, and any other HTTPS API with a key. More services are added as templates.'],['Tested first','Test calls the service with the key before anything is kept.'],['Default none','Every switch starts off. Each agent you allow shows the service on its own page.'],['On a phone','The agents list moves under the form.']]);
 
+/* ---------- 7d. desktop app (stage 12, proposed) ---------- */
+/* the desktop backdrop the tray menu opens on: a quiet stand-in for the system's own bar */
+const desk=(inner)=>`<div style="position:relative;height:100%;background:var(--inset);border-radius:8px;overflow:hidden">
+ <div style="position:absolute;inset:0 0 auto 0;height:28px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;font:500 12px/16px var(--f-ui);color:var(--muted)"><span>EN</span><span style="display:inline-flex;align-items:center;gap:4px;color:var(--ink)"><span class="mark" style="width:14px;height:14px"></span><span class="count" style="position:static">2</span></span><span>Fri 10:42</span></div>${inner}</div>`;
+const mi=(t,k='',sub='',ico='')=>`<div class="li" style="min-height:32px;padding:4px 12px;border:0">${ico}<span class="grow">${t}${sub?`<span class="sub">${sub}</span>`:''}</span>${k?`<span class="key">${k}</span>`:''}</div>`;
+const msep=`<div style="height:1px;background:var(--line);margin:4px 0"></div>`;
+const trayMenu=desk(`<div style="position:absolute;top:34px;right:48px;width:320px;background:var(--panel);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:4px 0">
+ <div class="li" style="cursor:default;border:0;padding:8px 12px">${scr('working')}<span class="grow">Warsha is running<span class="sub">3 projects · 4 agents working</span></span></div>${msep}
+ ${mi('2 waiting for you','','Ankabut asks · Naml wants to run a command',scr('waiting'))}
+ ${mi('storefront-api','','Uqab, Naml and Saluqi working',scr('working'))}${mi('docs-site','','Idle · 6 tasks shipped today',scr('done'))}${mi('profile','','Ankabut stopped at its limit',scr('waiting'))}${msep}
+ ${mi('Open Warsha','Ctrl Shift W')}${mi('Copy a link for a phone')}${msep}
+ ${mi('Quit Warsha','','Stops every agent on this computer')}</div>`);
+const quitBox=`<div style="position:relative;height:100%"><div class="scrim" style="border-radius:8px"></div><div class="center"><div class="card raised g" style="width:420px;gap:12px;padding:20px">
+ <div style="font:500 16px/24px var(--f-ui)">Quit Warsha?</div>
+ <div class="note" style="font-size:13px;line-height:20px">4 agents are working. Quitting stops them where they are; each task keeps its last checkpoint and starts again when you open Warsha.</div>
+ <div class="pn">${run('working','Naml','storefront-api · API-14 · Build')}${run('working','Saluqi','storefront-api · API-15 · Test')}${run('working','Uqab','storefront-api · planning')}${run('working','Ankabut','profile · WEB-3 · Build')}</div>
+ <div class="hd"><span class="end"><button class="btn">Keep working</button><button class="btn primary">Quit and stop them</button></span></div></div></div></div>`;
+const thisComputer=sect('This computer','Shown only in the desktop app. A browser cannot start Warsha or keep it running.',
+ srow('Start Warsha when I log in','Agents with work start again without opening the window',tog(0))
+ +srow('Closing the window','Warsha keeps running in the tray. Quit from the tray stops it','<span class="note">Keeps running</span>')
+ +srow('Data folder','Projects, history and sealed keys','<span class="mono">~/.warsha</span>')
+ +srow('Port','Phones and browsers on this computer connect here','<span class="inp mono" style="width:88px">4518</span>')
+ +srow('Log files','Kept for 14 days','<button class="btn sm">Show</button>'));
+const upd=(t,s,ctl)=>srow(t,s,ctl);
+const updates=`<div class="g" style="gap:16px">${sect('Updates','From the warsha releases on GitHub. Checked once a day and when you ask.',
+ upd('Warsha 0.2.0 is ready','Downloaded · installs when Warsha restarts. Working agents are asked to stop first','<button class="btn sm primary">Restart now</button>')
+ +upd('Installed','0.1.0 · since 3 December','<button class="btn sm">What changed</button>'))}
+ ${sect('On a Mac','The same row when the update cannot install itself.',
+ upd('Warsha 0.2.0 is out','This copy is not signed, so macOS will not let it update itself. Download it and replace the app','<button class="btn sm">Download</button>'))}</div>`;
+const failed=`<div class="center"><div class="card raised g" style="width:480px;gap:12px;padding:20px">
+ <div class="hd">${scr('failed')}<span style="font:500 16px/24px var(--f-ui)">Warsha could not start</span></div>
+ <div class="note" style="font-size:13px;line-height:20px">Port 4518 is in use by another program, so the part that runs the agents did not start. Nothing was changed.</div>
+ <div class="mono" style="background:var(--inset);padding:8px;border-radius:4px;font-size:12px;line-height:18px">listen EADDRINUSE: address already in use 127.0.0.1:4518</div>
+ <div class="note">Another copy of Warsha may already be running.</div><div class="hd"><span class="end"><button class="btn">Show log files</button><button class="btn">Use another port</button><button class="btn primary">Try again</button></span></div></div></div>`;
+out.push({id:'desktop',ph:470,name:'Desktop app: tray, quitting, this computer and updates',lead:'The desktop app is the same web app in a window, plus what a browser cannot do: run Warsha in the tray, start it at login, and update it. These are the only places it differs.',panels:[
+['Tray menu',trayMenu],['Quitting while agents work',quitBox],['Settings: This computer',thisComputer],['Settings, About: updates',updates],['When Warsha cannot start',failed]],
+why:[['Same app','Every other screen is the web app as it is. The window shows what a browser shows.'],['Closing keeps it running','Closing the window leaves agents working; the tray says so. Only Quit stops them, and it asks first when any agent is working.'],['Start at login is off','A switch in This computer, off until you turn it on.'],['Updates from GitHub','Windows and Linux install an update on restart. On a Mac an unsigned copy cannot update itself, so the row says so and offers the download.'],['Failures are shown','If the node cannot start, the window says why, shows the error and offers what to do, instead of an empty app.']]});
+
 /* ---------- 8. onboarding ---------- */
 const crew=(n,d,rs,on)=>`<div class="opt ${on?'on':''}" style="display:grid;gap:8px;align-content:start;height:100%"><div class="hd"><span class="radio"></span><b style="font-weight:500">${n}</b><span class="num" style="margin-inline-start:auto">${rs.length} agents</span></div><div class="row" style="gap:4px">${rs.map((r,i)=>bot(r,'idle',i%3)).join('')}</div><div class="note">${d}</div></div>`;
 screen('onboarding','First run','Four short steps from install to a running factory. Shown here is step 3, choosing the crew.',
