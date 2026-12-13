@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { normalizeBaseUrl, resolvePath } from '../src/services.js';
+import { MAX_RESPONSE, normalizeBaseUrl, redactKey, resolvePath, sendRequest } from '../src/services.js';
 import { onCleanup, waitFor } from './helpers.js';
 import { openWorkshop } from './workshop.js';
 
@@ -39,9 +39,17 @@ describe('services through the broker (stage 11)', () => {
 
     const base = 'https://api.example.test/v2';
     expect(resolvePath(base, '/items?state=open')).toMatchObject({ url: new URL('https://api.example.test/v2/items?state=open') });
-    for (const bad of ['items', '//evil.test/x', '/../admin', '/%2e%2e/admin', '/a/%2E%2E/%2E%2E/admin', '/x\\..\\y']) {
+    for (const bad of ['items', '/a\tb', '/a\n/../admin', '/a b', '//evil.test/x', '/../admin', '/%2e%2e/admin', '/a/%2E%2E/%2E%2E/admin', '/x\\..\\y']) {
       expect(resolvePath(base, bad), bad).toHaveProperty('problem');
     }
+  });
+
+  it('removes the key in its encoded forms and at the cut', async () => {
+    expect(redactKey(`a ${encodeURIComponent('k/y+=0123456789')} b ${Buffer.from('k/y+=0123456789').toString('base64')}`, 'k/y+=0123456789')).toBe('a [key removed] b [key removed]');
+    const long = await standIn(() => ({ status: 200, body: `${'x'.repeat(MAX_RESPONSE - 6)}${KEY}${'y'.repeat(2000)}` }));
+    const response = await sendRequest('custom', KEY, new URL(`${long.url}/`), 'GET', null);
+    expect(response.truncated).toBe(true);
+    expect(response.body).not.toContain(KEY.slice(0, 6));
   });
 
   it('adds the key for agents that were allowed, and only for them', async () => {

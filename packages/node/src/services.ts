@@ -74,6 +74,9 @@ export function normalizeBaseUrl(template: ServiceTemplate, raw: string): { url:
  * the base address: the agent picks a path, never a host.
  */
 export function resolvePath(baseUrl: string, path: string): { url: URL } | { problem: string } {
+  // The URL parser drops tabs and newlines, so what the owner approves could differ from what is sent.
+  // eslint-disable-next-line no-control-regex -- refusing control characters is the point
+  if (/[\u0000-\u0020\u007f-\u009f]/.test(path)) return { problem: 'The path cannot contain spaces or control characters. Encode them, such as %20.' };
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return { problem: 'The path must start with a single /, such as /user or /repos/owner/name/issues.' };
   const [pathname = ''] = path.split(/[?#]/);
   let decoded: string;
@@ -136,9 +139,26 @@ export async function sendRequest(
       }
     }
   }
-  let text = Buffer.concat(chunks).toString('utf8');
+  // Remove the key before cutting, so a key at the cut is not split past the check.
+  let text = redactKey(Buffer.concat(chunks).toString('utf8'), key);
   if (text.length > MAX_RESPONSE) text = text.slice(0, MAX_RESPONSE);
-  return { status: response.status, contentType: response.headers.get('content-type') ?? '', body: text.split(key).join('[key removed]'), truncated };
+  return { status: response.status, contentType: response.headers.get('content-type') ?? '', body: trimKeyPrefix(text, key), truncated };
+}
+
+/** The key in the forms a service might echo it: as is, escaped for JSON or a URL, or in base64. */
+export function redactKey(text: string, key: string): string {
+  const forms = new Set([key, JSON.stringify(key).slice(1, -1), encodeURIComponent(key), Buffer.from(key).toString('base64'), Buffer.from(key).toString('base64url')]);
+  let out = text;
+  for (const form of [...forms].sort((a, b) => b.length - a.length)) if (form.length >= 8) out = out.split(form).join('[key removed]');
+  return out;
+}
+
+/** A body cut mid-key would end in its first characters; drop such an ending. */
+function trimKeyPrefix(text: string, key: string): string {
+  for (let n = Math.min(key.length - 1, text.length); n >= 4; n--) {
+    if (text.endsWith(key.slice(0, n))) return `${text.slice(0, -n)}[key removed]`;
+  }
+  return text;
 }
 
 /** Calls the template's probe with a key and says, in a line, whether it works. */
@@ -165,5 +185,7 @@ export async function testKey(template: ServiceTemplate, baseUrl: string, key: s
 }
 
 /** Methods that change nothing. An agent may use them without asking; the rest ask first. */
+/** The most a body may hold, so the owner is always shown the whole of what is sent. */
+export const MAX_BODY = 8000;
 export const READ_METHODS = new Set(['GET', 'HEAD']);
 export const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;

@@ -28,7 +28,7 @@ import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
 import { memoryForPrompt, notesBlock } from './memory.js';
 import { fireDue } from './triggers.js';
-import { METHODS, READ_METHODS, type ServiceResponse } from './services.js';
+import { MAX_BODY, METHODS, READ_METHODS, resolvePath, type ServiceResponse } from './services.js';
 import { redactSecrets } from './redact.js';
 import { searchNotes } from './store/projectStore.js';
 import type { SandboxPolicy } from './sandbox.js';
@@ -1111,8 +1111,12 @@ export class ProjectRuntime {
         const wanted = input.service.trim().toLowerCase();
         const granted = this.deps.services.granted(context.agentId).find((s) => s.label.toLowerCase() === wanted);
         if (!granted) throw new Rejected('service_not_granted', `You may not use a service named "${input.service}". The services you may use are listed in your instructions.`);
+        // The same function the broker uses, on the same inputs: the owner sees the address that is called.
+        const target = resolvePath(granted.baseUrl, input.path);
+        if ('problem' in target) throw new Rejected('bad_path', target.problem);
+        if (body !== null && body.length > MAX_BODY) throw new Rejected('body_too_long', `A body can hold at most ${MAX_BODY} characters, so the owner can read all of it.`);
         if (!READ_METHODS.has(input.method) && agent.permissionMode !== 'full-access') {
-          const summary = `${input.method} ${granted.baseUrl}${input.path}${body ? `\n${body.slice(0, 600)}` : ''}`;
+          const summary = `${input.method} ${target.url.href}${body ? `\n${body}` : ''}`;
           const { decision, reason } = await this.askOwner(context, `call_service ${granted.label}`, summary);
           if (decision !== 'allow') throw new Rejected('denied', reason ?? 'The owner did not allow this call.');
         }
