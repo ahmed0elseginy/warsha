@@ -50,13 +50,17 @@ export function readGithub(event: string, json: Record<string, unknown>): { summ
   const review = pick('review');
   const action = text(json.action, 40);
   const from = text(pick('sender')?.login, 100);
-  const association = text((comment ?? review ?? pull ?? issue)?.author_association, 40);
+  // The association describes the author of the thing, not whoever sent the event. It counts
+  // only when the two are the same person; anything else waits for the owner.
+  const thing = comment ?? review ?? pull ?? issue;
+  const association = text(thing?.author_association, 40);
+  const author = text((thing?.user as Record<string, unknown> | undefined)?.login, 100);
   let summary: string;
   if (pull) summary = `Pull request #${String(pull.number)} ${action ?? 'changed'}: ${text(pull.title) ?? ''}`;
   else if (issue) summary = `${comment ? 'Comment on issue' : 'Issue'} #${String(issue.number)} ${comment ? '' : (action ?? 'changed')}${comment ? '' : ': '}${text(issue.title) ?? ''}`.replace(/\s+/g, ' ');
   else if (event === 'push') summary = `Push to ${text(json.ref, 100) ?? 'a branch'}`;
   else summary = `${event}${action ? ` ${action}` : ''}`;
-  return { summary: summary.trim().slice(0, 300), from, member: association !== null && MEMBERS.has(association) };
+  return { summary: summary.trim().slice(0, 300), from, member: association !== null && MEMBERS.has(association) && from !== null && author === from };
 }
 
 /** Reads the body up to the limit; null when it is longer. */
@@ -118,7 +122,10 @@ export async function handleHook(deps: HookDeps, request: RelayedRequest, reply:
   } catch {
     return answer(reply, 400, 'A delivery must be JSON.');
   }
-  const deliveryId = text(header('x-github-delivery'), 200) ?? text(header('x-warsha-delivery'), 200) ?? createHash('sha256').update(body).digest('hex');
+  // The delivery id header is not covered by the signature, so a repeat is known by the signed
+  // body itself: the same body twice is a replay, whatever id it comes with.
+  const bodyHash = createHash('sha256').update(body).digest('hex');
+  const deliveryId = text(header('x-github-delivery'), 200) ?? text(header('x-warsha-delivery'), 200) ?? bodyHash;
   const event = text(header('x-github-event'), 60) ?? 'delivery';
   const source = found.trigger.hook?.source ?? 'generic';
   const read = source === 'github' ? readGithub(event, json) : { summary: text(json.summary, 300) ?? text(json.title, 300) ?? 'A delivery', from: text(json.from, 100), member: true };
@@ -128,8 +135,9 @@ export async function handleHook(deps: HookDeps, request: RelayedRequest, reply:
   const result = runtime.store.transact((tx): { status: number; text: string } => {
     const trigger = tx.state.triggers.find((t) => t.id === triggerId);
     if (!trigger?.hook) return { status: 404, text: 'Not found.' };
-    const firstId = deliveryEventId(trigger.id, delivery.id);
-    if (tx.hasEvent(firstId)) {
+    const firstId = deliveryEventId(trigger.id, bodyHash);
+    // A different body under an id already used would make Start work ambiguous: refuse it as a replay too.
+    if (tx.hasEvent(firstId) || trigger.firings.some((f) => f.delivery?.id === delivery.id && f.reason !== 'duplicate')) {
       recordDelivery(tx, trigger, { ...delivery, payload: null }, 'ignored', 'duplicate', 'Ignored: the same delivery came twice.');
       return { status: 200, text: 'Already received.' };
     }
@@ -143,7 +151,7 @@ export async function handleHook(deps: HookDeps, request: RelayedRequest, reply:
       return { status: 202, text: 'Received; the webhook is paused.' };
     }
     if (read.member && trigger.hook.members && !stillGoing(tx.state, trigger)) {
-      fire(tx, trigger, { scheduledFor: null, missed: 0, late: false, delivery: { delivery, reason: 'from_member' } });
+      fire(tx, trigger, { scheduledFor: null, missed: 0, late: false, delivery: { delivery, reason: 'from_member', eventId: firstId } });
       return { status: 202, text: 'Received.' };
     }
     if (read.member ? trigger.hook.members : trigger.hook.others) {
