@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { createWarshaStore, NodeClient, nodeUrl, type WarshaStore } from '@warsha/client-runtime';
 import { defaultDataDir, DEFAULT_PORT, readLocalIdentity, setConfigPort } from '@warsha/node/local';
 import { configuredPort, findRunningNode, freePort, NodeProcess, type NodeLaunch } from './nodeProcess.js';
@@ -356,6 +356,13 @@ function registerCalls(): void {
   });
   handle('setPort', 'any', (_event, port) => restartOnPort(Number(port)));
   handle('showLogs', 'any', () => shell.openPath(logs.dir));
+  // The system's own folder dialog. The node runs on this computer, so the path it gives is one the node can open.
+  handle('chooseFolder', 'any', async (event) => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = { title: t.chooseFolder, buttonLabel: t.chooseFolderButton, properties: ['openDirectory', 'createDirectory'] };
+    const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
   handle('page', 'shell', () => ({
     language: languageOf(app.getPreferredSystemLanguages()),
     // Plain text only: functions cannot be sent to a page.
@@ -421,6 +428,7 @@ async function smoke(dir: string): Promise<void> {
       report.port = state.port;
       report.ownNode = state.own;
       report.app = await rendered(win, '#root > *');
+      report.folderPicker = (await win.webContents.executeJavaScript("typeof window.warshaDesktop?.chooseFolder === 'function'", true)) as boolean;
       await settle(1500);
       await picture(win, 'window');
       const first = summary?.lines[0]?.id;

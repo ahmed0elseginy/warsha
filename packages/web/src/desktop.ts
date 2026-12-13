@@ -31,6 +31,8 @@ export interface WarshaDesktop {
   setOpenAtLogin(on: boolean): Promise<Computer>;
   setPort(port: number): Promise<void>;
   showLogs(): Promise<string>;
+  /** The system's folder dialog; null when the owner cancels it. */
+  chooseFolder(): Promise<string | null>;
   updates(): Promise<Updates>;
   checkUpdates(): Promise<Updates>;
   /** Restarts into the downloaded update; asks first when agents are working. */

@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ROLE_NAMES } from '../derive.js';
+import { desktop } from '../desktop.js';
 import { useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { loadComputers, switchComputer } from '../session.js';
 import { Bot, Scr } from '../ui.js';
@@ -36,6 +37,14 @@ export function Onboarding() {
   useEffect(() => {
     if (step === 1 && created?.status === 'ready') setStep(2);
   }, [step, created?.status]);
+
+  const app = desktop();
+  const lastPart = (value: string) => value.split(/[\\/]/).filter(Boolean).at(-1) ?? '';
+  /** A new path also names the project after its folder, unless the owner already typed a name of their own. */
+  const choosePath = (value: string) => {
+    setPath(value);
+    if (!name || name === lastPart(path)) setName(lastPart(value));
+  };
 
   const build = async () => {
     if (!projectId || !chosen) return;
@@ -82,23 +91,38 @@ export function Onboarding() {
             <div>
               <div className="t-title">{t('welcome.folder_title')}</div>
               <div className="note" style={{ fontSize: 13, lineHeight: '20px' }}>
-                {t('welcome.folder_note')}
+                {app ? t('welcome.folder_note_desktop') : t('welcome.folder_note')}
               </div>
             </div>
             <label className="lab">
               {t('welcome.path')}
-              <input
-                className="inp ltr mono"
-                value={path}
-                required
-                autoFocus
-                spellCheck={false}
-                placeholder="/home/you/code/storefront-api"
-                onChange={(event) => {
-                  setPath(event.target.value);
-                  if (!name || name === path.split(/[\\/]/).filter(Boolean).at(-1)) setName(event.target.value.split(/[\\/]/).filter(Boolean).at(-1) ?? '');
-                }}
-              />
+              <span className="hd" style={{ gap: 8 }}>
+                <input
+                  className="inp ltr mono"
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={path}
+                  required
+                  autoFocus={!app}
+                  spellCheck={false}
+                  placeholder="/home/you/code/storefront-api"
+                  onChange={(event) => choosePath(event.target.value)}
+                />
+                {/* In the desktop app the node runs on this computer, so the system's own dialog can pick the folder. */}
+                {app ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    autoFocus
+                    onClick={() =>
+                      void app.chooseFolder().then((chosen) => {
+                        if (chosen) choosePath(chosen);
+                      })
+                    }
+                  >
+                    {t('welcome.choose')}
+                  </button>
+                ) : null}
+              </span>
             </label>
             <label className="lab">
               {t('welcome.name')}

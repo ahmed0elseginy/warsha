@@ -27,6 +27,8 @@ const en = {
   quitDetail: 'Stops every agent on this computer',
   quitAttachedDetail: 'The Warsha it uses keeps running',
   quitTitle: 'Quit Warsha?',
+  chooseFolder: 'Choose the project folder',
+  chooseFolderButton: 'Use this folder',
   quitBody: (n: number) =>
     `${n === 1 ? '1 agent is' : `${n} agents are`} working. Quitting stops them where they are; each task keeps its last checkpoint and starts again when you open Warsha.`,
   keepWorking: 'Keep working',
@@ -62,6 +64,8 @@ const ar: typeof en = {
   quitDetail: 'يوقف كل وكيل على هذا الحاسوب',
   quitAttachedDetail: 'تبقى ورشة التي تستخدمها تعمل',
   quitTitle: 'أتغلق ورشة؟',
+  chooseFolder: 'اختر مجلد المشروع',
+  chooseFolderButton: 'استخدم هذا المجلد',
   quitBody: (n) =>
     `${n === 1 ? 'وكيل واحد يعمل' : n === 2 ? 'وكيلان يعملان' : `${n} وكلاء يعملون`}. الإغلاق يوقفهم حيث هم؛ تحتفظ كل مهمة بآخر نقطة حفظ وتبدأ من جديد حين تفتح ورشة.`,
   keepWorking: 'استمر في العمل',

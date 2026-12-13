@@ -326,7 +326,7 @@ export const en = {
   },
   welcome: { other_computers: 'Or open another computer:',
     step_folder: 'Folder', step_engine: 'Engine', step_crew: 'Crew', next: 'Next', back: 'Back', build: 'Build the factory',
-    folder_title: 'Choose the project folder', folder_note: 'One folder becomes one factory. Type its path on the computer where the node runs.', path: 'Folder path', name: 'Project name',
+    folder_title: 'Choose the project folder', folder_note: 'One folder becomes one factory. Type its path on the computer where the node runs.', path: 'Folder path', name: 'Project name', choose: 'Choose folder', folder_note_desktop: 'One folder becomes one factory. Choose it, or paste its path.',
     git_note: 'A Git repository gets a branch and a folder of its own per task.', preparing: 'Preparing the project',
     engine_title: 'Pick the engine for the crew', engine_note: 'Each agent can be changed later. The demo engine follows a script and needs no account.',
     crew_title: 'Staff the {{name}} factory', crew_note: 'A starting crew. You can add, remove and rename agents at any time.',

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('warshaDesktop', {
   setOpenAtLogin: (on: boolean) => call('setOpenAtLogin', on === true),
   setPort: (port: number) => call('setPort', Number(port)),
   showLogs: () => call('showLogs'),
+  chooseFolder: () => call('chooseFolder'),
   updates: () => call('updates'),
   checkUpdates: () => call('checkUpdates'),
   installUpdate: () => call('installUpdate'),
