@@ -47,6 +47,12 @@ export type Notifications = z.infer<typeof Notifications>;
 export const DEFAULT_NOTIFICATIONS: Notifications = { question: true, approval: true, review: true, failed: true, budget: true, shipped: false };
 export type ClientKind = z.infer<typeof ClientKind>;
 
+/** Stage 11: services agents reach through the node's broker. Templates set the address and how the key is sent. */
+export const ServiceTemplate = z.enum(['github', 'linear', 'custom']);
+export type ServiceTemplate = z.infer<typeof ServiceTemplate>;
+export const ServiceLabel = z.string().trim().min(1).max(60);
+export const ServiceUrl = z.string().trim().min(1).max(512);
+
 /** Events stored in the node's own database. */
 export const nodeEventPayloads = {
   'project.registered': z.object({ projectId: Id, name: ProjectName, path: z.string().min(1) }),
@@ -85,6 +91,24 @@ export const nodeEventPayloads = {
     auth: z.string().min(1).max(64),
   }),
   'push.unsubscribed': z.object({ clientId: Id }),
+  /** The key itself is in the sealed store, never in an event. */
+  'service.added': z.object({ serviceId: Id, template: ServiceTemplate, label: ServiceLabel, baseUrl: ServiceUrl }),
+  'service.edited': z.object({ serviceId: Id, label: ServiceLabel, baseUrl: ServiceUrl }),
+  'service.key_set': z.object({ serviceId: Id }),
+  'service.removed': z.object({ serviceId: Id }),
+  /** Whether one agent of one project may use the service. Every agent starts without. */
+  'service.granted': z.object({ serviceId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
+  /** The last test of the saved key. */
+  'service.checked': z.object({ serviceId: Id, ok: z.boolean(), detail: z.string().max(300) }),
+  /** One call an agent made through the broker. */
+  'service.used': z.object({
+    serviceId: Id,
+    projectId: Id,
+    agentId: Id,
+    method: z.string().max(10),
+    path: z.string().max(300),
+    status: z.number().int().nullable(),
+  }),
 } as const;
 
 /** Events stored in a project's database. */

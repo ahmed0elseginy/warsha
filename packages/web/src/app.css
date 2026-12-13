@@ -295,3 +295,7 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
 
 /* Other paired computers, above this one's panel */
 .computers { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+
+/* Connect a service: the form beside who may use it; stacked on a phone. */
+.svc { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; max-width: 960px; }
+@media (max-width: 760px) { .svc { grid-template-columns: minmax(0, 1fr); } }

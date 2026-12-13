@@ -4,6 +4,8 @@ import type {
   ClientScope,
   ClientSummary,
   NodeEventType,
+  ServiceSummary,
+  ServiceTemplate,
   ProjectStatus,
   ProjectSummary,
 } from '@warsha/contracts';
@@ -65,8 +67,28 @@ const spec: StoreSpec<NodeEventType> = {
       created_at TEXT NOT NULL
     ) STRICT;
     `,
+    `
+    CREATE TABLE services (
+      id           TEXT PRIMARY KEY,
+      owner_id     TEXT NOT NULL,
+      template     TEXT NOT NULL,
+      label        TEXT NOT NULL,
+      base_url     TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      key_set_at   TEXT,
+      last_used_at TEXT,
+      check_json   TEXT
+    ) STRICT;
+
+    CREATE TABLE service_grants (
+      service_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      agent_id   TEXT NOT NULL,
+      PRIMARY KEY (service_id, project_id, agent_id)
+    ) STRICT;
+    `,
   ],
-  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions'],
+  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants'],
   // Projectors read time from the event, never from the clock, so a replay gives the same rows.
   projectors: {
     'project.registered': (db, e) => {
@@ -121,6 +143,31 @@ const spec: StoreSpec<NodeEventType> = {
     'relay.set': (db, e) => setSetting(db, e.ownerId, 'relay', e.payload),
     'relay.secret_set': (db, e) => setSetting(db, e.ownerId, 'relay_secret', e.payload),
     'notifications.set': (db, e) => setSetting(db, e.ownerId, 'notifications', e.payload.notifications),
+    'service.added': (db, e) => {
+      const p = e.payload;
+      db.prepare('INSERT INTO services (id, owner_id, template, label, base_url, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(p.serviceId, e.ownerId, p.template, p.label, p.baseUrl, e.at);
+    },
+    'service.edited': (db, e) => {
+      db.prepare('UPDATE services SET label = ?, base_url = ? WHERE id = ?').run(e.payload.label, e.payload.baseUrl, e.payload.serviceId);
+    },
+    'service.key_set': (db, e) => {
+      db.prepare('UPDATE services SET key_set_at = ?, check_json = NULL WHERE id = ?').run(e.at, e.payload.serviceId);
+    },
+    'service.removed': (db, e) => {
+      db.prepare('DELETE FROM services WHERE id = ?').run(e.payload.serviceId);
+      db.prepare('DELETE FROM service_grants WHERE service_id = ?').run(e.payload.serviceId);
+    },
+    'service.granted': (db, e) => {
+      const p = e.payload;
+      if (p.allowed) db.prepare('INSERT OR IGNORE INTO service_grants (service_id, project_id, agent_id) VALUES (?, ?, ?)').run(p.serviceId, p.projectId, p.agentId);
+      else db.prepare('DELETE FROM service_grants WHERE service_id = ? AND project_id = ? AND agent_id = ?').run(p.serviceId, p.projectId, p.agentId);
+    },
+    'service.checked': (db, e) => {
+      db.prepare('UPDATE services SET check_json = ? WHERE id = ?').run(JSON.stringify({ ok: e.payload.ok, detail: e.payload.detail, at: e.at }), e.payload.serviceId);
+    },
+    'service.used': (db, e) => {
+      db.prepare('UPDATE services SET last_used_at = ? WHERE id = ?').run(e.at, e.payload.serviceId);
+    },
     'push.subscribed': (db, e) => {
       const p = e.payload;
       db.prepare(
@@ -267,4 +314,46 @@ export function hasOpenCodes(db: Db, now: string): boolean {
       .prepare('SELECT 1 FROM pairing_codes WHERE used_at IS NULL AND expires_at > ? AND failed_attempts < ? LIMIT 1')
       .get(now, MAX_PAIRING_FAILURES) !== undefined
   );
+}
+
+interface ServiceRow {
+  id: string;
+  template: ServiceTemplate;
+  label: string;
+  base_url: string;
+  created_at: string;
+  key_set_at: string | null;
+  last_used_at: string | null;
+  check_json: string | null;
+}
+
+/** Services as clients see them. Whether a key is set comes from the sealed store. */
+export function listServices(db: Db, hasKey: (serviceId: string) => boolean): ServiceSummary[] {
+  const rows = db.prepare('SELECT * FROM services ORDER BY created_at, id').all() as ServiceRow[];
+  const grants = db.prepare('SELECT service_id, project_id, agent_id FROM service_grants ORDER BY project_id, agent_id').all() as { service_id: string; project_id: string; agent_id: string }[];
+  return rows.map((r) => ({
+    id: r.id,
+    template: r.template,
+    label: r.label,
+    baseUrl: r.base_url,
+    createdAt: r.created_at,
+    hasKey: hasKey(r.id),
+    keySetAt: r.key_set_at,
+    lastUsedAt: r.last_used_at,
+    check: r.check_json ? (JSON.parse(r.check_json) as ServiceSummary['check']) : null,
+    grants: grants.filter((g) => g.service_id === r.id).map((g) => ({ projectId: g.project_id, agentId: g.agent_id })),
+  }));
+}
+
+export function getService(db: Db, serviceId: string): { id: string; template: ServiceTemplate; label: string; baseUrl: string } | null {
+  const row = db.prepare('SELECT id, template, label, base_url FROM services WHERE id = ?').get(serviceId) as Pick<ServiceRow, 'id' | 'template' | 'label' | 'base_url'> | undefined;
+  return row ? { id: row.id, template: row.template, label: row.label, baseUrl: row.base_url } : null;
+}
+
+/** The services one agent of one project may use. */
+export function grantedServices(db: Db, projectId: string, agentId: string): { id: string; template: ServiceTemplate; label: string; baseUrl: string }[] {
+  const rows = db
+    .prepare('SELECT s.id, s.template, s.label, s.base_url FROM services s JOIN service_grants g ON g.service_id = s.id WHERE g.project_id = ? AND g.agent_id = ? ORDER BY s.label')
+    .all(projectId, agentId) as Pick<ServiceRow, 'id' | 'template' | 'label' | 'base_url'>[];
+  return rows.map((r) => ({ id: r.id, template: r.template, label: r.label, baseUrl: r.base_url }));
 }

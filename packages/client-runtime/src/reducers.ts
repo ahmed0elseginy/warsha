@@ -71,6 +71,46 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
       return { ...state, relay: event.payload };
     case 'notifications.set':
       return { ...state, notifications: event.payload.notifications };
+    case 'service.added':
+      return {
+        ...state,
+        services: [
+          ...state.services,
+          {
+            id: event.payload.serviceId,
+            template: event.payload.template,
+            label: event.payload.label,
+            baseUrl: event.payload.baseUrl,
+            createdAt: event.at,
+            hasKey: false,
+            keySetAt: null,
+            lastUsedAt: null,
+            check: null,
+            grants: [],
+          },
+        ],
+      };
+    case 'service.edited':
+      return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, label: event.payload.label, baseUrl: event.payload.baseUrl } : s)) };
+    case 'service.key_set':
+      return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, hasKey: true, keySetAt: event.at, check: null } : s)) };
+    case 'service.removed':
+      return { ...state, services: state.services.filter((s) => s.id !== event.payload.serviceId) };
+    case 'service.granted': {
+      const { serviceId, projectId, agentId, allowed } = event.payload;
+      return {
+        ...state,
+        services: state.services.map((s) => {
+          if (s.id !== serviceId) return s;
+          const rest = s.grants.filter((g) => g.projectId !== projectId || g.agentId !== agentId);
+          return { ...s, grants: allowed ? [...rest, { projectId, agentId }] : rest };
+        }),
+      };
+    }
+    case 'service.checked':
+      return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, check: { ok: event.payload.ok, detail: event.payload.detail, at: event.at } } : s)) };
+    case 'service.used':
+      return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, lastUsedAt: event.at } : s)) };
     default:
       event satisfies never;
       return state;

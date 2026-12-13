@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentView, Limits, MessageView, NoteView, PermissionView, QuestionView, TaskView, ThreadView, TriggerView } from './domain.js';
-import { ClientKind, DeviceName, Id, ProjectName, Stage, Timestamp, Notifications } from './events.js';
+import { ClientKind, DeviceName, Id, ProjectName, ServiceTemplate, Stage, Timestamp, Notifications } from './events.js';
 import { ClientScope } from './scopes.js';
 
 export const ProjectStatus = z.enum(['initializing', 'ready', 'archived']);
@@ -26,6 +26,25 @@ export const ClientSummary = z.object({
 });
 export type ClientSummary = z.infer<typeof ClientSummary>;
 
+/** A service as clients see it: whether a key is set, never the key. */
+export const ServiceSummary = z.object({
+  id: Id,
+  template: ServiceTemplate,
+  label: z.string(),
+  baseUrl: z.string(),
+  createdAt: Timestamp,
+  hasKey: z.boolean(),
+  keySetAt: Timestamp.nullable(),
+  lastUsedAt: Timestamp.nullable(),
+  check: z.object({ ok: z.boolean(), detail: z.string(), at: Timestamp }).nullable(),
+  grants: z.array(z.object({ projectId: Id, agentId: Id })),
+});
+export type ServiceSummary = z.infer<typeof ServiceSummary>;
+
+/** How keys are kept on this node. Not from the event log: it is read from the store when asked. */
+export const SealedInfo = z.object({ protection: z.literal('key-file'), lost: z.string().nullable() });
+export type SealedInfo = z.infer<typeof SealedInfo>;
+
 /** Read model of the `node` topic. */
 export const NodeState = z.object({
   nodeId: Id,
@@ -36,6 +55,8 @@ export const NodeState = z.object({
   network: z.object({ lan: z.boolean() }),
   relay: z.object({ url: z.string().nullable() }),
   notifications: Notifications,
+  services: z.array(ServiceSummary),
+  sealed: SealedInfo,
 });
 export type NodeState = z.infer<typeof NodeState>;
 

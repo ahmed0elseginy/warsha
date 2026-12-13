@@ -31,6 +31,7 @@ import { markUntrusted } from './trust.js';
 import { Questions } from './screens/Questions.js';
 import { Review } from './screens/Review.js';
 import { Settings } from './screens/Settings.js';
+import { ServiceForm } from './screens/Services.js';
 import { Tasks } from './screens/Tasks.js';
 import { activeComputer, forgetComputer, onComputersChanged, openSession, rememberName, servedByRelay, type Computer } from './session.js';
 import { Shell } from './Shell.js';
@@ -113,6 +114,9 @@ const routeTree = rootRoute.addChildren([
     child('/triggers/$triggerId/edit', TriggerForm),
     child('/devices', Devices),
     child('/settings', Settings),
+    child('/settings/$section', Settings),
+    child('/settings/services/new', ServiceForm),
+    child('/settings/services/$serviceId', ServiceForm),
     child('/more', More),
   ]),
 ]);

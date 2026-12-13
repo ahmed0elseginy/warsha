@@ -1,3 +1,4 @@
+import { normalizeBaseUrl, resolvePath, sendRequest, testKey } from './services.js';
 import { SealedStore } from './sealed.js';
 import { Scheduler } from './scheduler.js';
 import { hostname } from 'node:os';
@@ -49,7 +50,7 @@ import { HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
 import { files } from './paths.js';
 import { projectHandlers, type ProjectCommandType, type ProjectCtx } from './projectCommands.js';
-import { ProjectRuntime, Rejected, type ToolContext } from './runtime.js';
+import { ProjectRuntime, Rejected, type ServiceBroker, type ToolContext } from './runtime.js';
 import type { EventStore, Tx } from './store/eventStore.js';
 import {
   findActiveProjectByPath,
@@ -67,6 +68,9 @@ import {
   openNodeStore,
   pushTargets,
   type NodeStore,
+  getService,
+  grantedServices,
+  listServices,
 } from './store/nodeStore.js';
 import { openProjectStore, searchNotes } from './store/projectStore.js';
 import { exportFileName, memoryMarkdown } from './memory.js';
@@ -129,6 +133,9 @@ const InitProjectEffect = z.object({ projectId: z.string() });
 const MAX_CATCH_UP = 1000;
 
 const NODE_ACTOR_ID = 'node';
+/** Enough for any one person; a cap keeps a runaway client from filling the store. */
+const MAX_SERVICES = 50;
+const serviceRef = (serviceId: string): string => `service:${serviceId}`;
 
 /**
  * The headless core (plan 3.1). It owns the databases and decides everything; the API
@@ -499,6 +506,54 @@ export class NodeCore {
         return {};
       },
 
+      'service.add': ({ tx, actor, commandId }, payload) => {
+        const base = normalizeBaseUrl(payload.template, payload.baseUrl);
+        if ('problem' in base) throw new CommandRejected('bad_address', base.problem);
+        this.checkLabel(tx, payload.label, null);
+        if (listServices(tx.db, () => false).length >= MAX_SERVICES) throw new CommandRejected('too_many_services', `A computer can keep at most ${MAX_SERVICES} services.`);
+        const serviceId = randomUUID();
+        this.sealKey(serviceId, base.url, payload.key);
+        tx.append('service.added', { serviceId, template: payload.template, label: payload.label, baseUrl: base.url }, { actor, commandId });
+        tx.append('service.key_set', { serviceId }, { actor, commandId });
+        return { serviceId };
+      },
+
+      'service.edit': ({ tx, actor, commandId }, payload) => {
+        const service = getService(tx.db, payload.serviceId);
+        if (!service) throw new CommandRejected('service_not_found', 'There is no such service.');
+        const base = normalizeBaseUrl(service.template, payload.baseUrl);
+        if ('problem' in base) throw new CommandRejected('bad_address', base.problem);
+        this.checkLabel(tx, payload.label, service.id);
+        // A key is sealed for one address. Pointing a kept key at another would send it there.
+        if (base.url !== service.baseUrl && payload.key === undefined) {
+          throw new CommandRejected('key_needed', 'A new address needs the key again, so a key is never sent somewhere it was not given for.');
+        }
+        if (payload.key !== undefined) this.sealKey(service.id, base.url, payload.key);
+        if (base.url !== service.baseUrl || payload.label !== service.label) {
+          tx.append('service.edited', { serviceId: service.id, label: payload.label, baseUrl: base.url }, { actor, commandId });
+        }
+        if (payload.key !== undefined) tx.append('service.key_set', { serviceId: service.id }, { actor, commandId });
+        return {};
+      },
+
+      'service.remove': ({ tx, actor, commandId }, { serviceId }) => {
+        if (!getService(tx.db, serviceId)) throw new CommandRejected('service_not_found', 'There is no such service.');
+        tx.append('service.removed', { serviceId }, { actor, commandId });
+        this.sealed.remove(serviceRef(serviceId));
+        return {};
+      },
+
+      'service.grant': ({ tx, actor, commandId }, payload) => {
+        if (!getService(tx.db, payload.serviceId)) throw new CommandRejected('service_not_found', 'There is no such service.');
+        const project = requireProject(tx, payload.projectId);
+        if (payload.allowed && !this.runtime(project.id).state.agents.some((a) => a.id === payload.agentId && !a.removed)) {
+          throw new CommandRejected('agent_not_found', 'There is no such agent in that project.');
+        }
+        const has = grantedServices(tx.db, payload.projectId, payload.agentId).some((g) => g.id === payload.serviceId);
+        if (has !== payload.allowed) tx.append('service.granted', payload, { actor, commandId });
+        return {};
+      },
+
       'notifications.set': ({ tx, actor, commandId }, payload) => {
         const notifications = { ...notificationSetting(tx.db), ...payload };
         tx.append('notifications.set', { notifications }, { actor, commandId });
@@ -581,6 +636,7 @@ export class NodeCore {
         engines: this.engines,
         health: this.health,
         toolUrl: () => this.toolUrl,
+        services: this.brokerFor(projectId),
         browser: { available: () => this.browsers.available() !== null, tool: (p, a, name, args) => this.browsers.tool(p, a, name, args) },
         log: this.log,
         minuteMs: this.minuteMs,
@@ -620,6 +676,22 @@ export class NodeCore {
           hasSecret: setting.secret !== '',
         },
       };
+    }
+    if (type === 'service.test') {
+      const input = queryDefs['service.test'].payload.parse(payload);
+      if ('serviceId' in input) {
+        const service = getService(this.nodeStore.db, input.serviceId);
+        if (!service) return bad('There is no such service.');
+        const key = this.sealed.open(serviceRef(service.id), service.baseUrl);
+        const result = key === null ? { ok: false, detail: 'No key is set, or it cannot be opened. Enter the key again.' } : await testKey(service.template, service.baseUrl, key);
+        this.nodeStore.transact((tx) => {
+          if (getService(tx.db, service.id)) tx.append('service.checked', { serviceId: service.id, ...result }, { actor: { kind: 'client', id: client.id } });
+        });
+        return { ok: true, data: result };
+      }
+      const base = normalizeBaseUrl(input.template, input.baseUrl);
+      if ('problem' in base) return { ok: true, data: { ok: false, detail: base.problem } };
+      return { ok: true, data: await testKey(input.template, base.url, input.key) };
     }
     if (type === 'node.network') {
       return { ok: true, data: { lan: this.lan, ...this.networkStatus() } };
@@ -816,6 +888,52 @@ export class NodeCore {
       network: networkSetting(this.nodeStore.db),
       relay: { url: relaySetting(this.nodeStore.db).url },
       notifications: notificationSetting(this.nodeStore.db),
+      services: listServices(this.nodeStore.db, (id) => this.sealed.has(serviceRef(id))),
+      sealed: { protection: 'key-file', lost: this.sealed.state.state === 'lost' ? this.sealed.state.reason : null },
+    };
+  }
+
+  private checkLabel(tx: Tx<NodeEventType>, label: string, selfId: string | null): void {
+    const taken = listServices(tx.db, () => false).some((s) => s.id !== selfId && s.label.toLowerCase() === label.trim().toLowerCase());
+    if (taken) throw new CommandRejected('label_in_use', `There is already a service named "${label}".`);
+  }
+
+  private sealKey(serviceId: string, baseUrl: string, key: string): void {
+    const state = this.sealed.state;
+    if (state.state === 'lost') throw new CommandRejected('store_lost', state.reason);
+    this.sealed.set(serviceRef(serviceId), baseUrl, key);
+  }
+
+  /** The broker, for one project: what an agent may use, and one call with the key added. */
+  private brokerFor(projectId: string): ServiceBroker {
+    return {
+      granted: (agentId) => grantedServices(this.nodeStore.db, projectId, agentId),
+      call: async (agentId, name, method, path, body) => {
+        const wanted = name.trim().toLowerCase();
+        const service = grantedServices(this.nodeStore.db, projectId, agentId).find((s) => s.label.toLowerCase() === wanted || s.id === name);
+        if (!service) throw new Rejected('service_not_granted', `You may not use a service named "${name}". The services you may use are listed in your instructions.`);
+        const target = resolvePath(service.baseUrl, path);
+        if ('problem' in target) throw new Rejected('bad_path', target.problem);
+        const key = this.sealed.open(serviceRef(service.id), service.baseUrl);
+        if (key === null) throw new Rejected('no_key', `The key for ${service.label} is missing. Ask the owner to enter it again.`);
+        let status: number | null = null;
+        try {
+          const response = await sendRequest(service.template, key, target.url, method, body);
+          status = response.status;
+          return { service: service.label, ...response };
+        } catch (error) {
+          const reason = error instanceof Error ? (error.name === 'TimeoutError' ? 'it did not answer in 30 seconds' : error.message) : String(error);
+          throw new Rejected('service_unreachable', `${service.label} could not be reached: ${reason}.`);
+        } finally {
+          if (!this.closed) {
+            this.nodeStore.transact((tx) => {
+              if (getService(tx.db, service.id)) {
+                tx.append('service.used', { serviceId: service.id, projectId, agentId, method, path: path.slice(0, 300), status }, { actor: { kind: 'agent', id: agentId } });
+              }
+            });
+          }
+        }
+      },
     };
   }
 

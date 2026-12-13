@@ -694,6 +694,18 @@ export const queryDefs = {
       subscribed: z.boolean(),
     }),
   },
+  /**
+   * Calls a service with a key to see that it works: a saved one, or one typed into the form
+   * and not kept. Testing a saved service records the result.
+   */
+  'service.test': {
+    scope: 'operate',
+    payload: z.union([
+      z.object({ serviceId: Id }),
+      z.object({ template: z.enum(['github', 'linear', 'custom']), baseUrl: z.string().trim().min(1).max(512), key: z.string().trim().min(8).max(4096) }),
+    ]),
+    result: z.object({ ok: z.boolean(), detail: z.string() }),
+  },
   /** Notes of a project whose words match, best first. Forgotten notes are not searched. */
   'memory.search': {
     scope: 'view',

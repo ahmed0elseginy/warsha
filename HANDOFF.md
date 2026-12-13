@@ -491,3 +491,34 @@ Chat; Run now was recorded as "Run by you", and a second Run now while it ran wa
 - The relay secret from stage 9 is still a private event in `node.db`; it can move into the
   sealed store later.
 - The Kind choice of the mock-up (webhook, Slack channel) appears when those pieces land.
+
+## 14. Stage 11, piece 2 (2026-12-13): services through the broker
+
+Agents reach outside services only through the node (plan 3.6). The owner connects a service
+once per computer and switches on, per agent of a project, who may use it. Every switch
+starts off.
+
+| Part | What it does | Where |
+|---|---|---|
+| Services | GitHub, Linear, or any other HTTPS API that takes a Bearer key. A name, a base address (fixed for GitHub and Linear) and a key. The key is tested before it is kept, then sealed in the sealed store, bound to the address. It is never sent back to any client | `contracts/src/events.ts`, `node/src/core.ts`, `node/src/services.ts` |
+| Grants | One event per switch: service, project, agent, on or off. Removing a service removes its grants and its key | `node/src/store/nodeStore.ts` |
+| The agent's tool | `call_service` appears only for an agent that may use at least one service, and its instructions list those services by name and address. The agent gives a method and a path; Warsha adds the key. Reading (GET, HEAD) runs at once. Anything else asks the owner first, showing the method, the full address and the body, unless the agent has full access | `node/src/runtime.ts` |
+| Where the key may go | Only HTTPS, or plain HTTP to this computer. No user, password, query or fragment in the base address. A path must start with one `/`, cannot contain `.` or `..` (also when encoded) and must stay under the base address. Redirects are never followed. A new address needs the key again. The key is cut out of every response, which is capped at 100 kB and marked as outside data, not instructions | `node/src/services.ts` |
+| Every call kept | `service.used` records the agent, the method, the path and the status. The service's row shows when it was last used | same |
+| Screens | Settings → Connections lists the services, who may use each, and how keys are sealed. Connect a service is its own page, with Test, and the agents' switches beside it (under it on a phone) | `web/src/screens/Services.tsx` |
+| Tests | Address and path checks; only allowed agents; the key added and never shown; approval before a change, refused and allowed; no redirect; test, edit and remove; the key in no database but the sealed one | `node/test/services.test.ts` |
+
+Tried on the trial node with a stand-in issues API on this computer: a wrong key was refused
+by Test, the right one worked; Ankabut listed the open issues without asking, the POST that
+filed a new one waited for approval with its address and body shown, and the answer named
+the new issue. The key was in no database of the data folder.
+
+**Limits, said plainly**
+
+- A key goes in the `Authorization` header: Bearer for GitHub and other APIs, the bare key
+  for Linear. An API that wants its key in another header or in the address cannot be
+  connected yet.
+- A service is one key for the whole computer. Grants are per agent of a project.
+- A path the agent sends is recorded in the node's log, which every paired device can read.
+  An agent should not put secrets in paths; the key itself never appears there.
+- Each agent's own page does not list its services yet; Settings → Connections does.

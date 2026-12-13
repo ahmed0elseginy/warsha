@@ -1,6 +1,6 @@
 import type { Limits } from '@warsha/contracts';
 import { gateStage } from '@warsha/model';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
@@ -10,8 +10,10 @@ import { Page } from '../Shell.js';
 import { liveAgents, tokensToday } from '../derive.js';
 import { Av, Icon, Meter, Scr } from '../ui.js';
 import { NotificationSettings } from './Notify.js';
+import { Connections } from './Services.js';
 
-type SectionKey = 'general' | 'line' | 'guards' | 'notifications' | 'engines' | 'about';
+type SectionKey = 'general' | 'line' | 'guards' | 'notifications' | 'engines' | 'connections' | 'about';
+const SECTIONS: SectionKey[] = ['general', 'line', 'guards', 'notifications', 'engines', 'connections', 'about'];
 
 function slug(name: string, taken: Set<string>): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 24) || 'stage';
@@ -426,8 +428,9 @@ function About() {
 
 export function Settings() {
   const { t } = useTranslation();
-  const [section, setSection] = useState<SectionKey>('general');
-  const sections: SectionKey[] = ['general', 'line', 'guards', 'notifications', 'engines', 'about'];
+  const { section: asked } = useParams({ strict: false });
+  const [section, setSection] = useState<SectionKey>(SECTIONS.includes(asked as SectionKey) ? (asked as SectionKey) : 'general');
+  const sections = SECTIONS;
   return (
     <Page title={t('nav.settings')} back={{ to: 'more', label: t('nav.more') }}>
       <div className="g one" style={{ gridTemplateColumns: '180px minmax(0,1fr)', alignItems: 'start' }}>
@@ -445,7 +448,7 @@ export function Settings() {
             </button>
           ))}
         </div>
-        <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'guards' ? <Guards /> : section === 'notifications' ? <NotificationSettings /> : section === 'engines' ? <Engines /> : <About />}</div>
+        <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'guards' ? <Guards /> : section === 'notifications' ? <NotificationSettings /> : section === 'engines' ? <Engines /> : section === 'connections' ? <Connections /> : <About />}</div>
       </div>
     </Page>
   );

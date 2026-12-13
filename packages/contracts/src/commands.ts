@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { projectDomainCommands } from './domain.js';
-import { Id, Notifications, ProjectName, Stages, Timestamp } from './events.js';
+import { Id, Notifications, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, Stages, Timestamp } from './events.js';
+
+/** A service's key, sent once to the node, which seals it. It is never sent back. */
+const ServiceKey = z.string().trim().min(8).max(4096);
 import { ClientScope } from './scopes.js';
 
 const Empty = z.object({});
@@ -76,6 +79,26 @@ export const commandDefs = {
     target: 'node',
     scope: 'view',
     payload: Empty,
+    result: Empty,
+  },
+  'service.add': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ template: ServiceTemplate, label: ServiceLabel, baseUrl: ServiceUrl, key: ServiceKey }),
+    result: z.object({ serviceId: Id }),
+  },
+  /** A new address needs the key again: a key is sealed for the address it may be sent to. */
+  'service.edit': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ serviceId: Id, label: ServiceLabel, baseUrl: ServiceUrl, key: ServiceKey.optional() }),
+    result: Empty,
+  },
+  'service.remove': { target: 'node', scope: 'operate', payload: z.object({ serviceId: Id }), result: Empty },
+  'service.grant': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ serviceId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
     result: Empty,
   },
   ...projectDomainCommands,
