@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import type { ProjectState, ProjectSummary } from '@warsha/contracts';
 import { describe, expect, it } from 'vitest';
 import { onCleanup, tempDir } from '../../node/test/helpers.js';
-import { configuredPort, findRunningNode, freePort, NodeProcess, type NodeLaunch } from '../src/nodeProcess.js';
+import { configuredPort, findRunningNode, freePort, NodeProcess, provesItself, type NodeLaunch } from '../src/nodeProcess.js';
 import { autostartEntry, LogFiles, loadSettings, saveSettings, setLinuxAutostart, settingsFile } from '../src/settings.js';
 import { languageOf, stringsFor } from '../src/strings.js';
 import { summarize } from '../src/summary.js';
@@ -117,6 +118,29 @@ describe('the node, run by the desktop app', () => {
     expect(existsSync(join(dataDir, 'node.lock'))).toBe(false);
     expect(await freePort(port, 1)).toBe(port);
     expect(lines.some((l) => l.startsWith('node: {"ready"'))).toBe(true);
+  }, 30_000);
+
+  it('never uses a program on the port that cannot prove it is this folder\'s node', async () => {
+    const dataDir = tempDir();
+    const port = (await freePort(20_000 + Math.floor(Math.random() * 20_000)))!;
+    const node = new NodeProcess(launch(dataDir), () => undefined);
+    onCleanup(() => node.stop());
+    expect((await node.start(port)).kind).toBe('ready');
+    expect(await provesItself(dataDir, port)).toBe(true);
+    // A challenge that is not 64 hex characters is refused.
+    expect((await fetch(`http://127.0.0.1:${port}/local-proof?nonce=abc`)).status).toBe(400);
+    await node.stop();
+
+    // Another program takes the port and answers everything, and the folder still holds a
+    // secret from the node's last start: it is not trusted.
+    const impostor = createHttpServer((_request, response) => response.end('0'.repeat(64)));
+    await new Promise<void>((resolve) => impostor.listen(port, '127.0.0.1', resolve));
+    onCleanup(() => new Promise<void>((resolve) => impostor.close(() => resolve())));
+    expect(existsSync(join(dataDir, 'local-proof.key'))).toBe(true);
+    expect(await provesItself(dataDir, port)).toBe(false);
+    expect(await findRunningNode(dataDir, port)).toBeNull();
+    // Without the folder's secret nothing is trusted at all.
+    expect(await provesItself(tempDir(), port)).toBe(false);
   }, 30_000);
 
   it('says the port is in use, with the code the window shows', async () => {

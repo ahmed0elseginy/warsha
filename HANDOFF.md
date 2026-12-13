@@ -582,6 +582,17 @@ run; a terminal-started node is used and left running; a taken port shows the fa
 Use another port brings Warsha up on the next free port and pairs again; the quit question
 lists working agents in English and in Arabic.
 
+**Security**
+
+- Before using a node already running on the port, the app asks it to prove it is this data
+  folder's node. Each node start writes a fresh secret to `local-proof.key` (readable only by
+  the owner) and answers a challenge with it at `/local-proof`, on the local port only. A
+  program of another user that took the port cannot answer, so the app shows the failure page
+  instead of trusting it.
+- The desktop bridge (`window.warshaDesktop`) answers only the top page of the window, and only
+  Warsha's own pages: never a frame, and never a preview (`/preview/…`), which is someone's
+  dev server shown through the node.
+
 **Differences from the mock-ups**
 
 - The tray's "Copy a link for a phone" is "Pair a phone" and opens the Devices screen, where

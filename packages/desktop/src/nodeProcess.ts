@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { NodeClient, nodeUrl, type Identity } from '@warsha/client-runtime';
-import { Config, files, readLocalIdentity } from '@warsha/node/local';
+import { Config, files, LOCAL_PROOF_PATH, proofMatches, readLocalIdentity, readLocalProofSecret } from '@warsha/node/local';
 
 /** How to run `warsha serve`: the program, its arguments and its environment. */
 export interface NodeLaunch {
@@ -30,10 +31,36 @@ export function configuredPort(dataDir: string, fallback: number): number {
 }
 
 /**
- * A node already running on this data folder (started from a terminal, say) answers with
- * this computer's own key. The desktop app then uses it and leaves it running on quit.
+ * Whatever listens on the port must first prove it is this data folder's node, by answering a
+ * challenge with the secret the node wrote there at its start. Only the owner can read that
+ * file, so a program of another user that took the port cannot answer, and is never trusted.
+ */
+export async function provesItself(dataDir: string, port: number, timeoutMs = 1500): Promise<boolean> {
+  let secret: string | null;
+  try {
+    secret = readLocalProofSecret(dataDir);
+  } catch {
+    return false;
+  }
+  if (!secret) return false;
+  const nonce = randomBytes(32).toString('hex');
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}${LOCAL_PROOF_PATH}?nonce=${nonce}`, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
+    if (!response.ok) return false;
+    return proofMatches(secret, nonce, (await response.text()).slice(0, 200));
+  } catch {
+    // Nothing listening, or not the node: the same as no proof.
+    return false;
+  }
+}
+
+/**
+ * A node already running on this data folder (started from a terminal, say) proves itself,
+ * then answers this computer's own key. The desktop app then uses it and leaves it running on
+ * quit.
  */
 export async function findRunningNode(dataDir: string, port: number, timeoutMs = 1500): Promise<Reachable | null> {
+  if (!(await provesItself(dataDir, port, timeoutMs))) return null;
   let identity: Identity | null;
   try {
     identity = readLocalIdentity(dataDir);

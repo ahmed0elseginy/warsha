@@ -19,6 +19,7 @@ import { startLanServer, type LanServer } from './network/lan.js';
 import { serveSetup, TRUST_PROBE, TRUST_PROBE_PATH } from './network/setup.js';
 import type { NodeTls } from './network/tls.js';
 import { PREVIEW_PREFIX } from './previews.js';
+import { LOCAL_PROOF_PATH, NONCE, proofFor } from './localProof.js';
 import { DEFAULT_WEB_DIR, serveWebFile } from './webFiles.js';
 
 /** The main port listens on this machine only. Phones on the network use a port of their own. */
@@ -38,6 +39,8 @@ export interface ApiServerOptions {
   log?: (message: string) => void;
   /** The folder with the built web app. */
   webDir?: string;
+  /** The secret this start proves itself with (`localProof.ts`); unset in tests that do not need it. */
+  localProof?: string;
 }
 
 export interface ApiServer {
@@ -103,6 +106,16 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     }
     if (!allowed(request)) {
       response.writeHead(403, { 'content-type': 'text/plain' }).end('Forbidden\n');
+      return;
+    }
+    // Only on this computer's own port, never the network one.
+    if (path === LOCAL_PROOF_PATH && !secure && options.localProof) {
+      const nonce = new URL(request.url ?? '', 'http://local').searchParams.get('nonce') ?? '';
+      if (!NONCE.test(nonce)) {
+        response.writeHead(400, { 'content-type': 'text/plain' }).end('Bad challenge\n');
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(proofFor(options.localProof, nonce));
       return;
     }
     serveWebFile(options.webDir ?? DEFAULT_WEB_DIR, request, response, request.headers.host ?? '', secure);

@@ -5,6 +5,7 @@ import type { EngineRegistry } from './engines/registry.js';
 import { HealthRegistry } from './health.js';
 import { ensureLocalIdentity } from './localClient.js';
 import { acquireLock } from './lock.js';
+import { createLocalProof } from './localProof.js';
 import { ensureTls, lanAddresses, type NodeTls } from './network/tls.js';
 import { errorMessage } from './health.js';
 import { startApiServer, type ApiServer } from './server.js';
@@ -114,7 +115,8 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
     core = new NodeCore({ dataDir: options.dataDir, health, engines: options.engines, log: options.log, minuteMs: options.minuteMs, sendPush: options.sendPush });
     await core.engines.detect();
     await ensureLocalIdentity(core);
-    const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log, webDir: options.webDir });
+    const localProof = createLocalProof(options.dataDir);
+    const api = await startApiServer({ core, port: options.port ?? config.port, log: options.log, webDir: options.webDir, localProof });
     const running = core;
     running.ownPorts = () => [api.port, ...(running.networkStatus().port !== null ? [running.networkStatus().port!] : [])];
     running.apiPort = () => api.port;

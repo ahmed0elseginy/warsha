@@ -155,10 +155,27 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-function isOwnPage(url: string): boolean {
+/**
+ * Warsha's own web app: the node's address, but never a preview. A preview is someone's dev
+ * server shown through the node, so it gets neither the window nor the desktop bridge.
+ */
+function isWebApp(url: string): boolean {
   const home = origin();
-  if (home && (url === home || url.startsWith(`${home}/`))) return true;
+  if (!home) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === home && !parsed.pathname.startsWith('/preview/');
+  } catch {
+    return false;
+  }
+}
+
+function isShellPage(url: string): boolean {
   return url.startsWith('file://') && fileURLToPath(url.split(/[?#]/)[0] ?? '') === shellPage;
+}
+
+function isOwnPage(url: string): boolean {
+  return isWebApp(url) || isShellPage(url);
 }
 
 async function showContent(win: BrowserWindow): Promise<void> {
@@ -279,9 +296,13 @@ async function quitNow(): Promise<void> {
 /** Every call from a page is checked against which page it came from. */
 function handle(channel: string, from: 'any' | 'shell', fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void {
   ipcMain.handle(`desktop:${channel}`, (event, ...args: unknown[]) => {
-    const url = event.senderFrame?.url ?? '';
-    const isShell = url.startsWith('file://') && fileURLToPath(url.split(/[?#]/)[0] ?? '') === shellPage;
-    const allowed = from === 'shell' ? isShell : isShell || isOwnPage(url);
+    const frame = event.senderFrame;
+    // Only the top page of a window, never a frame inside it, and only Warsha's own pages.
+    const top = frame !== null && frame === event.sender.mainFrame;
+    const url = frame?.url ?? '';
+    const isShell = top && isShellPage(url);
+    const isApp = top && isWebApp(url) && frame.origin === origin();
+    const allowed = from === 'shell' ? isShell : isShell || isApp;
     if (!allowed) throw new Error('Not allowed from this page.');
     return fn(event, ...args);
   });
