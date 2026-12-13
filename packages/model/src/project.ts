@@ -106,11 +106,17 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
       };
       return { ...state, agents: [...state.agents, agent] };
     }
-    case 'agent.updated':
+    case 'agent.updated': {
+      const before = state.agents.find((a) => a.id === event.payload.agentId);
+      const engine = event.payload.patch.engine;
+      // A conversation saved by one engine cannot be resumed by another: a new engine starts fresh.
+      const switched = before !== undefined && engine !== undefined && engine !== before.engine;
       return {
         ...state,
         agents: update(state.agents, event.payload.agentId, (a) => ({ ...a, ...withoutUndefined(event.payload.patch) })),
+        threads: switched ? state.threads.map((t) => (t.agentId === event.payload.agentId ? { ...t, engineRef: null } : t)) : state.threads,
       };
+    }
     case 'agent.removed':
       return {
         ...state,
