@@ -1,8 +1,9 @@
+import { handleHook, secretRef } from './webhooks.js';
 import { normalizeBaseUrl, resolvePath, sendRequest, testKey } from './services.js';
 import { SealedStore } from './sealed.js';
 import { Scheduler } from './scheduler.js';
 import { hostname } from 'node:os';
-import { createHash, generateKeyPairSync, randomUUID, type JsonWebKey } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, type JsonWebKey } from 'node:crypto';
 import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import {
@@ -224,6 +225,26 @@ export class NodeCore {
       apiPort: () => this.apiPort(),
       log: this.log,
       onHttp: (request, reply) => this.relayPreviews.handle(request, reply),
+      onHook: (request, reply) => {
+        void handleHook(
+          {
+            runtimes: () => listProjects(this.nodeStore.db).filter((p) => p.status === 'ready').map((p) => this.runtime(p.id)),
+            secret: (triggerId, hookId) => this.sealed.open(secretRef(triggerId), hookId),
+            route: () => this.relay.route(),
+            now: () => this.now().getTime(),
+          },
+          request,
+          reply,
+        ).catch((error: unknown) => {
+          this.log(`A webhook call failed: ${error instanceof Error ? error.message : String(error)}`);
+          try {
+            reply.head(500, { 'content-type': 'text/plain; charset=utf-8' });
+            reply.body.end('Something went wrong.\n');
+          } catch {
+            // The stream is gone.
+          }
+        });
+      },
     });
     this.vapid = JSON.parse(this.metaOrCreate('vapid_keys', () => JSON.stringify(newVapidKeys()))) as VapidKeys;
     this.sendPush = options.sendPush ?? sendWebPush;
@@ -625,6 +646,8 @@ export class NodeCore {
       store.onCommit((events) => {
         for (const event of events) {
           for (const sink of this.sinks.get(topic) ?? []) sink.event(topic, event);
+          // A removed webhook's secret goes with it.
+          if (event.type === 'trigger.removed') this.sealed.remove(secretRef(event.payload.triggerId));
         }
         this.notify(projectId, events);
       });
@@ -674,6 +697,7 @@ export class NodeCore {
           reason: status.state === 'connecting' || status.state === 'refused' ? status.reason : null,
           nodeKey: this.nodeKey,
           hasSecret: setting.secret !== '',
+          route: this.relay.route(),
         },
       };
     }
@@ -768,6 +792,19 @@ export class NodeCore {
     const project = getProject(this.nodeStore.db, parsed.data.projectId);
     if (!project || project.status !== 'ready') return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
     const runtime = this.runtime(project.id);
+    if (type === 'trigger.secret') {
+      const { projectId, triggerId } = queryDefs['trigger.secret'].payload.parse(payload);
+      const project = getProject(this.nodeStore.db, projectId);
+      if (!project || project.status !== 'ready') return bad('There is no such project.');
+      const runtime = this.runtime(projectId);
+      const trigger = runtime.state.triggers.find((t) => t.id === triggerId);
+      if (!trigger?.hook) return bad('That trigger is not a webhook.');
+      if (this.sealed.state.state === 'lost') return bad(this.sealed.state.reason);
+      const secret = randomBytes(24).toString('base64url');
+      this.sealed.set(secretRef(triggerId), trigger.hook.id, secret);
+      runtime.store.transact((tx) => tx.append('trigger.secret_set', { triggerId }, { actor: { kind: 'client', id: client.id } }));
+      return { ok: true, data: { secret } };
+    }
     if (type === 'memory.search') {
       const { query } = queryDefs['memory.search'].payload.parse(payload);
       return { ok: true, data: { noteIds: searchNotes(runtime.store.db, query) } };

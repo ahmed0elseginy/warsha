@@ -10,10 +10,10 @@ on real engines, a branch and folder per task, a line of stages, and a web app w
 factory floor, with token caps, a breaker and a sandbox for agents on Linux. Phones pair by
 QR code, on the same Wi-Fi or from anywhere through a relay the owner runs, end to end
 encrypted; they get push notices, preview dev servers and share them by link. Agents keep a
-memory per project that the owner can read, correct and search, schedules send work to
-them at set times, and they can use GitHub, Linear or another API through Warsha without
+memory per project that the owner can read, correct and search, schedules and webhooks send work to
+them, and they can use GitHub, Linear or another API through Warsha without
 ever seeing its key.
-[HANDOFF.md](HANDOFF.md) sections 7 to 14 list what exists and its limits.
+[HANDOFF.md](HANDOFF.md) sections 7 to 15 list what exists and its limits.
 
 ## Run it
 

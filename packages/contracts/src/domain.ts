@@ -137,12 +137,37 @@ export type OnWake = z.infer<typeof OnWake>;
  * computer woke); `skipped` did not because the run before was still going, or a missed time
  * was set to be skipped; `blocked` did not because the agent could not work.
  */
-export const FiringOutcome = z.enum(['ran', 'late', 'skipped', 'blocked']);
+export const FiringOutcome = z.enum(['ran', 'late', 'skipped', 'blocked', 'waiting', 'ignored', 'refused']);
 export type FiringOutcome = z.infer<typeof FiringOutcome>;
 /** Why it went that way, for the screen to say in the reader's language. */
-export const FiringReason = z.enum(['by_owner', 'on_time', 'on_waking', 'still_going', 'skip_missed', 'agent_removed', 'agent_stopped']);
+export const FiringReason = z.enum([
+  'by_owner', 'on_time', 'on_waking', 'still_going', 'skip_missed', 'agent_removed', 'agent_stopped',
+  // Webhooks: who sent it, and what the owner or the rules decided.
+  'from_member', 'from_other', 'started_by_owner', 'ignored_by_owner', 'not_allowed', 'bad_signature', 'no_secret', 'duplicate', 'paused', 'ping',
+]);
 export type FiringReason = z.infer<typeof FiringReason>;
 const TriggerFields = z.object({ name: TriggerName, agentId: Id, message: TriggerMessage, schedule: Schedule, onWake: OnWake });
+/**
+ * A webhook: a service posts to the relay, which passes the call to this node. `github`
+ * reads GitHub's events and who sent them; `generic` takes any JSON signed the same way.
+ * Deliveries from members of the repository start work when `members` is on; others wait
+ * for the owner when `others` is on. Anything else is recorded and ignored.
+ */
+export const HookSource = z.enum(['github', 'generic']);
+export type HookSource = z.infer<typeof HookSource>;
+const HookRules = z.object({ members: z.boolean(), others: z.boolean() });
+const HookFields = z.object({ name: TriggerName, agentId: Id, message: TriggerMessage, source: HookSource }).extend(HookRules.shape);
+/** One webhook call, as kept: what it says in a line, who sent it, and the body, cut to size. */
+export const Delivery = z.object({
+  id: z.string().min(1).max(200),
+  /** e.g. "Issue #212 opened: Checkout fails". */
+  summary: z.string().max(300),
+  /** The sender's name at the service, when it says. */
+  from: z.string().max(100).nullable(),
+  /** The JSON as it arrived, up to 32 kB; null when refused. */
+  payload: z.string().max(32_768).nullable(),
+});
+export type Delivery = z.infer<typeof Delivery>;
 const Reason = z.string().trim().min(1).max(2000);
 const TaskTitle = z.string().trim().min(1).max(140);
 const TaskDescription = z.string().max(20_000);
@@ -198,6 +223,11 @@ export const projectDomainEvents = {
   'note.used': z.object({ noteId: Id, agentId: Id, taskId: Id.nullable(), how: NoteUse }),
 
   'trigger.added': TriggerFields.extend({ triggerId: Id, kind: z.literal('schedule') }),
+  /** `hookId` is the last part of the webhook's address. Its secret lives in the sealed store. */
+  'trigger.hook_added': HookFields.extend({ triggerId: Id, hookId: Id }),
+  'trigger.hook_edited': HookFields.omit({ source: true }).extend({ triggerId: Id }),
+  /** A new secret was made and shown once; deliveries signed with the old one are refused. */
+  'trigger.secret_set': z.object({ triggerId: Id }),
   'trigger.edited': TriggerFields.extend({ triggerId: Id }),
   /** Times that pass while paused are not made up afterwards. */
   'trigger.paused': z.object({ triggerId: Id, paused: z.boolean() }),
@@ -214,6 +244,8 @@ export const projectDomainEvents = {
     messageId: Id.nullable(),
     /** Earlier due times that were passed over, all at once, after a long sleep. */
     missed: z.number().int().nonnegative().default(0),
+    /** For a webhook, the call that arrived. A later firing with the same id settles a waiting one. */
+    delivery: Delivery.nullable().default(null),
   }),
 
   'thread.created': z.object({ threadId: Id, agentId: Id, taskId: Id.nullable() }),
@@ -334,6 +366,14 @@ export const projectDomainCommands = {
   'trigger.pause': { ...operate, payload: ProjectRef.extend({ triggerId: Id, paused: z.boolean() }), result: Empty },
   'trigger.remove': { ...operate, payload: ProjectRef.extend({ triggerId: Id }), result: Empty },
   /** Sends the message now, whatever the schedule says. Refused while the last run is going. */
+  'trigger.add_hook': { ...operate, payload: ProjectRef.extend(HookFields.shape), result: z.object({ triggerId: Id }) },
+  'trigger.edit_hook': { ...operate, payload: ProjectRef.extend(HookFields.omit({ source: true }).shape).extend({ triggerId: Id }), result: Empty },
+  /** Start work on a delivery that waits for the owner, or ignore it. */
+  'trigger.delivery': {
+    ...operate,
+    payload: ProjectRef.extend({ triggerId: Id, deliveryId: z.string().min(1).max(200), decision: z.enum(['start', 'ignore']) }),
+    result: Empty,
+  },
   'trigger.run': { ...operate, payload: ProjectRef.extend({ triggerId: Id }), result: Empty },
   'turn.interrupt': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
   'question.answer': { ...answer, payload: ProjectRef.extend({ questionId: Id, answer: Body }), result: Empty },
@@ -462,12 +502,19 @@ export const FiringView = z.object({
   detail: z.string(),
   messageId: Id.nullable(),
   missed: z.number().int().nonnegative(),
+  delivery: Delivery.nullable(),
 });
 export type FiringView = z.infer<typeof FiringView>;
 
+export const HookView = HookRules.extend({ id: Id, source: HookSource, hasSecret: z.boolean() });
+export type HookView = z.infer<typeof HookView>;
+
 export const TriggerView = TriggerFields.extend({
   id: Id,
-  kind: z.literal('schedule'),
+  kind: z.enum(['schedule', 'webhook']),
+  /** A placeholder for a webhook, which has no times; read `hook` instead. */
+  schedule: Schedule,
+  hook: HookView.nullable(),
   paused: z.boolean(),
   createdAt: Timestamp,
   /** Due times are counted from here: when it was added, edited or last un-paused. */
@@ -595,6 +642,8 @@ export const queryDefs = {
       nodeKey: z.string(),
       /** Whether the node has a secret for the relay. The secret itself is never sent. */
       hasSecret: z.boolean(),
+      /** The name the relay knows this node by while connected: part of its webhook addresses. */
+      route: z.string().nullable().default(null),
     }),
   },
   'node.network': {
@@ -706,6 +755,11 @@ export const queryDefs = {
     ]),
     result: z.object({ ok: z.boolean(), detail: z.string() }),
   },
+  /**
+   * Makes a new secret for a webhook, seals it, and returns it this once. A query and not a
+   * command, so the secret is never kept in a command's saved result.
+   */
+  'trigger.secret': { scope: 'operate', payload: z.object({ projectId: Id, triggerId: Id }), result: z.object({ secret: z.string() }) },
   /** Notes of a project whose words match, best first. Forgotten notes are not searched. */
   'memory.search': {
     scope: 'view',

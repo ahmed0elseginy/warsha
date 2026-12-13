@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   BACKLOG,
   SHIPPED,
@@ -14,7 +14,7 @@ import { gateStage, stageIndex } from '@warsha/model';
 import type { z } from 'zod';
 import type { EngineRegistry } from './engines/registry.js';
 import { redactSecrets } from './redact.js';
-import { fire, stillGoing } from './triggers.js';
+import { fire, recordDelivery, stillGoing } from './triggers.js';
 import { isTimeZone, nextDue } from '@warsha/model';
 import { advanceTask, ensureThread, findAgent, findNote, findTask, MAX_NOTES, moveTask, Rejected, writeNote, type ProjectRuntime, type ProjectTx } from './runtime.js';
 
@@ -226,8 +226,41 @@ export const projectHandlers: ProjectHandlers = {
     return { triggerId };
   },
 
+  'trigger.add_hook': ({ tx, actor, commandId }, payload) => {
+    const fields = { name: payload.name, agentId: payload.agentId, message: payload.message, source: payload.source, members: payload.members, others: payload.others };
+    if (!tx.state.agents.some((a) => a.id === fields.agentId && !a.removed)) throw new Rejected('agent_not_found', 'There is no such agent in this project.');
+    if (tx.state.triggers.length >= MAX_TRIGGERS) throw new Rejected('too_many_triggers', `A project can have at most ${MAX_TRIGGERS} triggers.`);
+    const triggerId = randomUUID();
+    // The address's last part: long and random, so it cannot be guessed. The secret still decides.
+    const hookId = randomBytes(18).toString('base64url');
+    tx.append('trigger.hook_added', { triggerId, hookId, ...fields }, { actor, commandId });
+    return { triggerId };
+  },
+
+  'trigger.edit_hook': ({ tx, actor, commandId }, payload) => {
+    const fields = { triggerId: payload.triggerId, name: payload.name, agentId: payload.agentId, message: payload.message, members: payload.members, others: payload.others };
+    if (findTrigger(tx.state, fields.triggerId).kind !== 'webhook') throw new Rejected('not_a_webhook', 'That trigger is not a webhook.');
+    if (!tx.state.agents.some((a) => a.id === fields.agentId && !a.removed)) throw new Rejected('agent_not_found', 'There is no such agent in this project.');
+    tx.append('trigger.hook_edited', fields, { actor, commandId });
+    return {};
+  },
+
+  'trigger.delivery': ({ tx, actor, commandId }, { triggerId, deliveryId, decision }) => {
+    const trigger = findTrigger(tx.state, triggerId);
+    const waiting = trigger.firings.find((f) => f.outcome === 'waiting' && f.delivery?.id === deliveryId);
+    if (!waiting?.delivery) throw new Rejected('delivery_not_waiting', 'That delivery is not waiting for you. It may have been started or ignored already.');
+    if (decision === 'ignore') {
+      recordDelivery(tx, trigger, waiting.delivery, 'ignored', 'ignored_by_owner', 'Ignored by you.', { actor, commandId });
+      return {};
+    }
+    if (stillGoing(tx.state, trigger)) throw new Rejected('still_going', 'The run before is still going. Wait for it to finish.');
+    const outcome = fire(tx, trigger, { scheduledFor: null, missed: 0, late: false, delivery: { delivery: waiting.delivery, reason: 'started_by_owner' } }, actor, commandId);
+    if (outcome === 'blocked') throw new Rejected('agent_unavailable', 'The agent it goes to is stopped or was removed.');
+    return {};
+  },
+
   'trigger.edit': ({ tx, actor, commandId }, payload) => {
-    findTrigger(tx.state, payload.triggerId);
+    if (findTrigger(tx.state, payload.triggerId).kind !== 'schedule') throw new Rejected('not_a_schedule', 'That trigger is a webhook. Edit it as one.');
     const fields = triggerFields(payload);
     checkTrigger(tx.state, fields, new Date(tx.now), false);
     tx.append('trigger.edited', { triggerId: payload.triggerId, ...fields }, { actor, commandId });
@@ -247,6 +280,7 @@ export const projectHandlers: ProjectHandlers = {
 
   'trigger.run': ({ tx, actor, commandId }, { triggerId }) => {
     const trigger = findTrigger(tx.state, triggerId);
+    if (trigger.kind !== 'schedule') throw new Rejected('not_a_schedule', 'A webhook runs when a delivery arrives.');
     if (stillGoing(tx.state, trigger)) throw new Rejected('still_going', 'The run before is still going. Wait for it to finish.');
     fire(tx, trigger, { scheduledFor: null, missed: 0, late: false }, actor, commandId);
     return {};

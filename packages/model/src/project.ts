@@ -15,6 +15,8 @@ const MAX_CHECKPOINTS = 50;
 /** Uses of one note kept in the read model; the count goes on. */
 const MAX_NOTE_USES = 20;
 const MAX_FIRINGS = 20;
+/** Webhooks have no times; the field is kept filled so every trigger has the same shape. */
+const HOOK_SCHEDULE = { every: 'once' as const, at: '00:00', weekday: null, date: null, timeZone: 'UTC' };
 
 export function emptyProject(projectId: string): ProjectState {
   return {
@@ -387,6 +389,7 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
         message: p.message,
         schedule: p.schedule,
         onWake: p.onWake,
+        hook: null,
         paused: false,
         createdAt: at,
         activeSince: at,
@@ -395,6 +398,34 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
       };
       return { ...state, triggers: [...state.triggers, trigger] };
     }
+    case 'trigger.hook_added': {
+      const p = event.payload;
+      const trigger = {
+        id: p.triggerId,
+        kind: 'webhook' as const,
+        name: p.name,
+        agentId: p.agentId,
+        message: p.message,
+        schedule: HOOK_SCHEDULE,
+        onWake: 'run' as const,
+        hook: { id: p.hookId, source: p.source, members: p.members, others: p.others, hasSecret: false },
+        paused: false,
+        createdAt: at,
+        activeSince: at,
+        lastScheduledFor: null,
+        firings: [],
+      };
+      return { ...state, triggers: [...state.triggers, trigger] };
+    }
+    case 'trigger.hook_edited': {
+      const p = event.payload;
+      return {
+        ...state,
+        triggers: update(state.triggers, p.triggerId, (t) => ({ ...t, name: p.name, agentId: p.agentId, message: p.message, hook: t.hook && { ...t.hook, members: p.members, others: p.others } })),
+      };
+    }
+    case 'trigger.secret_set':
+      return { ...state, triggers: update(state.triggers, event.payload.triggerId, (t) => ({ ...t, hook: t.hook && { ...t.hook, hasSecret: true } })) };
     case 'trigger.edited': {
       const p = event.payload;
       return {
@@ -410,14 +441,15 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
       return { ...state, triggers: state.triggers.filter((t) => t.id !== event.payload.triggerId) };
     case 'trigger.fired': {
       const p = event.payload;
-      const firing = { at, scheduledFor: p.scheduledFor, outcome: p.outcome, reason: p.reason, detail: p.detail, messageId: p.messageId, missed: p.missed };
+      const firing = { at, scheduledFor: p.scheduledFor, outcome: p.outcome, reason: p.reason, detail: p.detail, messageId: p.messageId, missed: p.missed, delivery: p.delivery };
       return {
         ...state,
-        triggers: update(state.triggers, p.triggerId, (t) => ({
-          ...t,
-          lastScheduledFor: p.scheduledFor ?? t.lastScheduledFor,
-          firings: [...t.firings, firing].slice(-MAX_FIRINGS),
-        })),
+        triggers: update(state.triggers, p.triggerId, (t) => {
+          // A decision on a delivery that waited replaces the waiting entry.
+          const waiting = p.delivery ? t.firings.findIndex((f) => f.outcome === 'waiting' && f.delivery?.id === p.delivery?.id) : -1;
+          const firings = waiting >= 0 ? t.firings.map((f, i) => (i === waiting ? firing : f)) : [...t.firings, firing].slice(-MAX_FIRINGS);
+          return { ...t, lastScheduledFor: p.scheduledFor ?? t.lastScheduledFor, firings };
+        }),
       };
     }
 

@@ -82,6 +82,8 @@ export class RelayLink {
       log: (line: string) => void;
       /** Requests for previews, which the relay passes on in the clear. */
       onHttp?: (request: RelayedRequest, reply: RelayedReply) => void;
+      /** Webhook calls, which the relay passes on in the clear and marks apart from previews. */
+      onHook?: (request: RelayedRequest, reply: RelayedReply) => void;
     },
   ) {}
 
@@ -159,7 +161,9 @@ export class RelayLink {
       } else if (message.t === 'incoming' && typeof message.stream === 'string' && /^[A-Za-z0-9_-]{32}$/.test(message.stream)) {
         this.accept(url, message.stream);
       } else if (message.t === 'http' && typeof message.stream === 'string' && /^[A-Za-z0-9_-]{32}$/.test(message.stream)) {
-        this.acceptHttp(url, message.stream);
+        this.acceptHttp(url, message.stream, this.options.onHttp);
+      } else if (message.t === 'hook' && typeof message.stream === 'string' && /^[A-Za-z0-9_-]{32}$/.test(message.stream)) {
+        this.acceptHttp(url, message.stream, this.options.onHook);
       }
     });
     control.on('close', (code, reason) => {
@@ -183,8 +187,7 @@ export class RelayLink {
    * head as text, its body as binary frames, and `{"end":true}`; the answer goes back the
    * same way.
    */
-  private acceptHttp(url: string, stream: string): void {
-    const onHttp = this.options.onHttp;
+  private acceptHttp(url: string, stream: string, onHttp: ((request: RelayedRequest, reply: RelayedReply) => void) | undefined): void {
     if (!onHttp || this.streams.size >= MAX_STREAMS) return;
     const remote = new WebSocket(relaySocket(url, `/accept/${stream}`), { handshakeTimeout: 10_000 });
     const body = new PassThrough();

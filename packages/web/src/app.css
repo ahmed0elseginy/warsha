@@ -299,3 +299,8 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
 /* Connect a service: the form beside who may use it; stacked on a phone. */
 .svc { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; max-width: 960px; }
 @media (max-width: 760px) { .svc { grid-template-columns: minmax(0, 1fr); } }
+
+/* A webhook: deliveries beside how to set it up, wrapping under them when there is no room. */
+.hook { display: flex; flex-wrap: wrap; align-items: flex-start; min-height: auto; }
+.hook > :first-child { flex: 999 1 360px; min-width: 0; }
+.hook > :last-child { flex: 1 1 280px; min-width: 0; }

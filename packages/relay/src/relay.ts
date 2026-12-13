@@ -40,6 +40,10 @@ const HEARTBEAT_MS = 25_000;
 /** A preview's address: `p`, the node's route and the preview's id in hex, then the relay's own name. */
 const PREVIEW_HOST = /^p([0-9a-f]{32})[0-9a-f]{16}\./;
 const MAX_REQUEST_BODY = 25 * 1024 * 1024;
+/** A webhook's address: `w`, the node's route, and the webhook's own id. */
+const HOOK_PATH = /^\/w\/([A-Za-z0-9_-]{22})\/[A-Za-z0-9_-]{24}$/;
+/** What a webhook may carry; the node refuses more anyway. */
+const MAX_HOOK_BODY = 1024 * 1024;
 
 export interface RelayOptions {
   port: number;
@@ -97,7 +101,7 @@ interface Waiting {
   route: string;
   /** A client's WebSocket, or a preview request waiting for the node. */
   client: WebSocket | null;
-  http?: { request: IncomingMessage; response: ServerResponse };
+  http?: { request: IncomingMessage; response: ServerResponse; limit: number };
   /** The node took it: it now counts among the node's open connections. */
   opened: () => void;
   frames: RawData[];
@@ -169,8 +173,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const server: Server = options.tls ? createHttps({ key: options.tls.key, cert: options.tls.cert, minVersion: 'TLSv1.2' }) : createHttp();
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     const preview = PREVIEW_HOST.exec(request.headers.host ?? '');
+    const hook = preview ? null : HOOK_PATH.exec((request.url ?? '').split('?')[0] ?? '');
     if (preview) previewRequest(request, response, Buffer.from(preview[1]!, 'hex').toString('base64url'));
-    else serveFile(webDir, request, response, Boolean(options.tls));
+    else if (hook) {
+      // A service's webhook: passed to the node apart from previews, which checks its signature.
+      if (request.method !== 'POST') response.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'POST' }).end('Webhooks are sent with POST.\n');
+      else previewRequest(request, response, hook[1]!, 'hook');
+    } else serveFile(webDir, request, response, Boolean(options.tls));
   });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     if (PREVIEW_HOST.test(request.headers.host ?? '')) {
@@ -315,7 +324,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
    * head as text, the body as binary frames, then `{"end":true}`, and the answer back the
    * same way. The relay can read it; the node decides who may.
    */
-  function previewRequest(request: IncomingMessage, response: ServerResponse, route: string): void {
+  function previewRequest(request: IncomingMessage, response: ServerResponse, route: string, kind: 'http' | 'hook' = 'http'): void {
     const fail = (status: number, text: string) => {
       if (!response.headersSent) response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       response.end(`${text}\n`);
@@ -339,7 +348,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     waiting.set(stream, {
       route,
       client: null,
-      http: { request, response },
+      http: { request, response, limit: kind === 'hook' ? MAX_HOOK_BODY : MAX_REQUEST_BODY },
       frames: [],
       opened: () => {
         if (counted !== 'waiting') return;
@@ -352,10 +361,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         fail(504, 'That computer did not answer.');
       }, ACCEPT_MS),
     });
-    node.control.send(JSON.stringify({ t: 'http', stream }));
+    node.control.send(JSON.stringify({ t: kind, stream }));
   }
 
-  function joinHttp(ws: WebSocket, request: IncomingMessage, response: ServerResponse): void {
+  function joinHttp(ws: WebSocket, request: IncomingMessage, response: ServerResponse, limit: number): void {
     const fail = (status: number) => {
       if (!response.headersSent) response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
       response.end();
@@ -365,7 +374,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     let size = 0;
     request.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_REQUEST_BODY) return fail(413);
+      if (size > limit) return fail(413);
       if (ws.readyState === ws.OPEN) ws.send(chunk, { binary: true });
     });
     request.on('end', () => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ end: true })));
@@ -408,7 +417,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     clearTimeout(entry.timer);
     if (entry.http) {
       entry.opened();
-      return joinHttp(ws, entry.http.request, entry.http.response);
+      return joinHttp(ws, entry.http.request, entry.http.response, entry.http.limit);
     }
     const node = nodes.get(entry.route);
     if (!node) {
