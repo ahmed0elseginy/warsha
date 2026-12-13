@@ -399,7 +399,14 @@ export class FloorView {
     const g = this.g;
     const x = x0 - 0.28;
     const y = by + 0.12;
-    this.box(x, y, 0.34, 0.56, 0.56, 0.44, c.kind === 'failed' ? '#E07A70' : c.kind === 'gate' ? '#E9B43C' : '#D2A86A');
+    const colour = c.kind === 'failed' ? '#E07A70' : c.kind === 'gate' ? '#E9B43C' : '#D2A86A';
+    const [z, w, d, h] = [0.34, 0.56, 0.56, 0.44];
+    this.box(x, y, z, w, d, h, colour);
+    // Packing tape over the lid and down the side, so it reads as a parcel, not a block.
+    const tape = mix(colour, 0, 0.16);
+    const [t0, t1] = [y + d * 0.42, y + d * 0.58];
+    this.poly([P(x, t0, z + h), P(x + w, t0, z + h), P(x + w, t1, z + h), P(x, t1, z + h)], mix(tape, 255, 0.22), false);
+    this.poly([P(x + w, t0, z + h), P(x + w, t1, z + h), P(x + w, t1, z), P(x + w, t0, z)], mix(tape, 0, 0.24), false);
     if (label) {
       const p = P(x + 0.28, y + 0.56, 0.34 + 0.17);
       g.save();
@@ -605,7 +612,9 @@ export class FloorView {
     }
     for (const crate of F.crates) {
       const cx = this.crates.get(crate.id) ?? crate.x;
-      add(cx + by + 0.42, () => this.crate(crate, cx, by, z > 0.85));
+      // After every belt piece it rests on (a piece starting at x sorts at x + by + 0.9), but
+      // before the gate's front post, which stands in front of a crate waiting there.
+      add(cx + by + 1.25, () => this.crate(crate, cx, by, z > 0.85));
     }
     // Backlog: crates stacked beside the start of the belt, one per waiting task, eight at most.
     add(0.9 + by - 0.4, () => {
