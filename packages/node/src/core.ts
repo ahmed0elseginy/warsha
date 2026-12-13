@@ -908,10 +908,10 @@ export class NodeCore {
   private brokerFor(projectId: string): ServiceBroker {
     return {
       granted: (agentId) => grantedServices(this.nodeStore.db, projectId, agentId),
-      call: async (agentId, name, method, path, body) => {
-        const wanted = name.trim().toLowerCase();
-        const service = grantedServices(this.nodeStore.db, projectId, agentId).find((s) => s.label.toLowerCase() === wanted || s.id === name);
-        if (!service) throw new Rejected('service_not_granted', `You may not use a service named "${name}". The services you may use are listed in your instructions.`);
+      // Takes the id the runtime resolved, never a name: the grant is checked again here.
+      call: async (agentId, serviceId, method, path, body) => {
+        const service = grantedServices(this.nodeStore.db, projectId, agentId).find((s) => s.id === serviceId);
+        if (!service) throw new Rejected('service_not_granted', 'You may not use that service.');
         const target = resolvePath(service.baseUrl, path);
         if ('problem' in target) throw new Rejected('bad_path', target.problem);
         const key = this.sealed.open(serviceRef(service.id), service.baseUrl);

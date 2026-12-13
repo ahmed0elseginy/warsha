@@ -107,6 +107,11 @@ describe('services through the broker (stage 11)', () => {
     expect(await pending).toEqual({ ok: false, text: 'Not now' });
     expect(service.seen).toHaveLength(0);
 
+    // Naming the service by its id finds nothing, so it cannot slip past the approval.
+    expect(await w.runtime.callTool(asNaml, 'call_service', { service: serviceId, method: 'POST', path: '/issues', body: {} })).toMatchObject({ ok: false, text: expect.stringContaining('may not use') as unknown });
+    expect(w.state().permissions.filter((p) => p.decision === null)).toHaveLength(0);
+    expect(service.seen).toHaveLength(0);
+
     const second = w.runtime.callTool(asNaml, 'call_service', { service: 'Tracker', method: 'POST', path: '/issues', body: { title: 'Flaky test' } });
     await waitFor(() => w.state().permissions.some((p) => p.decision === null), 'the second request');
     const again = w.state().permissions.find((p) => p.decision === null)!;
