@@ -35,7 +35,12 @@
         if (text) {
           const result = await ask('link', text);
           if (result.error) showError(result.error);
-          else if (result.fingerprint) {
+          else if (result.relay) {
+            // Through a relay: compare its address with the one under Devices first.
+            stop();
+            sessionStorage.setItem('warsha.checked', JSON.stringify(result));
+            return go('type.html#relay');
+          } else if (result.fingerprint) {
             // An older code without a fingerprint: compare it by eye on the next screen.
             stop();
             sessionStorage.setItem('warsha.checked', JSON.stringify(result));

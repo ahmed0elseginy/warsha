@@ -234,6 +234,10 @@ public final class MainActivity extends Activity {
                 // A typed address and code, with the fingerprint the owner said matches.
                 work.execute(() -> answer(reply, id, pairTyped(args.optString(0), args.optString(1), args.optString(2))));
                 break;
+            case "pairRelay":
+                // The owner said the relay's address matches; the web app then checks the computer's key end to end.
+                answer(reply, id, pairRelay(args.optString(0)));
+                break;
             case "retry":
                 if (computer != null) open(computer.origin + "/");
                 answer(reply, id, new JSONObject());
@@ -281,9 +285,13 @@ public final class MainActivity extends Activity {
         String origin = originOf(link);
         String code = pair.group(1);
         if (pair.group(2) != null) {
-            // Through a relay: an ordinary certificate, and the web app checks the computer's key itself.
-            connect(new Computer(origin, null, "", 0), link.toString());
-            return new JSONObject();
+            // Through a relay. Nothing is kept yet: the owner first compares the relay's address
+            // with the one under Devices, so a code from anyone else cannot set where the app goes.
+            try {
+                return new JSONObject().put("relay", origin).put("link", link.toString());
+            } catch (JSONException e) {
+                return error("bad_request");
+            }
         }
         if (pair.group(3) == null) {
             // An older code with no fingerprint: the owner compares it by eye instead.
@@ -303,6 +311,14 @@ public final class MainActivity extends Activity {
         } catch (GeneralSecurityException e) {
             return error("not_warsha");
         }
+    }
+
+    private JSONObject pairRelay(String text) {
+        Uri link = Uri.parse(text.trim());
+        Matcher pair = link.getFragment() == null ? null : PAIR.matcher(link.getFragment());
+        if (!"https".equals(link.getScheme()) || link.getHost() == null || pair == null || !pair.matches() || pair.group(2) == null) return error("not_warsha");
+        connect(new Computer(originOf(link), null, "", 0), originOf(link) + "/#pair=" + pair.group(1) + "&node=" + pair.group(2));
+        return new JSONObject();
     }
 
     private JSONObject inspect(String address) {

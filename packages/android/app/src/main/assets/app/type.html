@@ -18,6 +18,10 @@
   <form id="form" class="g" style="gap: 12px">
     <label class="lab"><span data-say="address"></span><input class="inp ltr mono" id="address" required autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://192.168.1.13:4518"></label>
     <label class="lab"><span data-say="code"></span><input class="inp ltr mono" id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>
+    <div class="pn" id="relay" hidden>
+      <div class="li"><span class="grow"><span data-say="relay_shown"></span><span class="sub mono ltr" id="relay-address"></span></span></div>
+      <div class="li"><span class="grow"><span data-say="relay_match"></span><span class="sub" data-say="relay_match_sub"></span></span></div>
+    </div>
     <div class="pn" id="checked" hidden>
       <div class="li"><span class="grow"><span data-say="fp_shown"></span><span class="sub fp" id="fp"></span></span></div>
       <div class="li"><span class="grow"><span data-say="fp_match"></span><span class="sub" data-say="fp_match_sub"></span></span></div>
