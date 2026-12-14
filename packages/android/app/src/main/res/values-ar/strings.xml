@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ورشة</string>
+    <string name="notices">التنبيهات</string>
+    <string name="notices_note">الأسئلة والموافقات والأعمال الجاهزة للمراجعة على حاسوبك</string>
 </resources>

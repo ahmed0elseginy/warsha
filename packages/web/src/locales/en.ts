@@ -290,6 +290,12 @@ export const en = {
     operate_only: 'Only a device with Operate can change them.',
     kind_failed: 'An agent failed', kind_budget: 'A token limit is reached', kind_shipped: 'A task shipped',
     privacy: 'A notification travels through the push service of the phone’s browser maker (Google, Apple or Mozilla). It is sealed with a key only your device holds, so they see only that a notice was sent and when.',
+    app_title: 'While Warsha is closed', app_note: 'Notices reach this phone through UnifiedPush, an open standard. No Google account is involved.',
+    app_by: 'Delivered by', app_installed: '{{name}}, installed on this phone', app_ready: 'Ready', app_pick: '{{count}} apps can deliver them. You choose one when you turn notices on.',
+    app_none: 'Nothing delivers notices yet', app_none_note: 'Install ntfy from F-Droid or Google Play, then come back. Until then notices arrive only while Warsha is open.', app_get: 'Get ntfy',
+    app_blocked: 'Notifications are off for Warsha in the phone’s settings. Allow them there, then turn on again.',
+    app_failed: 'The delivering app did not answer. Open it once, then turn on again.',
+    app_privacy: 'A notice goes from your computer to the delivering app’s server (ntfy.sh unless you chose your own), sealed with a key only this phone holds. The server sees only that a notice was sent and when.',
   },
   settings: {
     notifications: 'Notifications',

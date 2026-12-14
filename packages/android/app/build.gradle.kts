@@ -58,4 +58,6 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
+    // UnifiedPush: notices through a distributor app such as ntfy, with no Google service.
+    implementation("org.unifiedpush.android:connector:3.3.6")
 }

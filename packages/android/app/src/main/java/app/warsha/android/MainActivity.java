@@ -35,6 +35,8 @@ import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import org.unifiedpush.android.connector.UnifiedPush;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -60,6 +62,9 @@ public final class MainActivity extends Activity {
     private static final String PAGES = LOCAL + "/app/";
     private static final int CAMERA = 1;
     private static final int FILES = 2;
+    private static final int NOTIFY = 3;
+    /** The web app route a tapped notice opens. */
+    static final String ROUTE = "route";
 
     /** #pair=CODE, then the relay's node key or the certificate fingerprint, as the web app makes them. */
     private static final Pattern PAIR = Pattern.compile("^pair=([A-Za-z0-9-]+)(?:&node=([A-Za-z0-9_-]{43})|&ca=([0-9A-Fa-f]{64}))?$");
@@ -72,6 +77,7 @@ public final class MainActivity extends Activity {
     /** True once the computer's page has failed to load, until the next attempt. */
     private boolean failed;
     private PermissionRequest waitingForCamera;
+    private Runnable waitingForNotify;
     private ValueCallback<Uri[]> waitingForFiles;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -118,9 +124,23 @@ public final class MainActivity extends Activity {
 
         computer = Computer.load(this);
         listen();
-        if (state != null) web.restoreState(state);
+        String route = routeOf(getIntent());
+        if (state != null && route == null) web.restoreState(state);
         else if (computer == null) showPage("connect.html");
-        else open(computer.origin + "/");
+        else open(computer.origin + "/" + (route == null ? "" : "#" + route));
+    }
+
+    /** A tapped notice while the app is open: go where it was about. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String route = routeOf(intent);
+        if (route != null && computer != null) open(computer.origin + "/#" + route);
+    }
+
+    private static String routeOf(Intent intent) {
+        String route = intent == null ? null : intent.getStringExtra(ROUTE);
+        return route != null && Notices.ROUTE.matcher(route).matches() ? route : null;
     }
 
     @Override
@@ -168,7 +188,7 @@ public final class MainActivity extends Activity {
         WebViewCompat.addWebMessageListener(web, "WarshaPhone", origins, this::onMessage);
     }
 
-    private static final java.util.Set<String> COMPUTER_ASKS = java.util.Set.of("hello");
+    private static final java.util.Set<String> COMPUTER_ASKS = java.util.Set.of("hello", "notices", "noticesOn", "noticesOff", "getDistributor");
 
     private void showPage(String page) {
         web.loadUrl(PAGES + page);
@@ -208,6 +228,22 @@ public final class MainActivity extends Activity {
         switch (method) {
             case "hello":
                 answer(reply, id, new JSONObject().put("app", "android").put("version", appVersion()));
+                break;
+            case "notices":
+                answer(reply, id, notices());
+                break;
+            case "noticesOn":
+                // The computer's VAPID key, so the distributor can tell its notices from anyone else's.
+                turnNoticesOn(args.optString(0, ""), result -> answer(reply, id, result));
+                break;
+            case "noticesOff":
+                UnifiedPush.unregister(this, Notices.INSTANCE);
+                Notices.forget(this);
+                answer(reply, id, new JSONObject());
+                break;
+            case "getDistributor":
+                getDistributor();
+                answer(reply, id, new JSONObject());
                 break;
             case "state": {
                 JSONObject out = new JSONObject();
@@ -269,7 +305,90 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static JSONObject error(String code) {
+    /** What the Notifications section shows: who delivers notices, and whether they are on. */
+    private JSONObject notices() throws JSONException {
+        String saved = UnifiedPush.getAckDistributor(this);
+        java.util.List<String> all = UnifiedPush.getDistributors(this);
+        String shown = saved != null ? saved : all.size() == 1 ? all.get(0) : null;
+        JSONObject subscription = Notices.subscription(this);
+        boolean allowed = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        JSONObject out = new JSONObject()
+            .put("distributors", all.size())
+            .put("distributor", shown == null ? JSONObject.NULL : label(shown))
+            .put("allowed", allowed)
+            .put("on", subscription != null && saved != null && allowed);
+        if (subscription != null) out.put("subscription", subscription);
+        return out;
+    }
+
+    private String label(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
+    }
+
+    private void turnNoticesOn(String vapid, java.util.function.Consumer<JSONObject> done) {
+        Runnable afterPermission = () -> {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                done.accept(error("not_allowed_by_phone"));
+                return;
+            }
+            // The distributor in use, or the only one, or the owner picks among several.
+            UnifiedPush.tryUseCurrentOrDefaultDistributor(this, chosen -> {
+                if (chosen) register(vapid, done);
+                else UnifiedPush.tryPickDistributor(this, picked -> {
+                    if (picked) register(vapid, done);
+                    else done.accept(error("no_distributor"));
+                    return kotlin.Unit.INSTANCE;
+                });
+                return kotlin.Unit.INSTANCE;
+            });
+        };
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            waitingForNotify = afterPermission;
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY);
+        } else {
+            afterPermission.run();
+        }
+    }
+
+    private void register(String vapid, java.util.function.Consumer<JSONObject> done) {
+        // Nothing back in time: the distributor may need to be opened once first.
+        Runnable timeout = () -> {
+            Notices.whenRegistered(null);
+            done.accept(error("no_answer"));
+        };
+        main.postDelayed(timeout, 30_000);
+        Notices.whenRegistered(result -> {
+            main.removeCallbacks(timeout);
+            done.accept(result);
+        });
+        try {
+            UnifiedPush.register(this, Notices.INSTANCE, getString(R.string.notices_note), vapid.isEmpty() ? null : vapid);
+        } catch (Exception e) {
+            // A key the connector will not take (it throws one the compiler does not see): register without it.
+            UnifiedPush.register(this, Notices.INSTANCE, getString(R.string.notices_note), null);
+        }
+    }
+
+    /** ntfy from the phone's store, or its page when there is no store. */
+    private void getDistributor() {
+        Intent store = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=io.heckel.ntfy"));
+        try {
+            startActivity(store);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/io.heckel.ntfy/")));
+            } catch (ActivityNotFoundException ignored) {
+                // No browser either; nothing more the app can do.
+            }
+        }
+    }
+
+    static JSONObject error(String code) {
         try {
             return new JSONObject().put("error", code);
         } catch (JSONException e) {
@@ -419,7 +538,8 @@ public final class MainActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
-            if (LOCAL_HOST.equals(url.getHost()) || onComputer(url)) return false;
+            // A frame inside the page (a preview) loads where it is; only the page itself is steered.
+            if (!request.isForMainFrame() || LOCAL_HOST.equals(url.getHost()) || onComputer(url)) return false;
             // Anything else (a pull request, a docs page) opens in the phone's browser.
             if ("https".equals(url.getScheme()) || "http".equals(url.getScheme()) || "mailto".equals(url.getScheme())) {
                 try {
@@ -503,6 +623,12 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == NOTIFY && waitingForNotify != null) {
+            Runnable next = waitingForNotify;
+            waitingForNotify = null;
+            next.run();
+            return;
+        }
         if (code != CAMERA || waitingForCamera == null) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) waitingForCamera.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
         else waitingForCamera.deny();
