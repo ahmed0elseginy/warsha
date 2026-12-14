@@ -32,6 +32,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-12 | The owner said "let's start": the architecture section was rewritten as the first step toward stage 1 | Owner |
 | 2026-12-12 | The owner said "start stage 1". Stage 1 (the foundation, no screens) was built: see section 7 | Owner |
 | 2026-12-12 | Technology: TypeScript everywhere, Node.js and SQLite for the node, React with Vite for the web app, the floor on Canvas 2D, one monorepo in this repository (plan section 3.15) | Owner, on the designer's recommendation |
+| 2026-12-14 | The screens built without a mock-up in stages 8 to 10, and the desktop app's Choose folder button, are approved as built (the owner saw them in the running app) | Owner |
 
 ## 3. Rules the owner set
 
@@ -82,7 +83,9 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 
 **Before stage 10 of the build**
 - The owner tries stages 8 and 9 on a real phone and a real relay (sections 10 and 11),
-  approves or changes the screens that had no mock-up, and says what to change.
+  approves or changes the screens that had no mock-up, and says what to change. The
+  screens were approved as built on 2026-12-14; trying them on a real phone and relay is
+  still open.
 - Stages 1 to 9 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
   CI has never run. macOS and Windows are untested until it does.
 
@@ -310,7 +313,7 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
   browser on an origin of its own, apart from Warsha, but not in a sandbox.
 - Share links for people without a paired device are stage 9, as is the agent browser.
 
-**New screens the owner has not approved**
+**Screens without a mock-up (approved as built on 2026-12-14)**
 
 The mock-ups cover Devices with a QR code, the Notifications settings and Previews. These
 were added without a mock-up: the setup page served to phones, the Trust then Pair steps
@@ -387,7 +390,7 @@ after this one (not built yet).
    `--cert` and `--key` directly.
 4. On each computer, Devices → From anywhere: the address and the secret.
 
-**New screens the owner has not approved**
+**Screens without a mock-up (approved as built on 2026-12-14)**
 
 No mock-up covered: the From anywhere row and its form on Devices, the "From anywhere /
 Same Wi-Fi only" switch on the pairing card, the panels for other computers (the mock-up
@@ -426,7 +429,7 @@ takes over, the person and the agent both act at once.
 - Pictures go through the relay encrypted like the rest of the app, but they are large:
   watching from a phone away from home uses data.
 - Tried on Linux with Chrome. Not on macOS or Windows.
-- No mock-up covered the controls bar (Back, Hand back, the type field on phones).
+- No mock-up covered the controls bar (Back, Hand back, the type field on phones). Approved as built on 2026-12-14.
 
 ## 12. Stage 10 as built (2026-12-12): memory
 
@@ -459,7 +462,7 @@ decided, recorded that it used the rule, and saved what it learned as a note.
   shows no use.
 - Search matches words, not meaning. The plan's optional index by meaning is not built.
 - No mock-up covered: the Forgotten list with Bring back, the Found list while searching,
-  the Export button, and the Add a rule and Edit form.
+  the Export button, and the Add a rule and Edit form. Approved as built on 2026-12-14.
 
 ## 13. Stage 11, piece 1 (2026-12-13): schedules and the sealed store
 
