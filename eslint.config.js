@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'design/**', 'docs/**', 'packages/web/public/**', 'packages/desktop/app/**', 'packages/desktop/release/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'design/**', 'docs/**', 'packages/web/public/**', 'packages/desktop/app/**', 'packages/desktop/release/**', 'packages/android/app/build/**', 'packages/android/app/src/main/assets/app/generated/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -27,4 +27,20 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
     languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: { window: 'readonly', document: 'readonly', location: 'readonly', URLSearchParams: 'readonly', process: 'readonly', console: 'readonly' } },
   },
+  { files: ['packages/android/scripts/**/*.mjs'], ...tseslint.configs.disableTypeChecked, languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: { process: 'readonly', console: 'readonly' } } },
+  // The Android app's own screens: classic scripts sharing phone.js, which the app's line to its code (WarshaPhone) serves.
+  {
+    files: ['packages/android/app/src/main/assets/**/*.js'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      sourceType: 'script',
+      globals: {
+        window: 'readonly', document: 'readonly', location: 'readonly', navigator: 'readonly', sessionStorage: 'readonly', addEventListener: 'readonly', setTimeout: 'readonly',
+        Event: 'readonly', HTMLInputElement: 'readonly', BarcodeDetector: 'readonly', WarshaPhone: 'readonly',
+        say: 'readonly', sayAll: 'readonly', ask: 'readonly', go: 'readonly', showError: 'readonly',
+      },
+    },
+  },
+  { files: ['packages/android/app/src/main/assets/app/phone.js'], rules: { '@typescript-eslint/no-unused-vars': 'off', 'no-redeclare': 'off' } },
 );

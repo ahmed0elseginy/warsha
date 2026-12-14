@@ -32,6 +32,7 @@ import { Questions } from './screens/Questions.js';
 import { Review } from './screens/Review.js';
 import { Settings } from './screens/Settings.js';
 import { ServiceForm } from './screens/Services.js';
+import { inPhoneApp } from './phone.js';
 import { Tasks } from './screens/Tasks.js';
 import { activeComputer, forgetComputer, onComputersChanged, openSession, rememberName, servedByRelay, type Computer } from './session.js';
 import { Shell } from './Shell.js';
@@ -145,7 +146,8 @@ function Toasts() {
 
 // The service worker lets the app be installed and receive push notifications. Browsers
 // allow it only on a secure origin: this computer, or the network port with its certificate.
-if ('serviceWorker' in navigator && isSecureContext) {
+// The Android app needs neither: it is installed, and it brings notices itself.
+if ('serviceWorker' in navigator && isSecureContext && !inPhoneApp()) {
   navigator.serviceWorker.register('/sw.js').catch((failure: unknown) => {
     // Chromium refuses the worker on a page whose certificate it does not trust.
     if (location.protocol === 'https:' && /SSL|certificate/i.test(failure instanceof Error ? failure.message : String(failure))) markUntrusted();
@@ -157,9 +159,10 @@ if ('serviceWorker' in navigator && isSecureContext) {
 }
 
 // A link from `warsha open` carries a one-time code after the #, and a link through a
-// relay also the computer's key. It is taken out of the address at once, so it is not
+// relay also the computer's key. A link on the same Wi-Fi may carry the certificate's
+// fingerprint for the Android app, which a browser does not need. It is taken out of the address at once, so it is not
 // kept in history.
-const link = /^#pair=([A-Za-z0-9-]+)(?:&node=([A-Za-z0-9_-]{43}))?$/.exec(location.hash);
+const link = /^#pair=([A-Za-z0-9-]+)(?:&node=([A-Za-z0-9_-]{43})|&ca=[0-9A-F]{64})?$/.exec(location.hash);
 const linkCode = link?.[1] ?? null;
 const linkNode = link?.[2] ?? null;
 if (link) history.replaceState(null, '', location.pathname);

@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+/app/src/main/assets/app/generated/
+/keystore.properties
+*.jks
+*.keystore
+/app/src/main/res/mipmap-*/

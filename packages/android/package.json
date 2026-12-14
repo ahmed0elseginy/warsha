@@ -1,0 +1,13 @@
+{
+  "name": "@warsha/android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Warsha app for Android: the web app from your computer, plus pairing by camera and notices",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "apk": "node scripts/stage.mjs && ./gradlew assembleRelease",
+    "apk:debug": "node scripts/stage.mjs && ./gradlew assembleDebug"
+  }
+}

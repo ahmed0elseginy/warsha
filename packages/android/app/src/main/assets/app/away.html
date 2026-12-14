@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'none'">
+<link rel="stylesheet" href="phone.css">
+<script src="phone.js"></script>
+<title>Warsha</title>
+</head>
+<body>
+<main class="screen">
+  <div class="head">
+    <span class="scr failed"></span>
+    <div class="t-title" id="title"></div>
+    <div class="note big" data-say="away_note"></div>
+  </div>
+  <div class="pn">
+    <div class="li"><span class="grow"><span data-say="last"></span><span class="sub" id="last"></span></span></div>
+    <div class="li"><span class="grow"><span data-say="address"></span><span class="sub mono ltr" id="address"></span></span></div>
+  </div>
+  <div class="actions">
+    <button class="btn primary" id="retry" data-say="retry"></button>
+    <button class="btn" id="another" data-say="another"></button>
+  </div>
+</main>
+<script src="away.js"></script>
+</body>
+</html>

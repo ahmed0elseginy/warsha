@@ -234,7 +234,11 @@ export function Devices() {
   // link carries the computer's key, which the phone then checks end to end.
   const viaRelay = relay?.state === 'connected' && relay.url !== null && (way === 'anywhere' || !lanHost);
   const pairBase = viaRelay ? relay.url! : lanHost ? `https://${lanHost}` : location.origin;
-  const pairLink = code ? `${pairBase}/#pair=${code.code}${viaRelay ? `&node=${relay.nodeKey}` : ''}` : null;
+  // On the same Wi-Fi the link also carries the certificate's fingerprint. A phone browser
+  // ignores it; the Android app checks the computer's certificate against it, so it needs
+  // no certificate installed.
+  const caPin = !viaRelay && lanHost && network?.caFingerprint ? `&ca=${network.caFingerprint.replace(/:/g, '')}` : '';
+  const pairLink = code ? `${pairBase}/#pair=${code.code}${viaRelay ? `&node=${relay.nodeKey}` : caPin}` : null;
   const phone = viaRelay || lanHost !== null;
 
   return (

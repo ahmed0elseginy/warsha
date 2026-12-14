@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'none'">
+<link rel="stylesheet" href="phone.css">
+<script src="phone.js"></script>
+<title>Warsha</title>
+</head>
+<body>
+<main class="screen">
+  <div class="head">
+    <div class="brand"><span class="mark"></span>Warsha</div>
+    <div class="t-title" data-say="type_title"></div>
+    <div class="note big" data-say="type_note"></div>
+  </div>
+  <form id="form" class="g" style="gap: 12px">
+    <label class="lab"><span data-say="address"></span><input class="inp ltr mono" id="address" required autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://192.168.1.13:4518"></label>
+    <label class="lab"><span data-say="code"></span><input class="inp ltr mono" id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>
+    <div class="pn" id="checked" hidden>
+      <div class="li"><span class="grow"><span data-say="fp_shown"></span><span class="sub fp" id="fp"></span></span></div>
+      <div class="li"><span class="grow"><span data-say="fp_match"></span><span class="sub" data-say="fp_match_sub"></span></span></div>
+    </div>
+    <div class="err" id="error" hidden></div>
+  </form>
+  <div class="actions">
+    <button class="btn primary" id="go" type="submit" form="form" data-say="check"></button>
+    <a class="btn" href="connect.html" data-say="cancel"></a>
+  </div>
+</main>
+<script src="type.js"></script>
+</body>
+</html>

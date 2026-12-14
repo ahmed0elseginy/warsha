@@ -485,6 +485,38 @@ out.push({id:'desktop',ph:470,name:'Desktop app: tray, quitting, this computer a
 ['Tray menu',trayMenu],['Quitting while agents work',quitBox],['Settings: This computer',thisComputer],['Settings, About: updates',updates],['When Warsha cannot start',failed]],
 why:[['Same app','Every other screen is the web app as it is. The window shows what a browser shows.'],['Closing keeps it running','Closing the window leaves agents working; the tray says so. Only Quit stops them, and it asks first when any agent is working.'],['Start at login is off','A switch in This computer, off until you turn it on.'],['Updates from GitHub','Windows and Linux install an update on restart. On a Mac an unsigned copy cannot update itself, so the row says so and offers the download.'],['Failures are shown','If the node cannot start, the window says why, shows the error and offers what to do, instead of an empty app.']]});
 
+/* ---------- 7e. android app (stage 13, proposed) ---------- */
+/* a phone screen the app draws itself, before any computer's web app is open */
+const aScr=(inner)=>`<div style="display:flex;flex-direction:column;height:100%;padding:56px 20px 28px;gap:20px;background:var(--bg)">${inner}</div>`;
+const aHead=(t,d)=>`<div class="g" style="gap:8px"><div class="rail" style="all:unset;display:block"><div class="brand" style="padding:0 0 8px"><span class="mark"></span>Warsha</div></div><div class="t-title">${t}</div><div class="note" style="font-size:13px;line-height:20px">${d}</div></div>`;
+const wide=(t,k='')=>`<button class="btn ${k}" style="width:100%;justify-content:center;min-height:44px">${t}</button>`;
+const aConnect=aScr(`${aHead('Connect to your computer','Warsha runs on your computer. This app opens it from your phone, at home or through your relay.')}
+ <div class="pn">${srow('1. On the computer','Open Devices, then Pair a phone, step 2')}${srow('2. On this phone','Scan the code it shows')}</div>
+ <div class="g" style="gap:8px;margin-top:auto">${wide('Scan the code','primary')}${wide('Type the address instead')}</div>`);
+const aScan=`<div style="position:relative;height:100%;background:#0b0a0d;overflow:hidden">
+ <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,#2a2730 0,#0b0a0d 70%)"></div>
+ <div style="position:absolute;left:50%;top:40%;width:220px;height:220px;transform:translate(-50%,-50%);border:2px solid var(--accent);border-radius:16px"></div>
+ <div style="position:absolute;left:50%;top:40%;width:132px;height:132px;transform:translate(-50%,-50%);background:#f4efe6;border-radius:6px;padding:8px;opacity:.85"><div class="qr" id="qr" style="width:100%;height:100%"></div></div>
+ <div style="position:absolute;inset:auto 0 0 0;padding:20px;display:grid;gap:12px;background:var(--bg);border-top:1px solid var(--line)">
+  <div><div style="font:500 16px/24px var(--f-ui)">Point at the code</div><div class="note">It is under Devices, Pair a phone, step 2. The code carries the computer's fingerprint, so the phone checks it for you.</div></div>
+  <div class="hd"><button class="btn">Cancel</button><span class="end"><button class="btn">Type it instead</button></span></div></div></div>`;
+const aType=aScr(`${aHead('Type the address','Use this when the camera cannot read the code.')}
+ <div class="g" style="gap:12px"><label class="lab">Address<div class="inp mono">https://192.168.1.13:4518</div></label>
+ <label class="lab">Pairing code<div class="inp mono">78RM-6SFM</div></label>
+ <div class="pn">${srow('Fingerprint shown by this computer',`<span class="mono" style="font-size:12px;line-height:18px">B3:F5:C7:E3:DE:15:1F:28 … E1:25:55:19</span>`)}${srow('Does it match the one under Devices?','Pair only if every pair of characters is the same')}</div></div>
+ <div class="g" style="gap:8px;margin-top:auto">${wide('It matches, pair','primary')}${wide('Cancel')}</div>`);
+const aNotify=shell('settings','Notifications',`${sect('While Warsha is closed','Notices reach this phone through UnifiedPush, an open standard. No Google account is involved.',
+ srow('Delivered by','ntfy, installed on this phone',`<span class="chip">${scr('done')}Ready</span>`)
+ +srow('Questions and approvals','Allow or deny from the notice',tog(1))
+ +srow('Ready for review','',tog(1))+srow('Failed turns and budget stops','',tog(1))+srow('Shipped','',tog(0)))}
+ ${sect('Without a distributor','The same section when no UnifiedPush app is installed.',
+ srow('Nothing delivers notices yet','Install ntfy from F-Droid or Google Play, then come back. Until then notices arrive only while Warsha is open','<button class="btn sm">Get ntfy</button>'))}`);
+const aAway=aScr(`<div class="g" style="gap:8px">${scr('failed')}<div class="t-title">fedora cannot be reached</div><div class="note" style="font-size:13px;line-height:20px">The computer may be asleep, or this phone left its Wi-Fi and no relay is set. Agents keep working on the computer.</div></div>
+ <div class="pn">${srow('Last reached','Today 18:02 · Same Wi-Fi')}${srow('Address','<span class="mono">https://192.168.1.13:4518</span>')}</div>
+ <div class="g" style="gap:8px;margin-top:auto">${wide('Try again','primary')}${wide('Connect another computer')}</div>`);
+out.push({id:'android',name:'Android app: connecting, scanning, notifications',lead:'The Android app opens the web app from your computer, as the desktop app does. It adds the screens a browser cannot: connecting the first time, scanning the code with the camera, and notifications while the app is closed.',phones:[aConnect,aScan,aType,aNotify,aAway],
+ why:[['Same app inside','Once connected, every screen is the web app from your computer, so the relay, previews and other computers work as they do in a browser.'],['No certificate to install','The pairing code carries the computer\'s fingerprint. The app trusts that one certificate only, so the Trust step and the profile download are not needed on Android.'],['Typing is checked by you','A typed address shows the fingerprint, and pairing waits until you say it matches.'],['UnifiedPush','Notices go from your computer to a distributor app such as ntfy. Nothing goes through Google. Without one, notices arrive only while the app is open.'],['Away','When the computer cannot be reached the app says why it may be and keeps the last address.']]});
+
 /* ---------- 8. onboarding ---------- */
 const crew=(n,d,rs,on)=>`<div class="opt ${on?'on':''}" style="display:grid;gap:8px;align-content:start;height:100%"><div class="hd"><span class="radio"></span><b style="font-weight:500">${n}</b><span class="num" style="margin-inline-start:auto">${rs.length} agents</span></div><div class="row" style="gap:4px">${rs.map((r,i)=>bot(r,'idle',i%3)).join('')}</div><div class="note">${d}</div></div>`;
 screen('onboarding','First run','Four short steps from install to a running factory. Shown here is step 3, choosing the crew.',
