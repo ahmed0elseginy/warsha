@@ -44,7 +44,7 @@ import { RelayPreviews } from './network/relayPreviews.js';
 import { AgentBrowsers, OwnerInput } from './browser/agentBrowser.js';
 import type { FoundBrowser } from './browser/findBrowser.js';
 import { hostDecider } from './browser/guard.js';
-import { isPushEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
+import { isNoticeEndpoint, newVapidKeys, noticeFor, sendWebPush, type SendPush, type VapidKeys } from './network/push.js';
 import { Previews } from './previews.js';
 import { EngineRegistry } from './engines/registry.js';
 import { HealthRegistry } from './health.js';
@@ -583,8 +583,8 @@ export class NodeCore {
 
       'push.subscribe': ({ tx, actor, commandId }, payload) => {
         if (actor.kind !== 'client') throw new CommandRejected('bad_message', 'Only a paired device can receive notifications.');
-        if (!isPushEndpoint(payload.endpoint)) {
-          throw new CommandRejected('bad_message', "That address is not a browser maker's push service.");
+        if (!isNoticeEndpoint(payload.endpoint)) {
+          throw new CommandRejected('bad_message', "That address is not a browser maker's push service or a UnifiedPush server on the internet.");
         }
         tx.append('push.subscribed', { clientId: actor.id, ...payload }, { actor, commandId });
         return {};

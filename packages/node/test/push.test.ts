@@ -1,7 +1,7 @@
 import { generateKeyPair } from '@warsha/client-runtime';
 import type { ClientScope } from '@warsha/contracts';
 import { describe, expect, it } from 'vitest';
-import { isPushEndpoint, type PushTarget } from '../src/network/push.js';
+import { isNoticeEndpoint, isPushEndpoint, isUnifiedPushEndpoint, publicOnlyLookup, type PushTarget } from '../src/network/push.js';
 import { openWorkshop, type Workshop } from './workshop.js';
 
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc123';
@@ -51,6 +51,33 @@ describe('push notifications', () => {
     for (const bad of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com:8443/x', 'https://user@fcm.googleapis.com/x', 'not a url']) {
       expect(isPushEndpoint(bad), bad).toBe(false);
     }
+  });
+
+  it('accepts a UnifiedPush server by name on the internet, never an address on this computer or network', () => {
+    for (const good of ['https://ntfy.sh/upAbC123', 'https://push.example.org:8443/up/x', 'https://ntfy.example.com./upX']) {
+      expect(isUnifiedPushEndpoint(good), good).toBe(true);
+      expect(isNoticeEndpoint(good), good).toBe(true);
+    }
+    for (const bad of [
+      'http://ntfy.sh/up',
+      'https://192.168.1.10/up',
+      'https://169.254.169.254/latest',
+      'https://[::1]/up',
+      'https://localhost/up',
+      'https://printer.local/up',
+      'https://metadata.google.internal/up',
+      'https://router.lan/up',
+      'https://intranet/up',
+      'https://user:pw@ntfy.sh/up',
+      'not a url',
+    ]) {
+      expect(isUnifiedPushEndpoint(bad), bad).toBe(false);
+    }
+  });
+
+  it('refuses to connect to a UnifiedPush name that resolves to this computer', async () => {
+    const error = await new Promise<NodeJS.ErrnoException | null>((resolve) => publicOnlyLookup!('localhost', {}, (e) => resolve(e)));
+    expect(error?.code).toBe('ENOTPUBLIC');
   });
 
   it('tells a subscribed device when a task reaches review, in a sealed message', async () => {
