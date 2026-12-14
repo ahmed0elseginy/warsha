@@ -281,7 +281,7 @@ public final class MainActivity extends Activity {
     private JSONObject followLink(String text) {
         Uri link = Uri.parse(text.trim());
         Matcher pair = link.getFragment() == null ? null : PAIR.matcher(link.getFragment());
-        if (!"https".equals(link.getScheme()) || link.getHost() == null || pair == null || !pair.matches()) return error("not_warsha");
+        if (!usable(link) || pair == null || !pair.matches()) return error("not_warsha");
         String origin = originOf(link);
         String code = pair.group(1);
         if (pair.group(2) != null) {
@@ -302,7 +302,7 @@ public final class MainActivity extends Activity {
             }
         }
         try {
-            X509Certificate authority = Pinning.authorityAt(link.getHost(), port(link));
+            X509Certificate authority = Pinning.authorityAt(hostOf(link), port(link));
             if (!Pinning.fingerprint(authority).equalsIgnoreCase(pair.group(3))) return error("mismatch");
             connect(new Computer(origin, authority.getEncoded(), nameOf(authority), 0), origin + "/#pair=" + code);
             return new JSONObject();
@@ -316,16 +316,16 @@ public final class MainActivity extends Activity {
     private JSONObject pairRelay(String text) {
         Uri link = Uri.parse(text.trim());
         Matcher pair = link.getFragment() == null ? null : PAIR.matcher(link.getFragment());
-        if (!"https".equals(link.getScheme()) || link.getHost() == null || pair == null || !pair.matches() || pair.group(2) == null) return error("not_warsha");
+        if (!usable(link) || pair == null || !pair.matches() || pair.group(2) == null) return error("not_warsha");
         connect(new Computer(originOf(link), null, "", 0), originOf(link) + "/#pair=" + pair.group(1) + "&node=" + pair.group(2));
         return new JSONObject();
     }
 
     private JSONObject inspect(String address) {
         Uri link = Uri.parse(withScheme(address));
-        if (!"https".equals(link.getScheme()) || link.getHost() == null) return error("not_warsha");
+        if (!usable(link)) return error("not_warsha");
         try {
-            X509Certificate authority = Pinning.authorityAt(link.getHost(), port(link));
+            X509Certificate authority = Pinning.authorityAt(hostOf(link), port(link));
             return new JSONObject()
                 .put("address", originOf(link))
                 .put("name", nameOf(authority))
@@ -342,9 +342,9 @@ public final class MainActivity extends Activity {
         String trimmed = code.trim().toUpperCase(Locale.ROOT);
         if (!trimmed.matches("[A-Z0-9-]{4,20}")) return error("bad_code");
         Uri link = Uri.parse(withScheme(address));
-        if (!"https".equals(link.getScheme()) || link.getHost() == null) return error("not_warsha");
+        if (!usable(link)) return error("not_warsha");
         try {
-            X509Certificate authority = Pinning.authorityAt(link.getHost(), port(link));
+            X509Certificate authority = Pinning.authorityAt(hostOf(link), port(link));
             // The certificate must still be the one the owner compared.
             if (!Pinning.fingerprint(authority).equalsIgnoreCase(fingerprint)) return error("mismatch");
             String origin = originOf(link);
@@ -376,8 +376,26 @@ public final class MainActivity extends Activity {
         return link.getPort() == -1 ? 443 : link.getPort();
     }
 
+    /**
+     * The host in plain ASCII, lower case, without a trailing dot; null for anything else.
+     * Letters from other scripts are refused, so a look-alike name cannot pass for the
+     * relay the owner compares, and the address shown is exactly the one opened.
+     */
+    private static String hostOf(Uri link) {
+        String host = link.getHost();
+        if (host == null) return null;
+        host = host.toLowerCase(Locale.ROOT);
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        return host.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*") ? host : null;
+    }
+
+    /** True for an https address whose host is plain ASCII. */
+    private static boolean usable(Uri link) {
+        return "https".equals(link.getScheme()) && hostOf(link) != null && link.getUserInfo() == null;
+    }
+
     private static String originOf(Uri link) {
-        return "https://" + link.getHost() + (link.getPort() == -1 ? "" : ":" + link.getPort());
+        return "https://" + hostOf(link) + (link.getPort() == -1 ? "" : ":" + link.getPort());
     }
 
     /** "fedora" from "CN=Warsha on fedora, O=Warsha". */
