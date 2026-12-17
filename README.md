@@ -93,7 +93,17 @@ Microsoft developer accounts, so your system asks before running them:
 - **Windows** says "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **macOS** says it cannot check the app. Open **System Settings → Privacy & Security**, scroll
   down and click **Open Anyway** next to Warsha. This is needed once.
-- **Linux**: make the AppImage runnable (`chmod +x Warsha-*.AppImage`) and open it.
+- **Linux**: make the AppImage runnable (`chmod +x Warsha-*.AppImage`) and open it. AppImages
+  need FUSE 2, which newer systems no longer install. If it says "AppImages require FUSE to
+  run", install it once and open the AppImage again:
+  - Fedora: `sudo dnf install fuse-libs`
+  - Ubuntu 24.04 and newer: `sudo apt install libfuse2t64`
+  - Ubuntu 22.04, Debian: `sudo apt install libfuse2`
+  - Arch: `sudo pacman -S fuse2`
+
+  Without FUSE, `APPIMAGE_EXTRACT_AND_RUN=1 ./Warsha-*.AppImage` also works: it unpacks
+  itself into a temporary folder each time it starts, so it starts more slowly. On Debian and
+  Ubuntu, the `.deb` needs no FUSE at all.
 
 **On Android.** Open the `.apk` on the phone and allow your browser to install apps when
 Android asks. Then open Warsha on the computer, go to **Devices**, and scan the code with the
