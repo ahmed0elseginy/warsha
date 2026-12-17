@@ -6,3 +6,4 @@ local.properties
 *.jks
 *.keystore
 /app/src/main/res/mipmap-*/
+/release/

@@ -33,6 +33,8 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-12 | The owner said "start stage 1". Stage 1 (the foundation, no screens) was built: see section 7 | Owner |
 | 2026-12-12 | Technology: TypeScript everywhere, Node.js and SQLite for the node, React with Vite for the web app, the floor on Canvas 2D, one monorepo in this repository (plan section 3.15) | Owner, on the designer's recommendation |
 | 2026-12-14 | The screens built without a mock-up in stages 8 to 10, and the desktop app's Choose folder button, are approved as built (the owner saw them in the running app) | Owner |
+| 2026-12-14 | Mobile app: Android first, the iPhone waits for a paid Apple account. The APK is given out on GitHub Releases, signed with a key the owner makes; no Play Store for now. Notices while the app is closed come through UnifiedPush, with no Google service. The five app screens were approved from their mock-ups | Owner |
+| 2026-12-14 | The Android app opens the web app from the computer, as the desktop app does, instead of carrying its own copy | Owner left the choice to the designer |
 
 ## 3. Rules the owner set
 
@@ -88,6 +90,13 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   still open.
 - Stages 1 to 9 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
   CI has never run. macOS and Windows are untested until it does.
+
+**Before the first Android release**
+- The release key was made on 2026-12-17 (fingerprint in `packages/android/signing.sha256`).
+  The owner keeps a copy of `~/.warsha-release/android.jks` and of
+  `packages/android/keystore.properties` somewhere safe, off this computer. Section 18 says why.
+- The app has run only on an emulator. A real phone is still to be tried, the camera scan
+  above all.
 
 **Design leftovers, each needed only when its stage arrives**
 - The simulation page does not have the sidebar that the screens have.
@@ -651,3 +660,68 @@ first section.
   releases. The first release after 0.1.0 is the test.
 - Without signing, Windows SmartScreen and macOS Gatekeeper warn on first open, and the Mac
   app cannot update itself.
+
+## 18. Stage 13 (2026-12-14 to 2026-12-17): the Android app
+
+The Android app is the web app from the owner's computer, plus what a phone browser cannot
+do: pair by pointing the camera, trust the computer's own certificate without installing
+anything, and show notices while the app is closed. The owner approved the mock-ups
+(`design/screens.html`) and the choices in section 2. It is Java only, built with Gradle, for
+Android 10 and newer, and has no Google service in it.
+
+| Part | What it does | Where |
+|---|---|---|
+| The app's own screens | Connect, Scan the code, Type the address, Cannot be reached, and a page for a WebView too old to use. They are pages inside the app, served from an address that never reaches the network, in English and Arabic, with the design system and fonts copied in at build time | `android/app/src/main/assets/app`, `android/scripts/stage.mjs` |
+| Pairing on the same Wi-Fi | The pairing code now carries the fingerprint of the computer's own certificate authority. The app reads the authority the computer presents, compares it, keeps it, and from then on accepts only certificates it signed for that computer's address, for this app alone. Nothing is installed on the phone. A typed address shows the fingerprint and waits for the owner to say it matches the one under Devices | `Pinning.java`, `Computer.java`, `MainActivity.java` |
+| Pairing through a relay | A scanned code that points at a relay keeps nothing until the owner compares the relay's address with the one under Devices, From anywhere. The web app then checks the computer's key end to end, as in a browser | `MainActivity.java`, `assets/app/type.js` |
+| Addresses | Hosts are lower-cased, lose a trailing dot and must be plain ASCII letters, digits, dots and hyphens. Letters from another script that look like the owner's relay, and addresses with a user name in them, are refused. The same host is shown, checked against the certificate, kept and opened | `MainActivity.java` |
+| The line to the page | The computer's web app can ask the app five things: which app it is in, and the four about notices. Only the top page on the computer's own address gets the line; a preview, on another port, gets none | `MainActivity.java`, `web/src/phone.ts` |
+| Notices | The app registers with the phone's UnifiedPush distributor (ntfy or another) and gives the computer the address and keys. Each notice arrives sealed for this phone; the app shows it and, when tapped, opens the page it is about, and only a route inside the web app. Settings, Notifications says who delivers the notices, offers ntfy when nothing does, and turns them on and off | `Notices.java`, `web/src/screens/Notify.tsx` |
+| The node's side | Notices may now go to any `https` address with a public DNS name. IP addresses, plain `http`, user names in the address and local-only names are refused, and the send looks the name up and refuses any address that is not public, so a pairing device cannot point the node at the owner's own network | `node/src/network/push.ts` |
+| Everything else | The camera is for the scan page alone. Links to other sites open in the phone's browser; a frame inside a page (a preview) loads where it is. Pairing keys are left out of backups and of moves to a new phone. Only encrypted connections | `MainActivity.java`, `res/xml` |
+| Tests | 220 in all. The node's refusals of push addresses are tested. The app itself has no automated tests; CI builds it | `node/test/push.test.ts`, `.github/workflows/ci.yml` |
+
+**Signing and releases**
+
+Android installs an update only when it is signed with the same key as the app already on the
+phone. So there is one release key, made once, and a lost key means everyone removes the app
+and pairs again.
+
+| Step | What it does | Where |
+|---|---|---|
+| Make the key, once | `npm run keystore -w @warsha/android` makes a 4096-bit key valid for 30 years at `~/.warsha-release/android.jks`, with a random password nobody types or sees. It writes `keystore.properties` (ignored by Git) for the build, and the key's public fingerprint to `signing.sha256`, to commit. It never replaces a key | `android/scripts/keystore.mjs` |
+| Build a release | `npm run apk -w @warsha/android` builds, signs, checks that the signature verifies and that it was made with the key in `signing.sha256`, then writes `packages/android/release/Warsha-<version>.apk`. A build with no key, or with another key, stops and leaves no file | `android/scripts/apk.mjs` |
+| The release workflow | A `v*` tag also builds the Android app and checks the tag against its version. With the key in the repository's secrets, the signed APK goes on the same draft release as the installers. Without it, the app is only built, with a warning | `.github/workflows/release.yml` |
+
+The key can sign in two places, and the owner chooses:
+
+- **On the owner's computer** (how things stand; the key is at `~/.warsha-release/android.jks`): after the workflow has made the draft
+  release, run `npm run apk -w @warsha/android` and then
+  `gh release upload v<version> packages/android/release/Warsha-<version>.apk`. The key never
+  leaves the computer.
+- **On GitHub**: give the repository two secrets, `WARSHA_KEYSTORE_BASE64`
+  (`base64 -w0 ~/.warsha-release/android.jks | gh secret set WARSHA_KEYSTORE_BASE64`) and
+  `WARSHA_KEYSTORE_PASSWORD` (the `storePassword` line of `keystore.properties`). Anyone who
+  can push a workflow to the repository can then sign as Warsha. On 2026-12-15 someone
+  force-pushed changed build scripts to this repository, so do this only once the account is
+  known to be safe again, and prefer an environment with a required reviewer for the secrets.
+
+**Making a release:** set the same version in `packages/desktop/package.json` and
+`packages/android/package.json`, commit, push the tag, and follow section 17.
+
+**Tried.** On an emulator (Android 16): with ntfy installed, a notice sent by the node arrived
+while the app was closed, and tapping it opened Warsha on the page it was about. With a
+throwaway key, `npm run apk` made a signed APK that verified; it stopped with the wrong
+fingerprint and with no key. With the real key (2026-12-17) it made `Warsha-0.1.0.apk`, signed
+with the fingerprint in `signing.sha256`.
+
+**Limits, said plainly**
+
+- No Android release is published yet. The first one goes with the next `v*` tag.
+- Not tried on a real phone, where the camera, the Wi-Fi and a real distributor matter.
+- No update notice inside the app: a new version is seen on the releases page. No Play Store
+  and no F-Droid.
+- The phone needs a UnifiedPush distributor app for notices while Warsha is closed. Without
+  one the app works and shows notices only while it is open.
+- The release and CI workflows for Android have never run.
+- No iPhone app.

@@ -52,7 +52,7 @@ unanswered. Warsha puts them in one workshop:
 | **Review with the diff** | Read the change per turn or against the base branch, then merge, mark as shipped or open a pull request |
 | **Questions and approvals** | Agents ask you when they need a decision, and every risky call waits in one place |
 | **Guard rails** | Token caps, a breaker, permission modes, and an operating-system sandbox per agent on Linux |
-| **Phones** | Pair with a QR code. Push notices, live previews of dev servers, and share links |
+| **Phones** | Pair with a QR code. Push notices, live previews of dev servers, and share links. An Android app pairs with the camera and shows notices while it is closed |
 | **Memory** | Notes each project's agents keep, which you can read, correct and search. Secrets are removed before anything is saved |
 | **Triggers** | Schedules and signed webhooks start work. Agents can call GitHub, Linear or any HTTPS API through Warsha without ever seeing the key |
 | **Desktop app** | Keeps Warsha running in the tray, shows what is waiting, and asks before quitting while agents work |
@@ -80,6 +80,7 @@ Get Warsha for your system from the [latest release](https://github.com/ahmed0el
 | macOS, Intel | `Warsha-<version>-x64.dmg` | Tells you, and offers the download |
 | Linux | `Warsha-<version>-x86_64.AppImage` | Installs itself on restart |
 | Debian, Ubuntu | `Warsha-<version>-amd64.deb` | Tells you, and offers the download |
+| Android 10 and newer | `Warsha-<version>.apk` | Download the new file and open it |
 
 Open it, and Warsha starts, pairs its own window and keeps running in the tray. The first-run
 steps ask for a project folder, an engine and a crew. Pick **Demo** to try it without an AI
@@ -93,6 +94,13 @@ Microsoft developer accounts, so your system asks before running them:
 - **macOS** says it cannot check the app. Open **System Settings → Privacy & Security**, scroll
   down and click **Open Anyway** next to Warsha. This is needed once.
 - **Linux**: make the AppImage runnable (`chmod +x Warsha-*.AppImage`) and open it.
+
+**On Android.** Open the `.apk` on the phone and allow your browser to install apps when
+Android asks. Then open Warsha on the computer, go to **Devices**, and scan the code with the
+app. For notices while the app is closed, install a
+[UnifiedPush](https://unifiedpush.org) distributor such as ntfy; nothing goes through Google.
+Every release is signed with one key, whose SHA-256 fingerprint is kept in
+`packages/android/signing.sha256`.
 
 ## Run from source
 
@@ -125,6 +133,10 @@ npm run desktop
 
 To make the installers for the system you are on, run `npm run build`, then
 `npm run dist -w @warsha/desktop`. They land in `packages/desktop/release`.
+
+The Android app needs a JDK and the Android SDK. `npm run apk:debug -w @warsha/android`
+builds one you can install on your own phone. [HANDOFF.md](HANDOFF.md), section 18, covers
+signed releases.
 
 ## How it works
 
@@ -160,7 +172,7 @@ and is tested on Linux, macOS and Windows.
 | 10 | Memory | Done |
 | 11 | Triggers and integrations | Done, Slack is postponed |
 | 12 | Desktop app, installers and updates | Done, unsigned for now |
-| 13 | Mobile app | Planned |
+| 13 | Mobile app | Android is built, not released yet. iPhone waits |
 | 14 | Extras: files view, skills, more engines, voice, teams | Planned |
 
 [HANDOFF.md](HANDOFF.md) records every decision and lists what each stage does and its limits.
@@ -177,6 +189,7 @@ and is tested on Linux, macOS and Windows.
 | [`packages/web`](packages/web) | The web app: React, Vite and plain CSS |
 | [`packages/relay`](packages/relay) | The self-hosted relay |
 | [`packages/desktop`](packages/desktop) | The Electron shell |
+| [`packages/android`](packages/android) | The Android app |
 | [`design/`](design) | Every screen's mock-up, the design system, the identity and the factory simulation |
 | [`docs/`](docs/00-README.md) | The rebuild plan, the identity brief, the product direction, and notes on the app this replaces |
 

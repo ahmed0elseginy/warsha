@@ -2,7 +2,8 @@ name: Release
 
 # Pushing a tag such as v0.2.0 builds the installers on Windows, macOS and Linux, starts each
 # installed app once to check it works, and puts them on a draft GitHub release with the files
-# the app's updater reads. The draft is published by hand after reading it over.
+# the app's updater reads. The Android app is built too and, when the repository holds its
+# signing key, put on the same draft. The draft is published by hand after reading it over.
 on:
   push:
     tags: ['v*']
@@ -62,3 +63,63 @@ jobs:
             packages/desktop/release/*.deb
             packages/desktop/release/*.yml
           if-no-files-found: ignore
+
+  # The Android app. With the release key in the repository's secrets (WARSHA_KEYSTORE_BASE64,
+  # the key file in base64, and WARSHA_KEYSTORE_PASSWORD) the signed APK goes on the draft
+  # release. Without them the app is only built, to see that it still builds; the owner then
+  # signs on their own computer with `npm run apk -w @warsha/android` and adds the file.
+  android:
+    needs: installers
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.WARSHA_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: The tag matches the app's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(node -p "require('./packages/android/package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME but packages/android/package.json says $version."
+            exit 1
+          fi
+      - name: Build without a key
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::warning::No signing key in the secrets: the Android app was built but no APK goes on the release."
+          npm run apk:debug -w @warsha/android
+      - name: Build, sign and check the APK
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WARSHA_KEYSTORE_BASE64 }}
+          WARSHA_KEYSTORE_PASSWORD: ${{ secrets.WARSHA_KEYSTORE_PASSWORD }}
+          WARSHA_KEY_PASSWORD: ${{ secrets.WARSHA_KEYSTORE_PASSWORD }}
+          WARSHA_KEY_ALIAS: warsha
+          WARSHA_KEYSTORE_FILE: ${{ runner.temp }}/warsha-release.jks
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$WARSHA_KEYSTORE_FILE"
+          trap 'rm -f "$WARSHA_KEYSTORE_FILE"' EXIT
+          npm run apk -w @warsha/android
+      - name: Put it on the draft release
+        if: env.HAS_KEY == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "${GITHUB_REF_NAME#v}" --verify-tag
+          gh release upload "$GITHUB_REF_NAME" packages/android/release/*.apk --clobber
+      - name: Keep it with the run
+        if: env.HAS_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: warsha-android
+          path: packages/android/release/*.apk

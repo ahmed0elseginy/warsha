@@ -7,7 +7,8 @@
   "type": "module",
   "scripts": {
     "stage": "node scripts/stage.mjs",
-    "apk": "node scripts/stage.mjs && ./gradlew assembleRelease",
+    "apk": "node scripts/apk.mjs",
+    "keystore": "node scripts/keystore.mjs",
     "apk:debug": "node scripts/stage.mjs && ./gradlew assembleDebug"
   }
 }
