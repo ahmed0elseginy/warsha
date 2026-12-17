@@ -192,7 +192,7 @@ const mini=role=>`<span class="mini" style="background:${C[role]}"></span>`;
 const NAV=[['floor','Home','home'],['chat','Chat','chat','4'],['agents','Agents','agents','5'],['tasks','Tasks','tasks','12'],['review','Review','review','3!'],['ask','Questions','ask','2!'],['previews','Previews','globe','1'],['files','Files','file'],['usage','Usage','gauge'],['memory','Memory','book'],['triggers','Triggers','bolt','3']];
 const TABS=[NAV[0],NAV[1],NAV[3],NAV[4]];
 const CREW=[['Uqab','Lead','working'],['Naml','Backend','working'],['Ankabut','Frontend','waiting'],['Saluqi','Tests','working'],['Fil','Docs','']];
-const BACK={Naml:'Agents','Add an agent':'Agents',Review:'Review',Memory:'Memory',Settings:'Settings',Webhook:'Triggers','Add a trigger':'Triggers','Connect a service':'Settings','Skills and tools':'Settings','Add a tool server':'Settings'};
+const BACK={Naml:'Agents','Add an agent':'Agents',Review:'Review',Memory:'Memory',Settings:'Settings',Webhook:'Triggers','Add a trigger':'Triggers','Connect a service':'Settings','Skills and tools':'Settings','Add a tool server':'Settings',People:'Settings','Invite someone':'Settings'};
 function shell(active,title,body,end='',who=''){
  const onTab=TABS.some(n=>n[0]===active);
  const a=n=>`<a class="${n[0]===active?'on':''}">${ic(n[2])}${n[1]}${n[3]?(n[3].endsWith('!')?`<span class="count">${n[3][0]}</span>`:`<span class="num">${n[3]}</span>`):''}</a>`;
@@ -494,6 +494,67 @@ shell('settings','Add a tool server',`<div class="g one" style="grid-template-co
   <div class="hd"><button class="btn primary">Save</button><button class="btn">Cancel</button></div></div>
  <div class="pn"><header>Agents who may use it<span class="num">1 of 5</span></header>${ag('Uqab','lead',0)}${ag('Naml','backend',1)}${ag('Ankabut','frontend',0)}${ag('Saluqi','tests',0)}${ag('Fil','docs',0)}</div></div>`),
 [['Two kinds','A command this device runs, or the address of a remote server. A remote key is sealed like a service key.'],['Tested first','Test starts it and lists the tools it offers before anything is kept.'],['Confined','A local server runs inside the agent\'s sandbox, never beside it with more rights.'],['On a phone','The agents list moves under the form.']]);
+
+/* ---------- 7c3. teams (stage 14, proposed) ---------- */
+/* people are drawn apart from agents: a neutral initial, never a robot colour */
+const pav=(n,lg)=>`<span class="av" style="display:inline-grid;place-items:center;width:${lg?32:24}px;height:${lg?32:24}px;border-radius:50%;flex:none;background:var(--raised);border:1px solid var(--line);color:var(--text);font:500 ${lg?14:12}px/1 var(--f-ui)">${n[0]}</span>`;
+const role=(r,on)=>`<span class="tag"${on?' style="color:var(--text)"':''}>${r}</span>`;
+const pr=(n,sub,r,on)=>`<div class="li"${on?' aria-current="true"':''}>${pav(n)}<span class="grow">${n}<span class="sub">${sub}</span></span>${role(r)}</div>`;
+const people=`<div class="pn"><header>People<span class="num">4</span></header>
+  ${pr('You','Owner · every project · 3 devices','Owner')}
+  ${pr('Sara','storefront-api, mobile-app · 2 devices · active now','Member',1)}
+  ${pr('Omar','storefront-api · 1 device · yesterday','Reviewer')}
+  ${pr('Lina','Invited · not joined yet · link ends in 2 days','Viewer')}</div>`;
+const pj=(n,sub,on)=>`<div class="li" style="cursor:default">${ic('folder')}<span class="grow">${n}<span class="sub">${sub}</span></span>${tog(on)}</div>`;
+const roles=on=>`<span class="scope" style="justify-self:start">${kind('Viewer',on==='v')}${kind('Reviewer',on==='r')}${kind('Member',on==='m')}</span>`;
+screen('people','People','Proposed for stage 14. From Settings. Everyone who may reach this workshop, what they may do, and which projects they see. Keys, tool servers, skills, devices and people stay yours alone.',
+shell('settings','People',`<div class="g one h100" style="grid-template-columns:320px minmax(0,1fr);grid-template-rows:minmax(0,1fr)">
+ <div class="g dsk" style="align-content:start">${people}</div>
+ <div class="g" style="align-content:start">
+  <div class="hd">${pav('Sara',1)}<div><div style="font:500 16px/22px var(--f-ui)">Sara</div><div class="note">Joined 12 Dec · last active now on Sara's laptop</div></div><span class="end dsk"><button class="btn sm danger">Remove Sara</button></span></div>
+  <label class="lab">Role${roles('m')}</label>
+  <div class="note">A Member talks to agents, starts and moves tasks, and approves at the gate, in the projects below. A Reviewer answers questions and approves. A Viewer only watches.</div>
+  <div class="pn"><header>Projects Sara sees<span class="num">2 of 3</span></header>${pj('storefront-api','5 agents',1)}${pj('mobile-app','4 agents',1)}${pj('docs-site','3 agents',0)}</div>
+  <div class="pn"><header>Sara's devices<span class="num">2</span></header>
+   <div class="li" style="cursor:default">${ic('dev')}<span class="grow">Sara's laptop<span class="sub">Joined with the invite · 12 Dec · now</span></span><button class="btn sm danger">Revoke</button></div>
+   <div class="li" style="cursor:default">${ic('dev')}<span class="grow">Sara's phone<span class="sub">Added from Sara's laptop · 14 Dec · this morning</span></span><button class="btn sm danger">Revoke</button></div></div>
+  <div class="hd mob"><button class="btn danger">Remove Sara</button></div></div></div>`,`<button class="btn sm primary">Invite someone</button>`),
+[['People above devices','A role and a set of projects belong to a person. Every device of theirs gets the same, and Revoke ends one device without ending the person.'],['Three roles','Viewer, Reviewer and Member are View, Answer and Operate given to a person. Nobody but you can add people, keys or tool servers.'],['Chosen projects','A project they cannot see is not listed, not counted and not sent to their devices.'],['On a phone','The list comes first. A person opens full width.']],
+shell('settings','People',`<div class="g" style="align-content:start">${people}</div>`,`<button class="btn sm primary">Invite</button>`));
+
+screen('invite','Invite someone','Proposed for stage 14. Opened from People. The invite is for one person, works once, and ends on its own.',
+shell('settings','Invite someone',`<div class="g one" style="grid-template-columns:minmax(0,1fr) 300px;align-items:start;max-width:960px">
+ <div class="g"><label class="lab">Name<div class="inp">Lina</div></label>
+  <label class="lab">Role${roles('v')}</label>
+  <div class="pn"><header>Projects Lina sees<span class="num">1 of 3</span></header>${pj('storefront-api','5 agents',1)}${pj('mobile-app','4 agents',0)}${pj('docs-site','3 agents',0)}</div>
+  <div class="note">You can change the role and the projects at any time from People.</div>
+  <div class="hd"><button class="btn primary">Make the invite</button><button class="btn">Cancel</button></div></div>
+ <div class="card raised g" style="justify-items:center;text-align:center"><div style="font:500 16px/24px var(--f-ui)">Invite for Lina</div><div class="qr" id="qr"></div><div class="mono" style="font-size:13px;line-height:20px;overflow-wrap:anywhere">https://relay.example.net/j/7KQ2-M9XD</div><div class="note">Send it to Lina in a way you trust. It works once and ends in 2 days; until then it is listed under People and can be withdrawn.</div><span class="hd"><button class="btn sm">Copy link</button><button class="btn sm danger">Withdraw</button></span></div></div>`),
+[['One person, once','The link joins one device as Lina. A second use is refused, and it ends after two days.'],['Through your relay','It works from anywhere your relay reaches, or on the same network without one.'],['Later devices','Lina adds other devices from one already joined, the way pairing works today.'],['On a phone','The invite card moves under the form.']]);
+
+screen('join','Join a workshop','Proposed for stage 14. What Lina sees on opening the invite. Nothing is joined until Lina says so.',
+`<div class="g" style="place-items:center;min-height:100%;padding:24px"><div class="card raised g" style="max-width:420px;gap:16px">
+ <div class="hd"><span class="name"><i></i><span>Warsha</span></span></div>
+ <div style="font:500 18px/26px var(--f-ui)">Karim invited you to a workshop</div>
+ <div class="pn"><div class="li" style="cursor:default">${pav('Lina')}<span class="grow">You join as Lina<span class="sub">Viewer · you may watch, not act</span></span></div><div class="li" style="cursor:default">${ic('folder')}<span class="grow">storefront-api<span class="sub">The one project shared with you</span></span></div></div>
+ <label class="lab">Name this device<div class="inp">Lina's laptop</div></label>
+ <div class="note">Karim sees your name, this device's name and when you were last active. Your other devices you add later, from this one.</div>
+ <button class="btn primary">Join</button></div></div>`,
+[['Says who and what first','The person who invited, the role and the projects, before anything is joined.'],['No account','No password and no email. The device is paired as Lina, like pairing today.'],['Ended or used','A used or ended invite says so plainly, and says to ask for a new one.'],['On a phone','The same card, full width.']]);
+
+const hm=(n,t,body)=>`<div class="msg">${pav(n)}<div><div class="who">${n}<small>${t}</small></div><p>${body}</p></div></div>`;
+const shared=`<div class="msgs"><div class="day">Today</div>
+ ${hm('Sara','09:40','Can you keep the old column until Friday? The mobile app still reads it.')}
+ ${m('Naml','backend','09:41','Yes. I will keep <code>expires</code> and add a task to remove it on Friday.')}
+ <div class="msg me"><p>Also log every expired session, with its reason</p></div>
+ ${m('Naml','backend','09:44','Done. Expired sessions are logged with the reason in <code>session_log</code>.')}
+ <div class="msg"><span class="av" style="background:${C.backend}">N</span><div class="card raised g" style="gap:8px"><div class="hd">${scr('done')}<b style="font-weight:500">Naml asked to run git push</b><span class="num" style="margin-inline-start:auto">09:46</span></div><div class="note">Allowed by Omar at 09:47</div></div></div></div>`;
+screen('sharedchat','Shared chat','Proposed for stage 14. With teammates, an agent still has one conversation. Every message and every decision says who made it.',
+shell('chat','Chat',`<div class="g one h100" style="grid-template-columns:260px minmax(0,1fr);grid-template-rows:minmax(0,1fr)">
+ <div class="pn dsk" style="align-self:start"><header>Conversations<span class="num">3</span></header>${conv('Whole factory','Uqab: API-14 is split',null)}${conv('Naml','Allowed by Omar','working',null,1)}${conv('Ankabut','Flag the old checkout page','waiting','1')}</div>
+ <div class="pn g" style="grid-template-rows:auto minmax(0,1fr) auto;gap:0;overflow:hidden"><header>Naml<span class="num">You, Sara and Omar</span></header>${shared}
+  <div class="hd" style="padding:8px 12px;border-top:1px solid var(--line)"><span class="field grow" style="display:flex;align-items:center;color:var(--muted)">Message Naml</span><button class="btn primary">${ic('send')}<span class="dsk">Send</span></button></div></div></div>`),
+[['One conversation','Everyone with the project sees the same talk, so the agent has one memory of it and nobody works from an old copy.'],['Names on everything','A teammate\'s message carries their name; yours stays on the right. Answers, approvals and allowed commands say who gave them.'],['Same for the record','Each event already keeps which device acted; it now also keeps which person, for the activity of a task.'],['On a phone','The same thread, full width.']]);
 
 /* ---------- 7d. desktop app (stage 12, proposed) ---------- */
 /* the desktop backdrop the tray menu opens on: a quiet stand-in for the system's own bar */
