@@ -459,8 +459,8 @@ export const en = {
     owner_only: 'Only the owner of this computer adds and changes people.', none: 'Nobody else yet. Invite someone to share a project with them.', pick: 'Choose a person to see their role, projects and devices.',
     role: 'Role', role_view: 'Viewer', role_answer: 'Reviewer', role_operate: 'Member',
     role_note_view: 'A Viewer watches the projects below and changes nothing.',
-    role_note_answer: 'A Reviewer also answers questions, allows or denies commands, and approves at the gate.',
-    role_note_operate: 'A Member also talks to agents and starts and moves tasks, in the projects below. Those agents run on this computer, so choose people you trust with it. Full access, keys, tool servers, skills, devices and people stay yours.',
+    role_note_answer: 'A Reviewer also answers questions and allows or denies commands.',
+    role_note_operate: 'A Member also talks to agents, starts and moves tasks, and approves at the gate, in the projects below. Those agents run on this computer, so choose people you trust with it. Guard rails, triggers, Full access, keys, tool servers, skills, devices and people stay yours.',
     projects: 'Projects they see', projects_of: 'Projects {{name}} sees', count_of: '{{count}} of {{total}}', name: 'Name', change_later: 'You can change the role and the projects at any time from People.',
     make_invite: 'Make the invite', invite_for: 'Invite for {{name}}', invite_qr: 'QR code of the invite for {{name}}',
     invite_note: 'Send it to {{name}} in a way you trust. It works once and ends on {{when}}. Until then it can be withdrawn.',
@@ -475,7 +475,7 @@ export const en = {
   },
   join: {
     title: 'You are invited to the workshop on {{node}}', as: 'You join as {{name}}',
-    role_view: 'Viewer · you may watch, not act', role_answer: 'Reviewer · you may answer and approve', role_operate: 'Member · you may work with the agents',
+    role_view: 'Viewer · you may watch, not act', role_answer: 'Reviewer · you may answer and allow', role_operate: 'Member · you may work with the agents',
     device: 'Name this device', note: 'The owner sees your name, this device’s name and when you were last active. Your other devices you add later, from this one.', join: 'Join',
   },
 };

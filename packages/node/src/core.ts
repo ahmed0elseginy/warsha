@@ -164,6 +164,15 @@ const INVITE_TTL_MS = 2 * 24 * 60 * 60_000;
  */
 const TEAM_NODE_COMMANDS = new Set<string>(['pairing.createCode', 'client.revoke', 'push.subscribe', 'push.unsubscribe']);
 /**
+ * Project commands that stay the owner's even in a shared project. Guard rails hold the token
+ * caps and the sandbox, which spend and protect the owner's computer. Triggers start work by
+ * themselves, and a webhook's secret would let someone start it after they were removed.
+ * Deciding on a webhook call that is waiting stays a Member's.
+ */
+const OWNER_PROJECT_COMMANDS = new Set<string>(['limits.set', 'trigger.add', 'trigger.edit', 'trigger.pause', 'trigger.remove', 'trigger.run']);
+/** Project queries that stay the owner's: a webhook's secret. */
+const OWNER_PROJECT_QUERIES = new Set<string>(['trigger.secret']);
+/**
  * Node-wide queries a teammate may make. `relay.status` gives the link for adding a device of
  * theirs; `browser.list` is narrowed to their projects.
  */
@@ -485,6 +494,7 @@ export class NodeCore {
       // A teammate reaches only their projects, and at node level only their own devices.
       if (def.target === 'project') {
         if (!person.projects.includes((command.payload as { projectId: string }).projectId)) return reject('project_not_found', 'There is no such project on this node.');
+        if (OWNER_PROJECT_COMMANDS.has(command.type)) return reject('owner_only', 'Only the owner of this computer may do that.');
       } else if (!TEAM_NODE_COMMANDS.has(command.type)) {
         return reject('owner_only', 'Only the owner of this computer may do that.');
       }
@@ -894,6 +904,7 @@ export class NodeCore {
       const projectId = (parsed.data as { projectId?: unknown }).projectId;
       if (typeof projectId === 'string') {
         if (!person.projects.includes(projectId)) return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
+        if (OWNER_PROJECT_QUERIES.has(type)) return bad('Only the owner of this computer may read that.');
       } else if (!TEAM_NODE_QUERIES.has(type)) {
         return bad('Only the owner of this computer may read that.');
       }

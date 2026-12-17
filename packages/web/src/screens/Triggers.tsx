@@ -89,7 +89,9 @@ function useHookAddress(hookId: string): string | null {
 function HookDetail({ trigger, actions }: { trigger: TriggerView; actions: React.ReactNode }) {
   const { t } = useTranslation();
   const { id, state } = useProject();
-  const { canOperate } = useScope();
+  const { canOperate, isOwner } = useScope();
+  // Deciding on a waiting call is a Member's; the hook's rules are the owner's.
+  const canEdit = canOperate && isOwner;
   const { client } = useSession();
   const run = useRun();
   const push = useToasts((s) => s.push);
@@ -199,7 +201,7 @@ function HookDetail({ trigger, actions }: { trigger: TriggerView; actions: React
                 <button className="btn sm" onClick={() => copy(secret)}>
                   {t('triggers.hook.copy')}
                 </button>
-              ) : canOperate ? (
+              ) : canEdit ? (
                 <button className={hook.hasSecret ? 'btn sm' : 'btn sm primary'} onClick={() => void newSecret()}>
                   {hook.hasSecret ? t('triggers.hook.new_secret') : t('triggers.hook.make_secret')}
                 </button>
@@ -217,7 +219,7 @@ function HookDetail({ trigger, actions }: { trigger: TriggerView; actions: React
                 {t(`triggers.hook.members_${hook.source}`)}
                 <span className="sub">{t('triggers.hook.members_note')}</span>
               </span>
-              <Toggle on={hook.members} disabled={!canOperate} onChange={(next) => rules({ members: next })} label={t(`triggers.hook.members_${hook.source}`)} />
+              <Toggle on={hook.members} disabled={!canEdit} onChange={(next) => rules({ members: next })} label={t(`triggers.hook.members_${hook.source}`)} />
             </div>
             {hook.source === 'github' ? (
               <div className="li static">
@@ -225,7 +227,7 @@ function HookDetail({ trigger, actions }: { trigger: TriggerView; actions: React
                   {t('triggers.hook.others')}
                   <span className="sub">{t('triggers.hook.others_note')}</span>
                 </span>
-                <Toggle on={hook.others} disabled={!canOperate} onChange={(next) => rules({ others: next })} label={t('triggers.hook.others')} />
+                <Toggle on={hook.others} disabled={!canEdit} onChange={(next) => rules({ others: next })} label={t('triggers.hook.others')} />
               </div>
             ) : null}
           </div>
@@ -240,7 +242,9 @@ function HookDetail({ trigger, actions }: { trigger: TriggerView; actions: React
 function TriggerDetail({ trigger }: { trigger: TriggerView }) {
   const { t } = useTranslation();
   const { id, state } = useProject();
-  const { canOperate } = useScope();
+  // Triggers start work by themselves: they are the owner's.
+  const { canOperate: operate, isOwner } = useScope();
+  const canOperate = operate && isOwner;
   const run = useRun();
   const navigate = useNavigate();
   const push = useToasts((s) => s.push);
@@ -329,7 +333,9 @@ function TriggerDetail({ trigger }: { trigger: TriggerView }) {
 export function Triggers() {
   const { t } = useTranslation();
   const { id, state } = useProject();
-  const { canOperate } = useScope();
+  // Triggers start work by themselves: they are the owner's.
+  const { canOperate: operate, isOwner } = useScope();
+  const canOperate = operate && isOwner;
   const { triggerId } = useParams({ strict: false });
   const triggers = state.triggers;
   const selected = triggers.find((tr) => tr.id === triggerId) ?? (triggerId ? undefined : triggers[0]);

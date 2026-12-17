@@ -223,7 +223,9 @@ function limitsOf(draft: Draft): Limits | null {
 function Guards() {
   const { t } = useTranslation();
   const { id, state } = useProject();
-  const { canOperate, isOwner } = useScope();
+  // Guard rails are the owner's: the token caps spend their money, the sandbox guards their computer.
+  const { canOperate: operate, isOwner } = useScope();
+  const canOperate = operate && isOwner;
   const run = useRun();
   const machine = useWarsha((s) => s.engines?.sandbox);
   const [draft, setDraft] = useState(() => draftOf(state.limits));
@@ -261,7 +263,7 @@ function Guards() {
           <span className="end">
             <span className="scope" role="radiogroup" aria-label={t('guards.sandbox')}>
               {([true, false] as const).map((on) => (
-                <button key={String(on)} role="radio" aria-checked={draft.sandbox === on} className={draft.sandbox === on ? 'on' : ''} disabled={!canOperate || !isOwner} onClick={() => setDraft({ ...draft, sandbox: on })}>
+                <button key={String(on)} role="radio" aria-checked={draft.sandbox === on} className={draft.sandbox === on ? 'on' : ''} disabled={!canOperate} onClick={() => setDraft({ ...draft, sandbox: on })}>
                   {on ? t('guards.on') : t('guards.off')}
                 </button>
               ))}

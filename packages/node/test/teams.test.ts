@@ -97,11 +97,17 @@ describe('teams', () => {
     // An engine the sandbox cannot wrap is too.
     expect(codeOf(as(shop, sara, { type: 'agent.update', payload: { projectId: shop.projectId, agentId, patch: { engine: 'codex' } } }))).toBe('owner_only');
     expect(codeOf(as(shop, sara, { type: 'agent.add', payload: { projectId: shop.projectId, agent: { ...agent, name: 'Naml', engine: 'codex' } } }))).toBe('owner_only');
-    // So is the sandbox; the other guard rails are a Member's to set.
+    // So are the guard rails: the sandbox and the token caps that spend the owner's money.
     const limits = shop.state().limits;
     expect(codeOf(as(shop, sara, { type: 'limits.set', payload: { projectId: shop.projectId, limits: { ...limits, sandbox: false } } }))).toBe('owner_only');
-    expect(codeOf(as(shop, sara, { type: 'limits.set', payload: { projectId: shop.projectId, limits: { ...limits, turnMinutes: 30 } } }))).toBe('accepted');
-    expect(shop.state().limits.sandbox).toBe(true);
+    expect(codeOf(as(shop, sara, { type: 'limits.set', payload: { projectId: shop.projectId, limits: { ...limits, projectTokensPerDay: null } } }))).toBe('owner_only');
+    expect(shop.state().limits).toEqual(limits);
+    // And triggers, which start work by themselves; a webhook's secret would outlast the person.
+    for (const type of ['trigger.pause', 'trigger.remove', 'trigger.run'] as const) {
+      const payload = type === 'trigger.pause' ? { projectId: shop.projectId, triggerId: 'any', paused: true } : { projectId: shop.projectId, triggerId: 'any' };
+      expect(codeOf(as(shop, sara, { type, payload } as CommandInput)), type).toBe('owner_only');
+    }
+    expect(await core.query(sara, 'trigger.secret', { projectId: shop.projectId, triggerId: 'any' })).toMatchObject({ ok: false });
 
     expect(core.subscribe(`project:${blogId}`, undefined, { snapshot: () => {}, event: () => {} }, sara)).toMatchObject({ ok: false, code: 'unknown_topic' });
     expect(core.subscribe(`project:${shop.projectId}`, undefined, { snapshot: () => {}, event: () => {} }, sara).ok).toBe(true);
