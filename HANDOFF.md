@@ -952,3 +952,25 @@ other's name; the owner made Sara a Viewer and her message box closed at once; P
 - A teammate sees everything in their projects: files, memory, every agent and every chat.
 - People and invites live in the node's log, so a restored project backup does not bring them.
 - The Android app was not tried with an invite.
+
+## 24. Release 0.1.2 (2026-12-17)
+
+Published on 2026-12-17 as the latest release, from the tag `v0.1.2` at `4062ea3`: installers
+for Windows, macOS (Apple silicon and Intel) and Linux (AppImage and deb), the Android APK
+(version code 102, signed on the owner's computer with the same key as 0.1.1), and the
+updater's `latest*.yml`. It carries stage 14 pieces 1 to 5 and the Teams review fixes.
+
+**What went wrong on the way**
+
+- The Linux start check failed once taking a screenshot under the virtual display
+  (`UnknownVizError`) while the app was running; a re-run of the job passed. The check now
+  tries a screenshot three times (`7635d61`).
+- The Windows and macOS jobs each found no release and made one, so the files were split
+  over two drafts. The macOS draft was deleted and the macOS and Windows jobs re-run onto the
+  one left. The workflow now makes the draft in a first job, before the installers (`7635d61`,
+  not yet used by a release).
+
+**Limits, said plainly**
+
+- As for 0.1.1, nobody has installed the Windows or macOS builds by hand.
+- Updating from 0.1.1 to 0.1.2 by itself has not been watched happen.

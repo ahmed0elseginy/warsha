@@ -183,7 +183,7 @@ and is tested on Linux, macOS and Windows.
 | 10 | Memory | Done |
 | 11 | Triggers and integrations | Done |
 | 12 | Desktop app, installers and updates | Done, unsigned for now |
-| 13 | Mobile app | Android released in 0.1.1. iPhone waits |
+| 13 | Mobile app | Android released in 0.1.1, now 0.1.2. iPhone waits |
 | 14 | Extras: more engines, backup and the command line, files view, skills, voice, teams | In progress: OpenCode, backup, the command line, Files, skills, tool servers and teams are built. Voice, more languages and running on a server wait |
 
 [HANDOFF.md](HANDOFF.md) records every decision and lists what each stage does and its limits.
