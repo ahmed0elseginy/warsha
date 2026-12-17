@@ -70,6 +70,17 @@ function triggerFields(payload: TriggerFields): TriggerFields {
   return { name: payload.name, agentId: payload.agentId, message: payload.message, schedule, onWake: payload.onWake };
 }
 
+/**
+ * A teammate may put an agent only on an engine the node's sandbox can wrap: one that cannot
+ * (Codex today) would run their instructions outside it, as the owner.
+ */
+function checkConfinable(engines: EngineRegistry, engine: string | undefined, personId: string | null | undefined): void {
+  if (!personId || engine === undefined) return;
+  if (!engines.get(engine)?.statePaths) {
+    throw new Rejected('owner_only', 'This engine runs outside the sandbox. Only the owner of this computer may give it to an agent.');
+  }
+}
+
 function checkAgentFields(state: ProjectState, engines: EngineRegistry, fields: z.infer<typeof AgentPatch>, selfId: string | null): void {
   if (fields.engine !== undefined && !engines.get(fields.engine)) {
     throw new Rejected('unknown_engine', `This node has no engine "${fields.engine}".`);
@@ -103,19 +114,21 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'agent.add': ({ tx, actor, commandId, engines }, { agent }) => {
+  'agent.add': ({ tx, actor, commandId, engines, personId }, { agent }) => {
     const fields = { ...agent, stageKey: agent.role === 'lead' ? null : agent.stageKey };
     checkAgentFields(tx.state, engines, fields, null);
+    checkConfinable(engines, fields.engine, personId);
     const agentId = randomUUID();
     tx.append('agent.added', { agent: { id: agentId, ...fields } }, { actor, commandId });
     return { agentId };
   },
 
-  'agent.update': ({ tx, actor, commandId, engines }, { agentId, patch }) => {
+  'agent.update': ({ tx, actor, commandId, engines, personId }, { agentId, patch }) => {
     const current = findAgent(tx.state, agentId);
     const role = patch.role ?? current.role;
     const next = role === 'lead' ? { ...patch, stageKey: null } : patch;
     checkAgentFields(tx.state, engines, next, agentId);
+    if (patch.engine !== undefined && patch.engine !== current.engine) checkConfinable(engines, patch.engine, personId);
     tx.append('agent.updated', { agentId, patch: next }, { actor, commandId });
     return {};
   },

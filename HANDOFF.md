@@ -938,10 +938,11 @@ other's name; the owner made Sara a Viewer and her message box closed at once; P
 **Limits, said plainly**
 
 - A Member's agents run on this computer. On Linux they stay in the sandbox, and only the owner
-  can give an agent Full access or turn the project's sandbox off (a teammate's `agent.add`,
-  `agent.update` or `limits.set` asking for either is refused). But Codex runs without Warsha's sandbox, and macOS and Windows have none, so there a
-  Member can have commands run as the owner. An agent the owner set to Full access also acts on a
-  teammate's messages. Give Member only to people you would trust at this computer.
+  can give an agent Full access, turn the project's sandbox off, or put an agent on an engine the
+  sandbox cannot wrap, Codex today (a teammate's `agent.add`, `agent.update` or `limits.set`
+  asking for any of these is refused). But macOS and Windows have no sandbox, so there a Member
+  can have commands run as the owner. An agent the owner set to Full access or to Codex also acts
+  on a teammate's messages. Give Member only to people you would trust at this computer.
 - The join card names the computer, not the owner: the node has no owner name to show.
 - Previews and share links stay the owner's, because they open ports of the whole computer.
 - Task activity keeps who moved a task, but the task screens do not show the name yet.

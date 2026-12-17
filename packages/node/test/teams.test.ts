@@ -2,12 +2,14 @@ import { generateKeyPair } from '@warsha/client-runtime';
 import { parseCommand, type CommandInput, type NodeState } from '@warsha/contracts';
 import { describe, expect, it } from 'vitest';
 import type { AuthedClient } from '../src/core.js';
+import { codexAdapter } from '../src/engines/codex.js';
 import { makeRepo, openWorkshop, type Workshop } from './workshop.js';
 
 
 /** A workshop with two projects, Shop and Blog, and Sara invited to Shop only. */
 async function teamWorkshop(role: 'view' | 'answer' | 'operate' = 'operate') {
-  const shop = await openWorkshop();
+  // Codex is here as an engine the sandbox cannot wrap; nothing runs it.
+  const shop = await openWorkshop({ engines: [codexAdapter()] });
   const blogId = shop.run({ type: 'project.create', payload: { name: 'Blog', path: makeRepo() } }).projectId;
   await shop.node.core.settled(blogId);
   const invite = shop.run({ type: 'person.invite', payload: { name: 'Sara', role, projects: [shop.projectId] } });
@@ -92,6 +94,9 @@ describe('teams', () => {
     expect(added.status).toBe('accepted');
     const agentId = (added as { result: { agentId: string } }).result.agentId;
     expect(codeOf(as(shop, sara, { type: 'agent.update', payload: { projectId: shop.projectId, agentId, patch: { permissionMode: 'full-access' } } }))).toBe('owner_only');
+    // An engine the sandbox cannot wrap is too.
+    expect(codeOf(as(shop, sara, { type: 'agent.update', payload: { projectId: shop.projectId, agentId, patch: { engine: 'codex' } } }))).toBe('owner_only');
+    expect(codeOf(as(shop, sara, { type: 'agent.add', payload: { projectId: shop.projectId, agent: { ...agent, name: 'Naml', engine: 'codex' } } }))).toBe('owner_only');
     // So is the sandbox; the other guard rails are a Member's to set.
     const limits = shop.state().limits;
     expect(codeOf(as(shop, sara, { type: 'limits.set', payload: { projectId: shop.projectId, limits: { ...limits, sandbox: false } } }))).toBe('owner_only');
