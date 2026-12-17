@@ -2,11 +2,12 @@ import type { EngineInfo, EnginesState } from '@warsha/contracts';
 import { claudeAdapter } from './claude.js';
 import { codexAdapter } from './codex.js';
 import { demoAdapter } from './demo.js';
+import { openCodeAdapter } from './opencode.js';
 import { detectSandbox, type SandboxInfo } from '../sandbox.js';
 import type { EngineAdapter } from './types.js';
 
 export function defaultEngines(): EngineAdapter[] {
-  return [claudeAdapter(), codexAdapter(), demoAdapter()];
+  return [claudeAdapter(), codexAdapter(), openCodeAdapter(), demoAdapter()];
 }
 
 /** The engines this node knows, and what was found of each on this machine. */

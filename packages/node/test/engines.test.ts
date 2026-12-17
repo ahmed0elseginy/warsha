@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { claudeArgs, readClaudeLine } from '../src/engines/claude.js';
 import { codexArgs, readCodexLine } from '../src/engines/codex.js';
+import { openCodeArgs, openCodeConfig, openCodeReader } from '../src/engines/opencode.js';
 import type { EngineEvent, TurnOptions } from '../src/engines/types.js';
 
 const options: TurnOptions = {
@@ -16,7 +17,7 @@ const options: TurnOptions = {
   sandbox: null,
 };
 
-function read(reader: typeof readClaudeLine, lines: unknown[]) {
+function read(reader: (raw: unknown, emit: (e: EngineEvent) => void) => ReturnType<typeof readClaudeLine>, lines: unknown[]) {
   const events: EngineEvent[] = [];
   let result;
   for (const line of lines) result = reader(line, (e) => events.push(e)) ?? result;
@@ -125,5 +126,63 @@ describe('Codex adapter', () => {
     expect(args).not.toContain('Do the thing');
     expect(args.slice(-3)).toEqual(['resume', '0199a213', '-']);
     expect(args).toContain('mcp_servers.warsha.bearer_token_env_var="WARSHA_AGENT_TOKEN"');
+  });
+});
+
+describe('OpenCode adapter', () => {
+  // These lines are the shapes OpenCode 1.18.32 printed on this machine.
+  const session = 'ses_d7c613b93ffe';
+  it('reads a session once, a finished tool, thinking and text, and adds up every step', () => {
+    const { events, result } = read(openCodeReader(), [
+      { type: 'step_start', sessionID: session, part: { type: 'step-start' } },
+      {
+        type: 'tool_use',
+        sessionID: session,
+        part: { type: 'tool', tool: 'bash', callID: 'call_1', state: { status: 'completed', input: { command: 'ls' }, output: 'a.txt\n' } },
+      },
+      { type: 'step_finish', sessionID: session, part: { reason: 'tool-calls', tokens: { input: 16679, output: 37, reasoning: 1, cache: { write: 0, read: 1792 } }, cost: 0.01 } },
+      { type: 'step_start', sessionID: session, part: { type: 'step-start' } },
+      { type: 'reasoning', sessionID: session, part: { type: 'reasoning', text: 'The list is short.' } },
+      { type: 'text', sessionID: session, part: { type: 'text', text: 'DONE' } },
+      { type: 'step_finish', sessionID: session, part: { reason: 'stop', tokens: { input: 16744, output: 4, reasoning: 0, cache: { write: 0, read: 1792 } }, cost: 0.02 } },
+    ]);
+    expect(events).toEqual([
+      { type: 'session', ref: session },
+      { type: 'item', item: { kind: 'tool_call', callId: 'call_1', tool: 'bash', input: '{"command":"ls"}' } },
+      { type: 'item', item: { kind: 'tool_result', callId: 'call_1', ok: true, output: 'a.txt\n' } },
+      { type: 'item', item: { kind: 'thinking', text: 'The list is short.' } },
+      { type: 'item', item: { kind: 'text', text: 'DONE' } },
+    ]);
+    expect(result?.outcome).toBe('completed');
+    expect(result?.usage?.inputTokens).toBe(16679 + 1792 + 16744 + 1792);
+    expect(result?.usage?.outputTokens).toBe(37 + 1 + 4);
+    expect(result?.usage?.costUsd).toBeCloseTo(0.03);
+  });
+
+  it('reports a failed tool and an error line', () => {
+    const { events, result } = read(openCodeReader(), [
+      { type: 'tool_use', sessionID: session, part: { tool: 'edit', callID: 'c2', state: { status: 'error', input: {}, error: 'File not found' } } },
+      { type: 'error', sessionID: session, error: { name: 'UnknownError', data: { message: 'Unexpected server error.' } } },
+    ]);
+    expect(events[2]).toEqual({ type: 'item', item: { kind: 'tool_result', callId: 'c2', ok: false, output: 'File not found' } });
+    expect(result).toEqual({ outcome: 'failed', error: 'Unexpected server error.', usage: null });
+  });
+
+  it('takes tools away by mode, keeps the prompt and token off the command line, and resumes', () => {
+    const permission = (permissionMode: TurnOptions['permissionMode']) =>
+      openCodeConfig({ ...options, permissionMode }, '/i.md').permission as Record<string, string>;
+    expect(permission('supervised')).toMatchObject({ edit: 'deny', bash: 'deny' });
+    expect(permission('accept-edits')).toMatchObject({ edit: 'allow', bash: 'deny' });
+    expect(permission('auto')).toMatchObject({ edit: 'allow', bash: 'allow', external_directory: 'deny' });
+    expect(permission('full-access')).toMatchObject({ external_directory: 'allow' });
+
+    const config = openCodeConfig(options, '/i.md');
+    expect(JSON.stringify(config)).not.toContain('secret-token');
+    expect(JSON.stringify(config)).toContain('{env:WARSHA_AGENT_TOKEN}');
+    expect(config.instructions).toEqual(['/i.md']);
+
+    const args = openCodeArgs({ ...options, resumeRef: session, model: 'opencode/big-pickle' });
+    expect(args).not.toContain('Do the thing');
+    expect(args).toEqual(['run', '--format', 'json', '--thinking', '--dir', '/work/T-1', '--model', 'opencode/big-pickle', '--session', session]);
   });
 });
