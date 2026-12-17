@@ -95,6 +95,17 @@ describe('project backup', () => {
     expect(() => restoreProject(fresh, trigger, { path: target })).toThrow(/triggers or views/);
     const mixed = crafted('mixed.warsha', (db) => db.prepare("UPDATE events SET project_id = 'someone-else' WHERE seq = 1").run());
     expect(() => restoreProject(fresh, mixed, { path: target })).toThrow(/another project/);
+    const option = crafted('option.warsha', (db) => {
+      const row = db.prepare("SELECT seq, payload FROM events WHERE type = 'task.created' LIMIT 1").get() as { seq: number; payload: string } | undefined;
+      const taskId = row ? (JSON.parse(row.payload) as { taskId: string }).taskId : '00000000-0000-4000-8000-000000000000';
+      if (!row) {
+        db.prepare("INSERT INTO events (id, project_id, owner_id, type, payload, actor_kind, actor_id, at) SELECT 'x1', project_id, owner_id, 'task.created', ?, 'node', 'node', at FROM events WHERE seq = 1")
+          .run(JSON.stringify({ taskId, key: 'T-9', title: 'x', description: '', by: { kind: 'human' } }));
+      }
+      db.prepare("INSERT INTO events (id, project_id, owner_id, type, payload, actor_kind, actor_id, at) SELECT 'x2', project_id, owner_id, 'task.workspace_ready', ?, 'node', 'node', at FROM events WHERE seq = 1")
+        .run(JSON.stringify({ taskId, path: '/tmp/x', branch: 'warsha/T-9', baseBranch: '--upload-pack=touch /tmp/pwned', baseCommit: null }));
+    });
+    expect(() => restoreProject(fresh, option, { path: target })).toThrow(/never have written/);
     // Nothing was left behind by the refusals, so the real backup still goes in.
     expect(restoreProject(fresh, file, { path: target }).projectId).toBe(shop.projectId);
   });

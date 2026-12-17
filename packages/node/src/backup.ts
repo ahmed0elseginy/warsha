@@ -97,6 +97,14 @@ function checkLog(db: Database.Database, projectId: string): void {
 }
 
 const TASK_KEY = /^[A-Za-z0-9]{1,20}-[0-9]{1,9}$/;
+const COMMIT = /^[0-9a-f]{40,64}$/;
+/** A branch name as Git writes one: no leading dash, no "..", nothing a command line could take for an option. */
+const BRANCH = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
+const CHECKPOINT_REF = /^refs\/warsha\/checkpoints\/[A-Za-z0-9]{1,20}-[0-9]{1,9}\/[A-Za-z0-9_-]{1,100}$/;
+
+function refuseGit(): never {
+  throw new Error('The backup holds a branch, commit or checkpoint this node would never have written.');
+}
 
 /**
  * A task's copy was a folder on the machine the backup came from. Each one is pointed at the
@@ -114,11 +122,21 @@ function pointWorkspacesHere(db: Database.Database, dataDir: string, projectId: 
   }
   const update = db.prepare('UPDATE events SET payload = ? WHERE seq = ?');
   for (const row of db.prepare("SELECT seq, payload FROM events WHERE type = 'task.workspace_ready'").all() as { seq: number; payload: string }[]) {
-    const payload = JSON.parse(row.payload) as { taskId?: unknown; branch?: unknown; path?: unknown };
+    const payload = JSON.parse(row.payload) as { taskId?: unknown; branch?: unknown; baseBranch?: unknown; baseCommit?: unknown; path?: unknown };
     const key = typeof payload.taskId === 'string' ? keys.get(payload.taskId) : undefined;
     if (!key) throw new Error('The backup holds a task copy of no known task.');
+    // These reach Git as arguments, so each must have the form the node itself gives them.
+    if (payload.branch !== null && payload.branch !== `warsha/${key}`) refuseGit();
+    if (payload.baseBranch !== null && !(typeof payload.baseBranch === 'string' && BRANCH.test(payload.baseBranch))) refuseGit();
+    if (payload.baseCommit !== null && !(typeof payload.baseCommit === 'string' && COMMIT.test(payload.baseCommit))) refuseGit();
     payload.path = payload.branch === null ? projectPath : join(files.worktreesDir(dataDir), projectId, key);
     update.run(JSON.stringify(payload), row.seq);
+  }
+  const checkpoints = db.prepare("SELECT type, payload FROM events WHERE type IN ('checkpoint.saved', 'checkpoint.restore_requested', 'checkpoint.restored')").all() as { type: string; payload: string }[];
+  for (const row of checkpoints) {
+    const payload = JSON.parse(row.payload) as { ref?: unknown; commit?: unknown };
+    if (typeof payload.ref !== 'string' || !CHECKPOINT_REF.test(payload.ref)) refuseGit();
+    if (row.type === 'checkpoint.saved' && !(typeof payload.commit === 'string' && COMMIT.test(payload.commit))) refuseGit();
   }
 }
 
