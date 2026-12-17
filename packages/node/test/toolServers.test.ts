@@ -89,6 +89,7 @@ describe('tool servers (stage 14)', () => {
     expect(maskCommand(['npx', '--token', 'abc123def', 'server']).shown).toEqual(['npx', '•••', '•••', '•••']);
     expect(maskCommand(['mysql-mcp', '-psecret1', '-p', 'secret2']).shown).toEqual(['mysql-mcp', '•••', '•••', '•••']);
     expect(maskCommand(['node', 'server.js', 'extra']).shown).toEqual(['node', 'server.js', '•••']);
+    expect(maskCommand(['ssh', '-i', '/home/me/.ssh/id_ed25519', 'host']).shown).toEqual(['ssh', '•••', '•••', '•••']);
 
     const w = await openWorkshop();
     const naml = w.addAgent('Naml', 'backend', null);

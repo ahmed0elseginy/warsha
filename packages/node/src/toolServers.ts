@@ -55,8 +55,11 @@ export function splitCommand(line: string): { argv: string[] } | { problem: stri
 }
 
 const MASK = '•••';
-/** Flags known to take no value. Any other flag may carry one (`-psecret`), so it is masked. */
-const BARE_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--silent', '--stdio', '--offline', '--prefer-offline', '-i', '--interactive', '--rm']);
+/**
+ * Flags npx and uvx take with no value, and that no other program is likely to read as one that
+ * takes a value (`-i` is a key file for ssh). Any other flag may carry one, so it is masked.
+ */
+const BARE_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--silent']);
 
 /**
  * The command as devices may see it. Looking for the shapes of a secret always misses some, so
