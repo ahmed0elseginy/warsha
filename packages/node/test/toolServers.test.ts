@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { claudeArgs } from '../src/engines/claude.js';
 import { codexArgs } from '../src/engines/codex.js';
 import { openCodeConfig, openCodePermissions } from '../src/engines/opencode.js';
 import type { ExtraServer, TurnOptions } from '../src/engines/types.js';
@@ -223,5 +224,14 @@ describe('tool servers (stage 14)', () => {
       expect(openCodePermissions(mode, servers)).not.toHaveProperty('postgres_query');
       expect(openCodePermissions(mode, servers)['*']).toBe('deny');
     }
+  });
+
+  it('lets an agent read its skills without asking, and nothing else outside its folder', () => {
+    const options = { cwd: '/w', prompt: 'p', systemPrompt: 's', resumeRef: null, model: null, permissionMode: 'supervised' as const, home: '/h', context: { agentName: 'Naml', role: 'backend', taskKey: null, stageKey: null }, tools: null, sandbox: null, skillsDir: '/h/skills' };
+    const args = claudeArgs(options, '/h/mcp.json');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read(//h/skills/**)');
+    expect(claudeArgs({ ...options, skillsDir: null }, '/h/mcp.json')).not.toContain('--allowedTools');
+    expect(openCodePermissions('supervised', [], '/h/skills').external_directory).toEqual({ '*': 'deny', '/h/skills/**': 'allow' });
+    expect(openCodePermissions('supervised').external_directory).toBe('deny');
   });
 });

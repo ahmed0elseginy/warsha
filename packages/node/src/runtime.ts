@@ -802,6 +802,7 @@ export class ProjectRuntime {
       context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: holds ? (task?.stage ?? null) : null },
       tools: toolUrl ? { url: toolUrl, token } : null,
       servers: servers.map((s) => s.server),
+      skillsDir: skills.length > 0 ? join(realDir(home), 'skills') : null,
       sandbox,
     });
     const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };

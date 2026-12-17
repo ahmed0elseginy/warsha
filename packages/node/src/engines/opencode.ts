@@ -24,14 +24,15 @@ const WARSHA_TOOLS = TOOL_DEFINITIONS.map((tool) => `warsha_${tool.name}`).filte
 
 const allow = (names: string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, 'allow']));
 
-export function openCodePermissions(mode: PermissionMode, servers: ExtraServer[] = []): Record<string, string> {
+export function openCodePermissions(mode: PermissionMode, servers: ExtraServer[] = [], skillsDir: string | null = null): Record<string, string | Record<string, string>> {
   if (mode === 'full-access') return { '*': 'allow' };
   const names = [...READ_TOOLS, ...WARSHA_TOOLS];
   if (mode !== 'supervised') names.push('edit');
   // OpenCode cannot ask the owner first, so the tools of the owner's servers are allowed only
   // where commands are, each by name, as their last test listed them.
   if (mode === 'auto') names.push(...RUN_TOOLS, ...servers.flatMap((s) => s.tools.map((tool) => `${s.name}_${tool}`)));
-  return { '*': 'deny', ...allow(names), external_directory: 'deny' };
+  // Outside the task's folder, only the agent's skills may be read.
+  return { '*': 'deny', ...allow(names), external_directory: skillsDir ? { '*': 'deny', [`${skillsDir}/**`]: 'allow' } : 'deny' };
 }
 
 interface Part {
@@ -115,7 +116,7 @@ export function openCodeConfig(options: TurnOptions, instructionsFile: string): 
     autoupdate: false,
     share: 'disabled',
     instructions: [instructionsFile],
-    permission: openCodePermissions(options.permissionMode, options.servers),
+    permission: openCodePermissions(options.permissionMode, options.servers, options.skillsDir ?? null),
   };
   if (options.tools) {
     config.mcp = {

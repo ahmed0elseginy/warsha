@@ -258,6 +258,18 @@ task title or a chat message to the lead, `[demo:ask]` makes an agent ask a ques
 - In the app: a 1,000 token cap, a demo agent stopped after one turn, the card, the red
   meter and the badge, then released. Desktop, phone width and Arabic.
 
+**Tried with real engines** (Claude Code 2.1.345 and OpenCode 1.18.32, on Linux with bwrap):
+an agent asked "Is the blue mug in stock?" read the project skill, called the stand-in shop
+server's `stock_level` tool and answered as the skill says. Claude Code in Supervised asked before
+the tool call; OpenCode in Auto called it without asking. In both, the tool server ran in the
+turn's sandbox: it found `~/.ssh` empty (5 entries outside) and could not write the project.
+
+The trial found two faults, fixed: in Supervised, Claude Code asked the owner before reading its
+own skill file on every turn, and OpenCode, which refuses every folder outside the task's, could
+not read its skills at all. The turn now carries the skills folder (`skillsDir`), which Claude Code
+may read without asking (`--allowedTools Read(//<folder>/**)`) and OpenCode may read
+(`external_directory` allows that folder only).
+
 **Limits, said plainly**
 
 - Linux only. On macOS and Windows agents run as the user, and the app says so.
@@ -885,8 +897,8 @@ the task's copy, and written into a folder a sandboxed turn could write.
 
 **Limits, said plainly**
 
-- No real engine has run with a tool server yet: Claude Code, Codex and OpenCode were checked
-  through their command lines and config only, as with OpenCode and the warsha tools before.
+- Codex has not run with a skill or a tool server (it is not installed here); it was checked
+  through its command line only.
 - Codex runs without Warsha's sandbox, so a local server runs as the person for Codex agents,
   and Codex uses its tools without asking.
 - A local server in the sandbox sees `/tmp` as an empty folder, so a server whose files sit in

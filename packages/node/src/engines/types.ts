@@ -60,6 +60,11 @@ export interface TurnOptions {
    * remote one is an address on the node, reached with the same token as `tools`.
    */
   servers?: ExtraServer[];
+  /**
+   * The folder the node wrote this agent's skills into, when it has any. The agent may read it
+   * without asking: the owner chose what is in it, and the turn cannot write it.
+   */
+  skillsDir?: string | null;
   /** Set when the node confines this turn. The adapter must start its process through it. */
   sandbox: SandboxPolicy | null;
 }

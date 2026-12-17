@@ -109,6 +109,8 @@ export function claudeArgs(options: TurnOptions, mcpConfigFile: string | null): 
     // Nobody can be asked, so anything that would ask is refused.
     args.push('--permission-prompts', 'none');
   }
+  // Its skills are read without asking: a `//` rule is an absolute path to Claude Code.
+  if (options.skillsDir && options.permissionMode !== 'full-access') args.push('--allowedTools', `Read(/${options.skillsDir}/**)`);
   if (options.model) args.push('--model', options.model);
   if (options.resumeRef) args.push('--resume', options.resumeRef);
   return args;
