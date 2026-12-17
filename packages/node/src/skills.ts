@@ -48,15 +48,20 @@ export interface ProjectSkill extends ParsedSkill {
 
 /** Reads one regular file, never through a link, up to `max` bytes. */
 function readPlain(path: string, max: number): { text: string; truncated: boolean } | null {
+  // Windows has no O_NOFOLLOW, so the path is checked with lstat first, and the file opened is
+  // checked to be the one lstat saw, so a link swapped in between is not read either.
+  let seen: ReturnType<typeof lstatSync>;
   let fd: number;
   try {
+    seen = lstatSync(path);
+    if (!seen.isFile()) return null;
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   } catch {
     return null;
   }
   try {
     const found = fstatSync(fd);
-    if (!found.isFile()) return null;
+    if (!found.isFile() || found.dev !== seen.dev || found.ino !== seen.ino) return null;
     const length = Math.min(found.size, max);
     const buffer = Buffer.alloc(length);
     const got = readSync(fd, buffer, 0, length, 0);

@@ -76,7 +76,7 @@ export function maskCommand(argv: string[]): { shown: string[]; secrets: string[
   // The program, then its leading bare flags, then one name; everything after is masked.
   let stage: 'flags' | 'rest' = 'flags';
   const shown = argv.map((arg, index) => {
-    if (index === 0) return /^[A-Za-z0-9@._/+-]+$/.test(arg) ? arg : hide(arg);
+    if (index === 0) return /^[A-Za-z0-9@._/\\:+-]+$/.test(arg) ? arg : hide(arg);
     if (stage === 'flags' && BARE_FLAGS.has(arg)) return arg;
     if (stage === 'flags') {
       stage = 'rest';
