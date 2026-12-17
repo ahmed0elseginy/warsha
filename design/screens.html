@@ -174,7 +174,7 @@ section.sc>p{max-width:72ch;color:var(--text-2)}
 </div>
 <script>
 /* ---------- helpers ---------- */
-const I={search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',chat:'<path d="M2.5 3h8v5.5H6L4 10.2V8.5H2.5z"/><path d="M12 6h1.5v5.5H12v1.7L10 11.5H7.5"/>',home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>',agents:'<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.4M10.5 4.2a2 2 0 0 1 0 3.6M12 10c1.1.5 1.7 1.5 2 3"/>',ask:'<path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z"/>',book:'<rect x="2.5" y="3" width="4.5" height="10"/><rect x="9" y="3" width="4.5" height="10"/>',floor:'<path d="M8 2 14 5v6l-6 3-6-3V5z"/><path d="M2 5l6 3 6-3M8 8v6"/>',tasks:'<rect x="2" y="3" width="3.5" height="10"/><rect x="6.3" y="3" width="3.5" height="6"/><rect x="10.5" y="3" width="3.5" height="8"/>',review:'<path d="M3 13V6h10v7M2 6h12M5.5 9.5l1.8 1.8 3.2-3.5"/>',globe:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',gauge:'<path d="M2.5 12a6 6 0 1 1 11 0M8 10l3-4"/>',dev:'<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4"/>',gear:'<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',more:'<circle cx="3.5" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12.5" cy="8" r="1"/>',lock:'<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',branch:'<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 1.5-7 4"/>',shield:'<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/>',down:'<path d="m4 6 4 4 4-4"/>',send:'<path d="M2.5 8 13.5 3 10 13.5 8 9z"/>',bolt:'<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/>',key:'<circle cx="5" cy="8" r="2.5"/><path d="M7.5 8H14M11.5 8v2.5M13.5 8v2"/>',wifi:'<path d="M2 6.5a9 9 0 0 1 12 0M4.2 9a6 6 0 0 1 7.6 0M8 12h.01M2 2l12 12"/>'};
+const I={search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',chat:'<path d="M2.5 3h8v5.5H6L4 10.2V8.5H2.5z"/><path d="M12 6h1.5v5.5H12v1.7L10 11.5H7.5"/>',home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>',agents:'<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.4M10.5 4.2a2 2 0 0 1 0 3.6M12 10c1.1.5 1.7 1.5 2 3"/>',ask:'<path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z"/>',book:'<rect x="2.5" y="3" width="4.5" height="10"/><rect x="9" y="3" width="4.5" height="10"/>',floor:'<path d="M8 2 14 5v6l-6 3-6-3V5z"/><path d="M2 5l6 3 6-3M8 8v6"/>',tasks:'<rect x="2" y="3" width="3.5" height="10"/><rect x="6.3" y="3" width="3.5" height="6"/><rect x="10.5" y="3" width="3.5" height="8"/>',review:'<path d="M3 13V6h10v7M2 6h12M5.5 9.5l1.8 1.8 3.2-3.5"/>',globe:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',gauge:'<path d="M2.5 12a6 6 0 1 1 11 0M8 10l3-4"/>',dev:'<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4"/>',gear:'<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',more:'<circle cx="3.5" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12.5" cy="8" r="1"/>',lock:'<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',branch:'<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 1.5-7 4"/>',shield:'<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/>',down:'<path d="m4 6 4 4 4-4"/>',send:'<path d="M2.5 8 13.5 3 10 13.5 8 9z"/>',bolt:'<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/>',key:'<circle cx="5" cy="8" r="2.5"/><path d="M7.5 8H14M11.5 8v2.5M13.5 8v2"/>',file:'<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>',folder:'<path d="M2 4h4l1.5 1.5H14V13H2z"/>',plug:'<path d="M6 2v3M10 2v3M4.5 5h7v3a3.5 3.5 0 0 1-7 0zM8 11.5V14"/>',wifi:'<path d="M2 6.5a9 9 0 0 1 12 0M4.2 9a6 6 0 0 1 7.6 0M8 12h.01M2 2l12 12"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 16 16">${I[n]}</svg>`;
 const scr=s=>`<span class="scr ${s||''}"></span>`;
 const C={lead:'#E9B43C',planner:'#E8A15C',backend:'#5B8DEF',frontend:'#E56B9A',tests:'#4FB286',docs:'#9A7BE0'};
@@ -189,10 +189,10 @@ function botSvg(c,st='working',head=0){const INK='stroke="#1A1320" stroke-linejo
  return `<svg viewBox="14 22 72 76">${o}</svg>`;}
 const bot=(role,st,head,lg)=>`<span class="bot${lg?' lg':''}">${botSvg(C[role],st,head)}</span>`;
 const mini=role=>`<span class="mini" style="background:${C[role]}"></span>`;
-const NAV=[['floor','Home','home'],['chat','Chat','chat','4'],['agents','Agents','agents','5'],['tasks','Tasks','tasks','12'],['review','Review','review','3!'],['ask','Questions','ask','2!'],['previews','Previews','globe','1'],['usage','Usage','gauge'],['memory','Memory','book'],['triggers','Triggers','bolt','3']];
+const NAV=[['floor','Home','home'],['chat','Chat','chat','4'],['agents','Agents','agents','5'],['tasks','Tasks','tasks','12'],['review','Review','review','3!'],['ask','Questions','ask','2!'],['previews','Previews','globe','1'],['files','Files','file'],['usage','Usage','gauge'],['memory','Memory','book'],['triggers','Triggers','bolt','3']];
 const TABS=[NAV[0],NAV[1],NAV[3],NAV[4]];
 const CREW=[['Uqab','Lead','working'],['Naml','Backend','working'],['Ankabut','Frontend','waiting'],['Saluqi','Tests','working'],['Fil','Docs','']];
-const BACK={Naml:'Agents','Add an agent':'Agents',Review:'Review',Memory:'Memory',Settings:'Settings',Webhook:'Triggers','Add a trigger':'Triggers','Connect a service':'Settings'};
+const BACK={Naml:'Agents','Add an agent':'Agents',Review:'Review',Memory:'Memory',Settings:'Settings',Webhook:'Triggers','Add a trigger':'Triggers','Connect a service':'Settings','Skills and tools':'Settings','Add a tool server':'Settings'};
 function shell(active,title,body,end='',who=''){
  const onTab=TABS.some(n=>n[0]===active);
  const a=n=>`<a class="${n[0]===active?'on':''}">${ic(n[2])}${n[1]}${n[3]?(n[3].endsWith('!')?`<span class="count">${n[3][0]}</span>`:`<span class="num">${n[3]}</span>`):''}</a>`;
@@ -445,6 +445,55 @@ shell('settings','Connect a service',`<div class="g one" style="grid-template-co
   <div class="hd"><button class="btn primary">Save</button><button class="btn">Cancel</button></div></div>
  <div class="pn"><header>Agents who may use it<span class="num">2 of 5</span></header>${ag('Uqab','lead',1)}${ag('Naml','backend',1)}${ag('Ankabut','frontend',0)}${ag('Saluqi','tests',0)}${ag('Fil','docs',0)}</div></div>`),
 [['Three to start','GitHub, Linear, and any other HTTPS API with a key. More services are added as templates.'],['Tested first','Test calls the service with the key before anything is kept.'],['Default none','Every switch starts off. Each agent you allow shows the service on its own page.'],['On a phone','The agents list moves under the form.']]);
+
+/* ---------- 7c2. files, skills and tools (stage 14, proposed) ---------- */
+const fr=(d,i,n,mark='',role='',on)=>`<div class="li"${on?' aria-current="true"':''} style="min-height:32px;padding-inline-start:${12+d*16}px">${ic(i)}<span class="grow mono" style="font-size:13px">${n}</span>${role?mini(role):''}${mark?`<span class="tag">${mark}</span>`:''}</div>`;
+const tree=`<div class="pn"><header><span class="scope">${kind('main')}${kind('API-14 · Naml',1)}</span></header>
+  ${fr(0,'folder','src')}${fr(1,'folder','session')}${fr(2,'file','store.ts','Changed','backend',1)}${fr(2,'file','expire.ts','New','backend')}${fr(2,'file','types.ts')}
+  ${fr(1,'folder','routes')}${fr(0,'folder','migrations')}${fr(1,'file','0008_sessions.sql','New','backend')}
+  ${fr(0,'file','package.json')}${fr(0,'file','README.md')}${fr(0,'lock','.env','Hidden')}</div>`;
+const cl=(n,t,k='')=>`<div class="${k}"><span class="num" style="display:inline-block;width:32px;text-align:end;margin-inline-end:16px;opacity:.6">${n}</span>${t}</div>`;
+const code=`<div class="diff"><header>src/session/store.ts <span class="plus">5 lines changed</span></header>
+ ${cl(16,'import { revoke } from "./expire"')}${cl(17,'')}${cl(18,'export async function expire(now: Date) {')}${cl(19,'  const rows = await db.select().from(sessions)')}
+ ${cl(20,'    .where(lt(sessions.expiresAt, now))','a')}${cl(21,'    .limit(BATCH)','a')}${cl(22,'  for (const row of rows) {')}${cl(23,"    await revoke(row.id, 'expired')",'a')}${cl(24,'  }')}${cl(25,'  return rows.length','a')}${cl(26,'}')}</div>`;
+screen('files','Files','Proposed for stage 14. The files of this project as they are on main, or as a task\'s own copy has them now. For reading: agents change files, and you change them through a task or in your own editor.',
+shell('files','Files',`<div class="g one h100" style="grid-template-columns:300px minmax(0,1fr);grid-template-rows:minmax(0,1fr)">
+ <div class="g dsk" style="align-content:start"><span class="field" style="color:var(--muted)">${ic('search')}Find a file</span>${tree}</div>
+ <div class="g" style="align-content:start">
+  <div class="hd"><div><div class="mono" style="font:500 15px/22px var(--f-mono)">src/session/store.ts</div><div class="note">In the copy of API-14 · changed by Naml at 09:41 · TypeScript, 64 lines</div></div><span class="end dsk"><button class="btn sm">Show the change</button><button class="btn sm">Copy path</button></span></div>
+  ${code}
+  <div class="note">Marked lines differ from main. Show the change opens them in Review, with the rest of the task.</div>
+  <div class="hd mob"><button class="btn">Show the change</button><button class="btn">Copy path</button></div></div></div>`),
+[['Two places','The project on main, or the copy one task works in. Files the task changed carry the agent\'s colour and say Changed or New.'],['Read only','Nothing on this screen writes to the folder, so it can never race an agent.'],['Hidden stays hidden','Files the sandbox hides from agents, such as .env and keys, are listed but never opened here or sent to another device.'],['On a phone','The tree comes first. A file opens full width and long lines wrap.']],
+shell('files','Files',`<div class="g" style="align-content:start">${tree}</div>`));
+
+const sk=(t,sub,on,c)=>`<div class="li"${on?' aria-current="true"':''}><span class="grow">${t}<span class="sub">${sub}</span></span>${c?`<span class="num">${c}</span>`:''}</div>`;
+const skillList=`<div class="pn"><header>Skills<span class="num">3</span></header>${sk('Write a migration','In this project · .warsha/skills/migration',1,'2 agents')}${sk('Release notes','Yours, on this device',0,'1 agent')}${sk('Review a pull request','Yours, on this device',0,'')}</div>
+  <div class="pn"><header>Tool servers<span class="num">2</span></header>${sk('Postgres, read only','Runs on this device · inside the sandbox',0,'1 agent')}${sk('Figma','Remote address · key sealed',0,'')}</div>`;
+screen('skills','Skills and tools','Proposed for stage 14. From Settings. A skill is a folder of instructions an agent loads when a task needs it. A tool server gives agents new tools. Neither reaches an agent until you allow it here.',
+shell('settings','Skills and tools',`<div class="g one h100" style="grid-template-columns:300px minmax(0,1fr);grid-template-rows:minmax(0,1fr)">
+ <div class="g dsk" style="align-content:start">${skillList}</div>
+ <div class="g" style="align-content:start">
+  <div class="hd"><div><div style="font:500 16px/22px var(--f-ui)">Write a migration</div><div class="note">Skill · in this project at <span class="mono">.warsha/skills/migration</span> · changed in API-12</div></div><span class="end dsk"><button class="btn sm">Open the folder</button><button class="btn sm danger">Remove</button></span></div>
+  <div class="card mem">Write migrations with pnpm db:generate, never by hand.
+Keep the old column until the release after next, and add a task to drop it.
+Run pnpm db:migrate on a copy of the seed data before you finish.</div>
+  <div class="pn"><header>Agents who get it<span class="num">2 of 5</span></header>${ag('Uqab','lead',0)}${ag('Naml','backend',1)}${ag('Ankabut','frontend',0)}${ag('Saluqi','tests',1)}${ag('Fil','docs',0)}</div>
+  <div class="note">Claude Code, Codex and OpenCode each load skills in their own way; every agent above gets this one, whichever engine it uses.</div>
+  <div class="hd mob"><button class="btn">Open the folder</button><button class="btn danger">Remove</button></div></div></div>`,`<button class="btn sm">Add a skill</button><button class="btn sm primary">Add a tool server</button>`),
+[['One list, two kinds','Skills are instructions; tool servers are programs. Both are shown with where they live and how many agents use them.'],['Default none','Every switch starts off, as with services. An agent\'s own page lists what it was given.'],['Project or yours','A skill in the project\'s folder travels with the code. One of yours stays on this device.'],['On a phone','The list comes first. An item opens full width with its switches under it.']],
+shell('settings','Skills and tools',`<div class="g" style="align-content:start">${skillList}</div>`,`<button class="btn sm primary">Add</button>`));
+
+screen('toolserver','Add a tool server','Proposed for stage 14. Opened from Skills and tools. Tested before it is kept, and given to no agent until you choose.',
+shell('settings','Add a tool server',`<div class="g one" style="grid-template-columns:minmax(0,1fr) 300px;align-items:start;max-width:960px">
+ <div class="g"><label class="lab">Kind<span class="scope">${kind('Runs on this device',1)}${kind('Remote address')}</span></label>
+  <label class="lab">Name<div class="inp">Postgres, read only</div></label>
+  <label class="lab">Command<div class="inp mono">npx -y @modelcontextprotocol/server-postgres postgres://localhost/shop_dev</div></label>
+  <div class="note">It starts once per agent turn, inside that agent's sandbox: it sees the task's folder and the network, and none of your keys. Without a sandbox on this device it runs as you, and this page says so.</div>
+  <div class="hd"><button class="btn">Test</button><span class="chip">${scr('done')}Works · 2 tools: query, list_tables</span></div>
+  <div class="hd"><button class="btn primary">Save</button><button class="btn">Cancel</button></div></div>
+ <div class="pn"><header>Agents who may use it<span class="num">1 of 5</span></header>${ag('Uqab','lead',0)}${ag('Naml','backend',1)}${ag('Ankabut','frontend',0)}${ag('Saluqi','tests',0)}${ag('Fil','docs',0)}</div></div>`),
+[['Two kinds','A command this device runs, or the address of a remote server. A remote key is sealed like a service key.'],['Tested first','Test starts it and lists the tools it offers before anything is kept.'],['Confined','A local server runs inside the agent\'s sandbox, never beside it with more rights.'],['On a phone','The agents list moves under the form.']]);
 
 /* ---------- 7d. desktop app (stage 12, proposed) ---------- */
 /* the desktop backdrop the tray menu opens on: a quiet stand-in for the system's own bar */
