@@ -171,7 +171,7 @@ export const en = {
     last: 'last {{count}}',
     not_yet: 'It has not been due yet.',
     none: 'No triggers yet',
-    none_note: 'A schedule sends a message to one agent at the times you choose, such as every weekday at 08:00. A webhook does it when a service such as GitHub sends an event. Slack comes next.',
+    none_note: 'A schedule sends a message to one agent at the times you choose, such as every weekday at 08:00. A webhook does it when a service such as GitHub sends an event.',
     how: 'A trigger does not start while its run before is still going, or while its agent is stopped. Each of those is recorded here.',
     gone: 'This trigger was removed.',
     every_once: 'Once on {{date}} at {{time}}',

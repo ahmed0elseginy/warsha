@@ -395,7 +395,7 @@ export function Triggers() {
   );
 }
 
-/** Add a trigger, or edit one. The kind is a schedule until webhooks and Slack are built. */
+/** Add a trigger, or edit one. */
 export function TriggerForm() {
   const { t } = useTranslation();
   const { id, state } = useProject();

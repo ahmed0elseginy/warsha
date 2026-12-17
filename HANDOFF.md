@@ -35,6 +35,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-14 | The screens built without a mock-up in stages 8 to 10, and the desktop app's Choose folder button, are approved as built (the owner saw them in the running app) | Owner |
 | 2026-12-14 | Mobile app: Android first, the iPhone waits for a paid Apple account. The APK is given out on GitHub Releases, signed with a key the owner makes; no Play Store for now. Notices while the app is closed come through UnifiedPush, with no Google service. The five app screens were approved from their mock-ups | Owner |
 | 2026-12-14 | The Android app opens the web app from the computer, as the desktop app does, instead of carrying its own copy | Owner left the choice to the designer |
+| 2026-12-17 | Slack is taken out of the plan: the owner does not use it. Stage 11 is done with three pieces | Owner |
 
 ## 3. Rules the owner set
 
@@ -503,7 +504,8 @@ Chat; Run now was recorded as "Run by you", and a second Run now while it ran wa
   can move the key into the system keyring.
 - The relay secret from stage 9 is still a private event in `node.db`; it can move into the
   sealed store later.
-- The Kind choice of the mock-up (webhook, Slack channel) appears when those pieces land.
+- The Kind choice of the mock-up (webhook) appears when that piece lands. Slack was taken
+  out of the plan on 2026-12-17.
 
 ## 14. Stage 11, piece 2 (2026-12-13): services through the broker
 
@@ -563,7 +565,7 @@ the repository"; Ankabut answered the issue, named that line, ignored it and cha
 - A service that sends exactly the same body twice for two real events gets the second one
   treated as a replay.
 - Only the `X-Hub-Signature-256` scheme is read. Services that sign another way (Stripe,
-  Slack's own webhooks) cannot be connected yet.
+  for example) cannot be connected yet.
 - A delivery waiting for the owner does not send a push notice yet; it shows on the webhook's
   page.
 - The address needs the relay to be connected. Without a relay there is no address.
@@ -576,7 +578,8 @@ The desktop app is the web app in a window, plus what a browser cannot do. The o
 the mock-ups (`design/screens.html`, section `desktop`) and these choices: installers are
 unsigned for now, because no developer accounts can be bought yet; updates will come from the
 repository's GitHub Releases; closing the window keeps Warsha running in the tray; starting at
-login is a switch, off at first. Slack (stage 11, piece 4) is put off.
+login is a switch, off at first. Slack (stage 11, piece 4) was put off, then taken out of
+the plan on 2026-12-17.
 
 | Part | What it does | Where |
 |---|---|---|

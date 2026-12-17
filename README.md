@@ -180,9 +180,9 @@ and is tested on Linux, macOS and Windows.
 | 1–7 | Foundation, engines, Git isolation, messaging, web app with the factory floor, guard rails | Done |
 | 8–9 | Same-network access, relay and many devices | Done |
 | 10 | Memory | Done |
-| 11 | Triggers and integrations | Done, Slack is postponed |
+| 11 | Triggers and integrations | Done |
 | 12 | Desktop app, installers and updates | Done, unsigned for now |
-| 13 | Mobile app | Android is built, not released yet. iPhone waits |
+| 13 | Mobile app | Android released in 0.1.1. iPhone waits |
 | 14 | Extras: files view, skills, more engines, voice, teams | Planned |
 
 [HANDOFF.md](HANDOFF.md) records every decision and lists what each stage does and its limits.

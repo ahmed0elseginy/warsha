@@ -446,7 +446,7 @@ Known costs, and the answer to each:
 | Floors as separate processes | Only exist because services are process-global |
 | `mempalace` dependency | External Python process per query, three vendor-bug workarounds |
 | Tunnelmole with patched internals | URL changes on every start and about every 12 hours |
-| Three Slack transports | Keep Socket Mode; add Events API only if the tunnel story is solved |
+| Slack, all three transports | The owner does not use Slack (2026-12-17) |
 | Second editor (CodeMirror) | Its host screen is never mounted |
 | Editing the user's real CLI config | Use per-agent homes for every engine that allows it |
 | Unused dependencies | `libsodium-wrappers` and `localtunnel` are reported unused (grep only; confirm) |
@@ -504,7 +504,7 @@ something that runs and is tested.
    previews and share links from anywhere, agent browser view.
 10. **Memory.** Notes, search, archive, markdown export.
 11. **Triggers and integrations.** Scheduler, sealed store, broker with grants, webhooks
-    (which can now use the relay for a stable address), Slack.
+    (which can now use the relay for a stable address).
 12. **Desktop shell.** Installers, signing, auto-update, tray, node auto-start.
 13. **Mobile app.** Uses the same client runtime package as the web app.
 14. **Extras.** Files view, skills and MCP catalog, more engines, voice, more locales,

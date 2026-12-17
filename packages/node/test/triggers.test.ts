@@ -163,19 +163,19 @@ describe('sealed store (stage 11)', () => {
   it('never makes a new key over values the old one sealed', () => {
     const dir = tempDir();
     const first = open(dir);
-    first.set('slack:app', 'slack', 'xapp-1-secret');
+    first.set('service:example', 'https://api.example.com', 'token-1-secret');
     first.close();
     const keyPath = join(dir, 'keys', 'store.key');
     unlinkSync(keyPath);
     const second = open(dir);
     expect(second.state.state).toBe('lost');
     expect(existsSync(keyPath)).toBe(false);
-    expect(() => second.set('slack:app', 'slack', 'x')).toThrow(/missing/);
-    expect(second.has('slack:app')).toBe(true);
+    expect(() => second.set('service:example', 'https://api.example.com', 'x')).toThrow(/missing/);
+    expect(second.has('service:example')).toBe(true);
     second.clearLost();
     expect(second.state.state).toBe('ok');
-    expect(second.has('slack:app')).toBe(false);
-    second.set('slack:app', 'slack', 'xapp-new');
-    expect(second.open('slack:app', 'slack')).toBe('xapp-new');
+    expect(second.has('service:example')).toBe(false);
+    second.set('service:example', 'https://api.example.com', 'token-new');
+    expect(second.open('service:example', 'https://api.example.com')).toBe('token-new');
   });
 });
