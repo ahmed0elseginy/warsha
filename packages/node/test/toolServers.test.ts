@@ -105,7 +105,7 @@ describe('tool servers (stage 14)', () => {
     expect(w.runtime['turnServers'](naml, 'http://127.0.0.1:1/mcp')[0]?.server).toMatchObject({ kind: 'local', args: ['-e', source, 'postgres://shop:hunter22@localhost/shop'] });
 
     // What a failing server prints goes to every device, so its secrets are taken out.
-    const loud = w.run({ type: 'toolserver.add', payload: { kind: 'local', label: 'Loud', command: `${process.execPath} -e 'console.error("cannot connect to " + process.argv[1]); process.exit(1)' postgres://shop:hunter22@db/shop` } });
+    const loud = w.run({ type: 'toolserver.add', payload: { kind: 'local', label: 'Loud', command: joinCommand([process.execPath, '-e', 'console.error("cannot connect to " + process.argv[1]); process.exit(1)', 'postgres://shop:hunter22@db/shop']) } });
     const tested = await w.node.core.query(operator, 'toolserver.test', { serverId: loud.serverId });
     expect(JSON.stringify(tested)).not.toContain('hunter22');
     expect(JSON.stringify(tested)).toContain('cannot connect to •••');
