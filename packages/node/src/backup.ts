@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
 import { acquireLock } from './lock.js';
@@ -15,7 +15,8 @@ import { openProjectStore } from './store/projectStore.js';
 export const BackupInfo = z.object({
   format: z.literal('warsha-project-backup'),
   version: z.literal(1),
-  projectId: z.string().min(1),
+  // The id names a file in the node's data folder, so only the form the node itself makes is accepted.
+  projectId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
   name: z.string().min(1),
   path: z.string().min(1),
   createdAt: z.string(),
@@ -87,6 +88,40 @@ export function readBackup(file: string): BackupInfo {
   }
 }
 
+/** Refuses a log that holds more than a Warsha project log does. */
+function checkLog(db: Database.Database, projectId: string): void {
+  const extra = db.prepare("SELECT name FROM sqlite_master WHERE type IN ('trigger', 'view')").all();
+  if (extra.length > 0) throw new Error('The backup holds database triggers or views. A Warsha backup has none.');
+  const other = db.prepare('SELECT COUNT(*) AS n FROM events WHERE project_id IS NOT ? ').get(projectId) as { n: number };
+  if (other.n > 0) throw new Error('The backup holds events of another project.');
+}
+
+const TASK_KEY = /^[A-Za-z0-9]{1,20}-[0-9]{1,9}$/;
+
+/**
+ * A task's copy was a folder on the machine the backup came from. Each one is pointed at the
+ * place this node keeps that task's copy, or at the project folder when the task had no
+ * branch, so no path from the file is ever used as a folder an agent may write.
+ */
+function pointWorkspacesHere(db: Database.Database, dataDir: string, projectId: string, projectPath: string): void {
+  const keys = new Map<string, string>();
+  for (const row of db.prepare("SELECT payload FROM events WHERE type = 'task.created'").all() as { payload: string }[]) {
+    const payload = JSON.parse(row.payload) as { taskId?: unknown; key?: unknown };
+    if (typeof payload.taskId !== 'string' || typeof payload.key !== 'string' || !TASK_KEY.test(payload.key)) {
+      throw new Error('The backup holds a task this node cannot read.');
+    }
+    keys.set(payload.taskId, payload.key);
+  }
+  const update = db.prepare('UPDATE events SET payload = ? WHERE seq = ?');
+  for (const row of db.prepare("SELECT seq, payload FROM events WHERE type = 'task.workspace_ready'").all() as { seq: number; payload: string }[]) {
+    const payload = JSON.parse(row.payload) as { taskId?: unknown; branch?: unknown; path?: unknown };
+    const key = typeof payload.taskId === 'string' ? keys.get(payload.taskId) : undefined;
+    if (!key) throw new Error('The backup holds a task copy of no known task.');
+    payload.path = payload.branch === null ? projectPath : join(files.worktreesDir(dataDir), projectId, key);
+    update.run(JSON.stringify(payload), row.seq);
+  }
+}
+
 export interface RestoreOptions {
   /** The project's folder on this machine. It may differ from where the backup was made. */
   path: string;
@@ -121,6 +156,8 @@ export function restoreProject(dataDir: string, file: string, options: RestoreOp
       if (inUse) throw new Error(`That folder is already the project "${inUse.name}".`);
 
       const target = files.projectDb(dataDir, info.projectId);
+      const inside = relative(files.projectsDir(dataDir), target);
+      if (inside.startsWith('..') || isAbsolute(inside)) throw new Error('The backup names a project id this node cannot use.');
       if (existsSync(target)) throw new Error(`${target} is already there but belongs to no project. Move it away, then try again.`);
       const staging = `${target}.restoring`;
       rmSync(staging, { force: true });
@@ -129,7 +166,12 @@ export function restoreProject(dataDir: string, file: string, options: RestoreOp
         const db = new Database(staging);
         try {
           db.transaction(() => {
+            checkLog(db, info.projectId);
             db.prepare('DELETE FROM meta WHERE key = ?').run(META_KEY);
+            // Work the old node had queued, and its record of answered commands, are not this node's to replay.
+            db.prepare('DELETE FROM outbox').run();
+            db.prepare('DELETE FROM receipts').run();
+            pointWorkspacesHere(db, dataDir, info.projectId, path);
             db.prepare("UPDATE meta SET value = ? WHERE key = 'owner_id'").run(nodeStore.ownerId);
             for (const table of ['events', 'receipts', 'outbox']) db.prepare(`UPDATE ${table} SET owner_id = ?`).run(nodeStore.ownerId);
           })();

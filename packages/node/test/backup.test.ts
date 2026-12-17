@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync } from 'node:fs';
+import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { backupProject, readBackup, restoreProject } from '../src/backup.js';
@@ -11,7 +12,7 @@ import { makeRepo, openWorkshop } from './workshop.js';
 describe('project backup', () => {
   it('backs up a running project and restores it on a node with another owner', async () => {
     const from = await openWorkshop({ staffed: true });
-    const task = from.run({ type: 'task.create', payload: { projectId: from.projectId, title: 'Fix the header' } });
+    const task = from.run({ type: 'task.create', payload: { projectId: from.projectId, title: 'Fix the header', start: true } });
     from.run({ type: 'note.add', payload: { projectId: from.projectId, title: 'Prices are in EGP', body: 'Always.' } });
     await from.settled();
 
@@ -41,6 +42,9 @@ describe('project backup', () => {
     expect(project).toMatchObject({ name: 'Shop again', path: moved, status: 'ready' });
     const state = node.core.runtime(from.projectId).state;
     expect(state.tasks.map((t) => t.key)).toEqual([task.key]);
+    // The task's copy was a folder on the first node. It now points where this node keeps it.
+    expect(from.state().tasks[0]?.workspace.path).toBe(join(from.node.core.dataDir, 'worktrees', from.projectId, task.key));
+    expect(state.tasks[0]?.workspace.path).toBe(join(dataDir, 'worktrees', from.projectId, task.key));
     expect(state.agents.map((a) => a.name)).toEqual(['Nahl', 'Naml', 'Saluqi', 'Fil']);
     expect(state.notes.map((n) => n.title)).toEqual(['Prices are in EGP']);
   });
@@ -60,5 +64,38 @@ describe('project backup', () => {
     // Its own id is still on this node.
     expect(() => restoreProject(dataDir, file, { path: makeRepo() })).toThrow(/already has the project/);
     await expect(backupProject(dataDir, 'no-such-project', join(tempDir(), 'x.warsha'))).rejects.toThrow(/no project/);
+  });
+
+  it('refuses a crafted backup: an id that leaves the data folder, a trigger, events of another project', async () => {
+    const dataDir = tempDir();
+    const shop = await openWorkshop({ dataDir });
+    const file = join(tempDir(), 'shop.warsha');
+    await backupProject(dataDir, shop.projectId, file);
+    await shop.node.stop();
+    const target = tempDir();
+
+    const crafted = (name: string, change: (db: Database.Database) => void): string => {
+      const copy = join(tempDir(), name);
+      copyFileSync(file, copy);
+      const db = new Database(copy);
+      change(db);
+      db.close();
+      return copy;
+    };
+    const badId = crafted('id.warsha', (db) => {
+      const info = JSON.parse((db.prepare("SELECT value FROM meta WHERE key = 'warsha_backup'").get() as { value: string }).value) as Record<string, unknown>;
+      db.prepare("UPDATE meta SET value = ? WHERE key = 'warsha_backup'").run(JSON.stringify({ ...info, projectId: '../../evil' }));
+    });
+    expect(() => readBackup(badId)).toThrow(/not a Warsha project backup/);
+
+    const fresh = tempDir();
+    const other = await openWorkshop({ dataDir: fresh });
+    await other.node.stop();
+    const trigger = crafted('trigger.warsha', (db) => db.exec('CREATE TRIGGER t AFTER INSERT ON events BEGIN SELECT 1; END'));
+    expect(() => restoreProject(fresh, trigger, { path: target })).toThrow(/triggers or views/);
+    const mixed = crafted('mixed.warsha', (db) => db.prepare("UPDATE events SET project_id = 'someone-else' WHERE seq = 1").run());
+    expect(() => restoreProject(fresh, mixed, { path: target })).toThrow(/another project/);
+    // Nothing was left behind by the refusals, so the real backup still goes in.
+    expect(restoreProject(fresh, file, { path: target }).projectId).toBe(shop.projectId);
   });
 });
