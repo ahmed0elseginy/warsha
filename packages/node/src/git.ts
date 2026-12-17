@@ -63,12 +63,16 @@ async function git(cwd: string, args: string[], options?: RunOptions): Promise<s
 }
 
 function real(path: string): string {
+  let found: string;
   try {
-    return realpathSync(path);
+    // The native call also expands Windows short names (RUNNER~1), as Git writes them out.
+    found = realpathSync.native(path);
   } catch {
     // The path does not exist; compare it as written.
-    return resolve(path);
+    found = resolve(path);
   }
+  // Windows paths ignore case, and Git writes them with either separator.
+  return process.platform === 'win32' ? resolve(found).toLowerCase() : found;
 }
 
 /**

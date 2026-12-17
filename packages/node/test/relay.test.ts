@@ -262,7 +262,8 @@ describe('previews through the relay', () => {
       req.end();
     });
 
-  it('opens a dev server for one device, and for whoever holds a share link until it is revoked', async () => {
+  // Finding dev servers is written for Linux and macOS; Windows lists none yet.
+  it.skipIf(process.platform === 'win32')('opens a dev server for one device, and for whoever holds a share link until it is revoked', async () => {
     const dev = createPlainServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY', 'set-cookie': 'theirs=1; Domain=localhost; Path=/', 'x-seen-cookie': req.headers.cookie ?? '' });
       res.end('<h1>Checkout</h1>');

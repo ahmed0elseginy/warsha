@@ -208,7 +208,8 @@ describe('the node, run by the desktop app', () => {
     // What a crash looks like from outside.
     const pid = Number(readFileSync(join(dataDir, 'node.lock'), 'utf8').match(/\d+/)?.[0]);
     process.kill(pid, 'SIGKILL');
-    expect(await ended).toBeNull();
+    // Killed by a signal there is no exit code; Windows has no signals and reports code 1.
+    expect(await ended).toBe(process.platform === 'win32' ? 1 : null);
     expect(node.running).toBe(false);
   }, 30_000);
 });

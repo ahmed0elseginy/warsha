@@ -264,13 +264,20 @@ export class EventStore<T extends EventType, S = null> {
     this.now = options.now ?? (() => new Date());
     this.projectId = options.projectId;
     this.db = new Database(file);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('synchronous = FULL');
-    this.db.pragma('foreign_keys = ON');
-    this.db.pragma('busy_timeout = 5000');
-    this.migrate();
-    this.ownerId = this.resolveOwner(options.ownerId);
-    this.state = this.loadState();
+    try {
+      this.db.pragma('journal_mode = WAL');
+      this.db.pragma('synchronous = FULL');
+      this.db.pragma('foreign_keys = ON');
+      this.db.pragma('busy_timeout = 5000');
+      this.migrate();
+      this.ownerId = this.resolveOwner(options.ownerId);
+      this.state = this.loadState();
+    } catch (error) {
+      // A database this build cannot use is let go, so the file is not held open (on Windows,
+      // locked) by a store nobody has.
+      this.db.close();
+      throw error;
+    }
   }
 
   fold(state: S, event: EventOf<T>): S {

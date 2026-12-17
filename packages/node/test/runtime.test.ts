@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ToolContext } from '../src/runtime.js';
@@ -249,6 +249,8 @@ describe('a worktree an agent has tampered with', () => {
     sh(evil, 'git', 'init', '--quiet', '--initial-branch=main');
     writeFileSync(join(evil, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\ntouch "${join(evil, 'ran')}"\n`, { mode: 0o755 });
     writeFileSync(join(evil, '.git', 'config'), `[core]\n\tfsmonitor = touch ${join(evil, 'ran')}\n`, { flag: 'a' });
+    // Git hides the .git file on Windows, and a hidden file cannot be opened for writing there.
+    rmSync(join(path, '.git'));
     writeFileSync(join(path, '.git'), `gitdir: ${join(evil, '.git')}\n`);
 
     w.run({ type: 'task.approve', payload: { projectId: w.projectId, taskId: t.id } });

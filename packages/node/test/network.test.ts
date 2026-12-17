@@ -1,5 +1,5 @@
 import { X509Certificate } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -40,7 +40,10 @@ describe('the node certificate authority', () => {
     expect(again.caFingerprint).toBe(first.caFingerprint);
     expect(again.cert).toBe(first.cert);
     expect(first.caFingerprint).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
-    for (const file of ['ca.key', 'server.key']) expect(statSync(join(dir, 'tls', file)).mode & 0o077, file).toBe(0);
+    // Windows has no permission bits; there the user's own profile folder keeps the keys private.
+    if (process.platform !== 'win32') {
+      for (const file of ['ca.key', 'server.key']) expect(statSync(join(dir, 'tls', file)).mode & 0o077, file).toBe(0);
+    }
 
     const ca = new X509Certificate(first.caPem);
     expect(ca.ca).toBe(true);
@@ -117,7 +120,10 @@ function fetchOn(secure: boolean, port: number, path: string, options: { ca?: st
 }
 
 async function lanNode(): Promise<{ node: RunningNode; operator: NodeClient }> {
-  const node = await startNode({ dataDir: tempDir(), port: 0, networkPort: 0, addresses: () => [] });
+  // A web app of its own, so the test does not depend on packages/web having been built.
+  const webDir = tempDir();
+  writeFileSync(join(webDir, 'index.html'), '<!doctype html><title>Warsha</title>');
+  const node = await startNode({ dataDir: tempDir(), port: 0, networkPort: 0, addresses: () => [], webDir });
   onCleanup(() => node.stop());
   const identity = readLocalIdentity(node.core.dataDir);
   if (!identity) throw new Error('no local identity');

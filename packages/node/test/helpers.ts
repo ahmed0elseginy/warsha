@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach } from 'vitest';
@@ -15,7 +15,9 @@ afterEach(async () => {
 });
 
 export function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'warsha-test-'));
+  // The real path: on macOS the temp folder is behind a link (/var is /private/var), and the
+  // node reports the resolved path of a project folder.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'warsha-test-')));
   onCleanup(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
