@@ -107,6 +107,13 @@ describe('teams', () => {
       const payload = type === 'trigger.pause' ? { projectId: shop.projectId, triggerId: 'any', paused: true } : { projectId: shop.projectId, triggerId: 'any' };
       expect(codeOf(as(shop, sara, { type, payload } as CommandInput)), type).toBe('owner_only');
     }
+    // Every trigger command but deciding on a waiting call, webhooks included.
+    const { projectDomainCommands } = await import('@warsha/contracts');
+    const blocked = (type: string) => shop.node.core.execute(sara, `t-${type}`, { type, payload: { projectId: shop.projectId } } as never);
+    for (const type of Object.keys(projectDomainCommands).filter((k) => k.startsWith('trigger.') && k !== 'trigger.delivery')) {
+      const receipt = blocked(type);
+      expect(receipt.status === 'rejected' ? receipt.error.code : 'accepted', type).toBe('owner_only');
+    }
     expect(await core.query(sara, 'trigger.secret', { projectId: shop.projectId, triggerId: 'any' })).toMatchObject({ ok: false });
 
     expect(core.subscribe(`project:${blogId}`, undefined, { snapshot: () => {}, event: () => {} }, sara)).toMatchObject({ ok: false, code: 'unknown_topic' });

@@ -167,9 +167,10 @@ const TEAM_NODE_COMMANDS = new Set<string>(['pairing.createCode', 'client.revoke
  * Project commands that stay the owner's even in a shared project. Guard rails hold the token
  * caps and the sandbox, which spend and protect the owner's computer. Triggers start work by
  * themselves, and a webhook's secret would let someone start it after they were removed.
- * Deciding on a webhook call that is waiting stays a Member's.
+ * Deciding on a webhook call that is waiting stays a Member's. Every other trigger command,
+ * including any added later, is the owner's.
  */
-const OWNER_PROJECT_COMMANDS = new Set<string>(['limits.set', 'trigger.add', 'trigger.edit', 'trigger.pause', 'trigger.remove', 'trigger.run']);
+const ownerProjectCommand = (type: string): boolean => type === 'limits.set' || (type.startsWith('trigger.') && type !== 'trigger.delivery');
 /** Project queries that stay the owner's: a webhook's secret. */
 const OWNER_PROJECT_QUERIES = new Set<string>(['trigger.secret']);
 /**
@@ -494,7 +495,7 @@ export class NodeCore {
       // A teammate reaches only their projects, and at node level only their own devices.
       if (def.target === 'project') {
         if (!person.projects.includes((command.payload as { projectId: string }).projectId)) return reject('project_not_found', 'There is no such project on this node.');
-        if (OWNER_PROJECT_COMMANDS.has(command.type)) return reject('owner_only', 'Only the owner of this computer may do that.');
+        if (ownerProjectCommand(command.type)) return reject('owner_only', 'Only the owner of this computer may do that.');
       } else if (!TEAM_NODE_COMMANDS.has(command.type)) {
         return reject('owner_only', 'Only the owner of this computer may do that.');
       }
