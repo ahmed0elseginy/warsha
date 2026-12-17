@@ -88,8 +88,9 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   approves or changes the screens that had no mock-up, and says what to change. The
   screens were approved as built on 2026-12-14; trying them on a real phone and relay is
   still open.
-- Stages 1 to 9 are committed on the local branch `build/stages-1-6`. Nothing is pushed, so
-  CI has never run. macOS and Windows are untested until it does.
+- CI passes on Linux, macOS and Windows since 2026-12-17 (commit `8617dae`), and builds the
+  Android app. The tests are the only thing run on macOS and Windows: nobody has used the
+  app on either by hand. On Windows no dev servers are listed, so that test is skipped there.
 
 **Before the first Android release**
 - The release key was made on 2026-12-17 (fingerprint in `packages/android/signing.sha256`).
