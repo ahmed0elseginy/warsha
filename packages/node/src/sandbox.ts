@@ -11,6 +11,11 @@ export interface SandboxPolicy {
   hidden: string[];
   /** Folders that must stay readable even when they sit under a hidden place, such as /tmp. */
   readable: string[];
+  /**
+   * Folders of the node's, inside its hidden data folder, that the turn may read and never
+   * write, such as the skills written for it. Bound after everything is hidden.
+   */
+  shown?: string[];
 }
 
 export interface SandboxInfo {
@@ -92,6 +97,10 @@ export function confine(command: string, args: string[], cwd: string, policy: Sa
   cover(`/run/user/${userInfo().uid}`);
   for (const name of SECRETS) cover(join(home, name));
   for (const path of policy.hidden) cover(resolve(path));
+  for (const path of policy.shown ?? []) {
+    const full = resolve(path);
+    if (existsSync(full)) out.push('--ro-bind', full, full);
+  }
   for (const path of policy.writable) {
     const full = resolve(path);
     if (existsSync(full)) out.push('--bind', full, full);

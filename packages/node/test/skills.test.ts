@@ -44,7 +44,7 @@ describe('skills (stage 14)', () => {
     expect(readProjectSkills(tempDir())).toEqual({ skills: [], problems: [] });
   });
 
-  it('gives an agent only the skills it was allowed, from its own folder', async () => {
+  it('gives an agent only the skills it was allowed, from the project folder', async () => {
     const w = await openWorkshop();
     skill(w.projectPath, 'migration', '---\nname: Write a migration\ndescription: When a table changes\n---\nKeep the old column.\n');
     skill(w.projectPath, 'other', 'Not given.\n');
@@ -61,10 +61,12 @@ describe('skills (stage 14)', () => {
     expect(w.node.core.nodeState().skillGrants).toHaveLength(2);
 
     const dir = tempDir();
-    const turnSkills = (agentId: string) => w.runtime['turnSkills'](agentId, w.projectPath, join(dir, agentId));
+    const turnSkills = (agentId: string) => w.runtime['turnSkills'](agentId, join(dir, agentId));
     const given = turnSkills(naml);
     expect(given.map((s) => s.name)).toEqual(['Write a migration', 'Release notes']);
-    expect(given[0]?.file).toBe(join(w.projectPath, '.warsha', 'skills', 'migration', 'SKILL.md'));
+    // Both are copies in the node's folder, not files an agent can write.
+    expect(given.every((s) => s.file.startsWith(join(dir, naml)))).toBe(true);
+    expect(readFileSync(given[0]?.file ?? '', 'utf8')).toContain('Keep the old column.');
     expect(readFileSync(given[1]?.file ?? '', 'utf8')).toContain('Group changes by who notices them.');
     expect(skillsBlock(given)).toMatch(/- Write a migration: When a table changes \(/);
     expect(turnSkills(fil)).toEqual([]);

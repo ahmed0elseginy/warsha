@@ -130,9 +130,10 @@ export interface TurnSkill {
 const slug = (name: string, index: number): string => `${String(index + 1).padStart(2, '0')}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'skill'}`;
 
 /**
- * Writes the owner's own skills for one turn into a folder the turn can read, replacing what
- * an earlier turn left there, and gives each its file. Each engine loads skills its own way;
- * this way every engine gets the same ones.
+ * Writes one turn's skills into a folder of the node's, replacing what an earlier turn left
+ * there, and gives each its file. The folder must be one the turn cannot write (the runtime
+ * shows it read-only inside the sandbox), so nothing can be swapped in while it is written.
+ * Each engine loads skills its own way; this way every engine gets the same ones.
  */
 export function writeTurnSkills(dir: string, skills: ParsedSkill[]): TurnSkill[] {
   rmSync(dir, { recursive: true, force: true });

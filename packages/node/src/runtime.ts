@@ -741,12 +741,14 @@ export class ProjectRuntime {
             writable: [...(task?.workspace.path ? [cwd] : []), workHome(home, true), ...adapter.statePaths(home)],
             hidden: [this.deps.dataDir, ...(adapter.hiddenPaths?.() ?? [])],
             readable: [this.deps.projectPath],
+            // Written by the node for this turn, outside anything the turn can write.
+            shown: [join(home, 'skills')],
           }
         : null;
     if (sandbox) realDir(workHome(realDir(home), true));
     let skills: TurnSkill[] = [];
     try {
-      skills = this.turnSkills(agent.id, cwd, join(workHome(realDir(home), sandbox !== null), 'skills'));
+      skills = this.turnSkills(agent.id, join(realDir(home), 'skills'));
     } catch (error) {
       this.deps.log(`Could not give ${agent.name} its skills: ${errorMessage(error)}`);
     }
@@ -914,19 +916,20 @@ export class ProjectRuntime {
   }
 
   /**
-   * The skills one agent gets this turn. A project skill is read from the folder the agent
-   * works in, so a task's copy uses its own version; the owner's own skills are written into
-   * the agent's folder for the turn.
+   * The skills one agent gets this turn, written into `dir`: a folder of the node's that a
+   * sandboxed turn can read and never write. A project skill is read from the project's own
+   * folder, never a task's copy, which agents write: an agent cannot change what the next
+   * agent is told to do.
    */
-  private turnSkills(agentId: string, cwd: string, dir: string): TurnSkill[] {
+  private turnSkills(agentId: string, dir: string): TurnSkill[] {
     const refs = this.deps.skills?.granted(agentId) ?? [];
     const fromProject = refs.filter((r) => r.startsWith('project:')).map((r) => r.slice('project:'.length));
-    const found = fromProject.length > 0 ? readProjectSkills(cwd).skills.filter((s) => fromProject.includes(s.folder)) : [];
+    const found = fromProject.length > 0 ? readProjectSkills(this.deps.projectPath).skills.filter((s) => fromProject.includes(s.folder)) : [];
     const mine = refs
       .filter((r) => r.startsWith('mine:'))
       .map((r) => this.deps.skills?.mine(r.slice('mine:'.length)) ?? null)
       .filter((s): s is ParsedSkill => s !== null);
-    return [...found.map((s) => ({ name: s.name, description: s.description, file: s.file })), ...writeTurnSkills(dir, mine)];
+    return writeTurnSkills(dir, [...found, ...mine]);
   }
 
   /** The skills in this project's folder, for the Skills and tools screen. */
