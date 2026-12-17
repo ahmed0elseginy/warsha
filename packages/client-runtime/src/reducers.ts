@@ -111,6 +111,30 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
       return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, check: { ok: event.payload.ok, detail: event.payload.detail, at: event.at } } : s)) };
     case 'service.used':
       return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, lastUsedAt: event.at } : s)) };
+    case 'toolserver.added': {
+      const { serverId, kind, label, command, url } = event.payload;
+      const toolServers = [...state.toolServers, { id: serverId, kind, label, command, url, hasKey: false, createdAt: event.at, check: null, grants: [] }];
+      return { ...state, toolServers: toolServers.sort((x, y) => x.label.localeCompare(y.label)) };
+    }
+    case 'toolserver.key_set':
+      return { ...state, toolServers: state.toolServers.map((s) => (s.id === event.payload.serverId ? { ...s, hasKey: true, check: null } : s)) };
+    case 'toolserver.removed':
+      return { ...state, toolServers: state.toolServers.filter((s) => s.id !== event.payload.serverId) };
+    case 'toolserver.granted': {
+      const { serverId, projectId, agentId, allowed } = event.payload;
+      return {
+        ...state,
+        toolServers: state.toolServers.map((s) => {
+          if (s.id !== serverId) return s;
+          const rest = s.grants.filter((g) => g.projectId !== projectId || g.agentId !== agentId);
+          return { ...s, grants: allowed ? [...rest, { projectId, agentId }] : rest };
+        }),
+      };
+    }
+    case 'toolserver.checked': {
+      const { serverId, ok, detail, tools } = event.payload;
+      return { ...state, toolServers: state.toolServers.map((s) => (s.id === serverId ? { ...s, check: { ok, detail, tools, at: event.at } } : s)) };
+    }
     case 'skill.added': {
       const { skillId, name, description, body } = event.payload;
       const skills = [...state.skills, { id: skillId, name, description, body, createdAt: event.at, updatedAt: event.at }];

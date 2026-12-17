@@ -9,6 +9,8 @@ import type {
   SkillGrant,
   SkillRef,
   SkillSummary,
+  ToolServerKind,
+  ToolServerSummary,
   ProjectStatus,
   ProjectSummary,
 } from '@warsha/contracts';
@@ -108,8 +110,28 @@ const spec: StoreSpec<NodeEventType> = {
       PRIMARY KEY (skill, project_id, agent_id)
     ) STRICT;
     `,
+    `
+    CREATE TABLE tool_servers (
+      id           TEXT PRIMARY KEY,
+      owner_id     TEXT NOT NULL,
+      kind         TEXT NOT NULL,
+      label        TEXT NOT NULL,
+      command_json TEXT NOT NULL,
+      url          TEXT,
+      created_at   TEXT NOT NULL,
+      key_set_at   TEXT,
+      check_json   TEXT
+    ) STRICT;
+
+    CREATE TABLE tool_server_grants (
+      server_id  TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      agent_id   TEXT NOT NULL,
+      PRIMARY KEY (server_id, project_id, agent_id)
+    ) STRICT;
+    `,
   ],
-  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants', 'skills', 'skill_grants'],
+  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants', 'skills', 'skill_grants', 'tool_servers', 'tool_server_grants'],
   // Projectors read time from the event, never from the clock, so a replay gives the same rows.
   projectors: {
     'project.registered': (db, e) => {
@@ -185,6 +207,26 @@ const spec: StoreSpec<NodeEventType> = {
     },
     'service.checked': (db, e) => {
       db.prepare('UPDATE services SET check_json = ? WHERE id = ?').run(JSON.stringify({ ok: e.payload.ok, detail: e.payload.detail, at: e.at }), e.payload.serviceId);
+    },
+    'toolserver.added': (db, e) => {
+      const p = e.payload;
+      db.prepare('INSERT INTO tool_servers (id, owner_id, kind, label, command_json, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(p.serverId, e.ownerId, p.kind, p.label, JSON.stringify(p.command), p.url, e.at);
+    },
+    'toolserver.key_set': (db, e) => {
+      db.prepare('UPDATE tool_servers SET key_set_at = ?, check_json = NULL WHERE id = ?').run(e.at, e.payload.serverId);
+    },
+    'toolserver.removed': (db, e) => {
+      db.prepare('DELETE FROM tool_servers WHERE id = ?').run(e.payload.serverId);
+      db.prepare('DELETE FROM tool_server_grants WHERE server_id = ?').run(e.payload.serverId);
+    },
+    'toolserver.granted': (db, e) => {
+      const p = e.payload;
+      if (p.allowed) db.prepare('INSERT OR IGNORE INTO tool_server_grants (server_id, project_id, agent_id) VALUES (?, ?, ?)').run(p.serverId, p.projectId, p.agentId);
+      else db.prepare('DELETE FROM tool_server_grants WHERE server_id = ? AND project_id = ? AND agent_id = ?').run(p.serverId, p.projectId, p.agentId);
+    },
+    'toolserver.checked': (db, e) => {
+      const p = e.payload;
+      db.prepare('UPDATE tool_servers SET check_json = ? WHERE id = ?').run(JSON.stringify({ ok: p.ok, detail: p.detail, tools: p.tools, at: e.at }), p.serverId);
     },
     'skill.added': (db, e) => {
       const p = e.payload;
@@ -423,4 +465,60 @@ export function listSkillGrants(db: Db): SkillGrant[] {
 export function grantedSkills(db: Db, projectId: string, agentId: string): SkillRef[] {
   const rows = db.prepare('SELECT skill FROM skill_grants WHERE project_id = ? AND agent_id = ? ORDER BY skill').all(projectId, agentId) as { skill: SkillRef }[];
   return rows.map((r) => r.skill);
+}
+
+interface ToolServerRow {
+  id: string;
+  kind: ToolServerKind;
+  label: string;
+  command_json: string;
+  url: string | null;
+  created_at: string;
+  key_set_at: string | null;
+  check_json: string | null;
+}
+
+/** A tool server as the node uses it. */
+export interface ToolServer {
+  id: string;
+  kind: ToolServerKind;
+  label: string;
+  command: string[];
+  url: string | null;
+  /** The tools it offered at its last test that worked. */
+  tools: string[];
+}
+
+const toServer = (r: ToolServerRow): ToolServer => {
+  const check = r.check_json ? (JSON.parse(r.check_json) as { ok: boolean; tools?: string[] }) : null;
+  return { id: r.id, kind: r.kind, label: r.label, command: JSON.parse(r.command_json) as string[], url: r.url, tools: check?.ok ? (check.tools ?? []) : [] };
+};
+
+export function listToolServers(db: Db, hasKey: (serverId: string) => boolean): ToolServerSummary[] {
+  const rows = db.prepare('SELECT * FROM tool_servers ORDER BY label COLLATE NOCASE, id').all() as ToolServerRow[];
+  const grants = db.prepare('SELECT server_id, project_id, agent_id FROM tool_server_grants ORDER BY project_id, agent_id').all() as { server_id: string; project_id: string; agent_id: string }[];
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    label: r.label,
+    command: JSON.parse(r.command_json) as string[],
+    url: r.url,
+    hasKey: hasKey(r.id),
+    createdAt: r.created_at,
+    check: r.check_json ? (JSON.parse(r.check_json) as ToolServerSummary['check']) : null,
+    grants: grants.filter((g) => g.server_id === r.id).map((g) => ({ projectId: g.project_id, agentId: g.agent_id })),
+  }));
+}
+
+export function getToolServer(db: Db, serverId: string): ToolServer | null {
+  const row = db.prepare('SELECT * FROM tool_servers WHERE id = ?').get(serverId) as ToolServerRow | undefined;
+  return row ? toServer(row) : null;
+}
+
+/** The tool servers one agent of one project may use. */
+export function grantedToolServers(db: Db, projectId: string, agentId: string): ToolServer[] {
+  const rows = db
+    .prepare('SELECT t.* FROM tool_servers t JOIN tool_server_grants g ON g.server_id = t.id WHERE g.project_id = ? AND g.agent_id = ? ORDER BY t.label COLLATE NOCASE, t.id')
+    .all(projectId, agentId) as ToolServerRow[];
+  return rows.map(toServer);
 }

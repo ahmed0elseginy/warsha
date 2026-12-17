@@ -1,11 +1,13 @@
 import { handleHook, secretRef } from './webhooks.js';
 import { normalizeBaseUrl, resolvePath, sendRequest, testKey } from './services.js';
+import { probeLocal, probeRemote, splitCommand, type ProbeResult } from './toolServers.js';
 import { SealedStore } from './sealed.js';
 import { Scheduler } from './scheduler.js';
 import { hostname } from 'node:os';
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, type JsonWebKey } from 'node:crypto';
-import { mkdirSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import {
   commandDefs,
   DEFAULT_STAGES,
@@ -72,6 +74,9 @@ import {
   getService,
   grantedServices,
   listServices,
+  getToolServer,
+  grantedToolServers,
+  listToolServers,
   getSkill,
   grantedSkills,
   listSkillGrants,
@@ -141,7 +146,9 @@ const NODE_ACTOR_ID = 'node';
 /** Enough for any one person; a cap keeps a runaway client from filling the store. */
 const MAX_SERVICES = 50;
 const MAX_SKILLS = 100;
+const MAX_TOOL_SERVERS = 30;
 const serviceRef = (serviceId: string): string => `service:${serviceId}`;
+const toolServerRef = (serverId: string): string => `toolserver:${serverId}`;
 
 /**
  * The headless core (plan 3.1). It owns the databases and decides everything; the API
@@ -580,6 +587,41 @@ export class NodeCore {
         return {};
       },
 
+      'toolserver.add': ({ tx, actor, commandId }, payload) => {
+        const target = this.toolServerTarget(payload);
+        if ('problem' in target) throw new CommandRejected('bad_server', target.problem);
+        const label = payload.label.trim();
+        if (listToolServers(tx.db, () => false).some((s) => s.label.toLowerCase() === label.toLowerCase())) throw new CommandRejected('label_in_use', `There is already a tool server named "${label}".`);
+        if (listToolServers(tx.db, () => false).length >= MAX_TOOL_SERVERS) throw new CommandRejected('too_many_servers', `A computer can keep at most ${MAX_TOOL_SERVERS} tool servers.`);
+        const serverId = randomUUID();
+        if (payload.key !== undefined && target.url !== null) {
+          const state = this.sealed.state;
+          if (state.state === 'lost') throw new CommandRejected('store_lost', state.reason);
+          this.sealed.set(toolServerRef(serverId), target.url, payload.key);
+        }
+        tx.append('toolserver.added', { serverId, kind: payload.kind, label, command: target.command, url: target.url }, { actor, commandId });
+        if (payload.key !== undefined && target.url !== null) tx.append('toolserver.key_set', { serverId }, { actor, commandId });
+        return { serverId };
+      },
+
+      'toolserver.remove': ({ tx, actor, commandId }, { serverId }) => {
+        if (!getToolServer(tx.db, serverId)) throw new CommandRejected('server_not_found', 'There is no such tool server.');
+        tx.append('toolserver.removed', { serverId }, { actor, commandId });
+        this.sealed.remove(toolServerRef(serverId));
+        return {};
+      },
+
+      'toolserver.grant': ({ tx, actor, commandId }, payload) => {
+        if (!getToolServer(tx.db, payload.serverId)) throw new CommandRejected('server_not_found', 'There is no such tool server.');
+        const project = requireProject(tx, payload.projectId);
+        if (payload.allowed && !this.runtime(project.id).state.agents.some((a) => a.id === payload.agentId && !a.removed)) {
+          throw new CommandRejected('agent_not_found', 'There is no such agent in that project.');
+        }
+        const has = grantedToolServers(tx.db, payload.projectId, payload.agentId).some((s) => s.id === payload.serverId);
+        if (has !== payload.allowed) tx.append('toolserver.granted', payload, { actor, commandId });
+        return {};
+      },
+
       'skill.add': ({ tx, actor, commandId }, payload) => {
         this.checkSkillName(tx, payload.name, null);
         if (listSkills(tx.db).length >= MAX_SKILLS) throw new CommandRejected('too_many_skills', `A computer can keep at most ${MAX_SKILLS} skills.`);
@@ -698,6 +740,7 @@ export class NodeCore {
         health: this.health,
         toolUrl: () => this.toolUrl,
         services: this.brokerFor(projectId),
+        toolServers: (agentId) => grantedToolServers(this.nodeStore.db, projectId, agentId),
         skills: {
           granted: (agentId) => grantedSkills(this.nodeStore.db, projectId, agentId),
           mine: (skillId) => getSkill(this.nodeStore.db, skillId),
@@ -758,6 +801,22 @@ export class NodeCore {
       const base = normalizeBaseUrl(input.template, input.baseUrl);
       if ('problem' in base) return { ok: true, data: { ok: false, detail: base.problem } };
       return { ok: true, data: await testKey(input.template, base.url, input.key) };
+    }
+    if (type === 'toolserver.test') {
+      const input = queryDefs['toolserver.test'].payload.parse(payload);
+      if ('serverId' in input) {
+        const server = getToolServer(this.nodeStore.db, input.serverId);
+        if (!server) return bad('There is no such tool server.');
+        const key = server.url !== null && this.sealed.has(toolServerRef(server.id)) ? this.sealed.open(toolServerRef(server.id), server.url) : null;
+        const result = await this.probeToolServer(server, key);
+        this.nodeStore.transact((tx) => {
+          if (getToolServer(tx.db, server.id)) tx.append('toolserver.checked', { serverId: server.id, ok: result.ok, detail: result.detail.slice(0, 300), tools: result.tools }, { actor: { kind: 'client', id: client.id } });
+        });
+        return { ok: true, data: result };
+      }
+      const target = this.toolServerTarget(input);
+      if ('problem' in target) return { ok: true, data: { ok: false, detail: target.problem, tools: [], sandboxed: false } };
+      return { ok: true, data: await this.probeToolServer(target, input.key ?? null) };
     }
     if (type === 'node.network') {
       return { ok: true, data: { lan: this.lan, ...this.networkStatus() } };
@@ -978,6 +1037,7 @@ export class NodeCore {
       notifications: notificationSetting(this.nodeStore.db),
       services: listServices(this.nodeStore.db, (id) => this.sealed.has(serviceRef(id))),
       skills: listSkills(this.nodeStore.db),
+      toolServers: listToolServers(this.nodeStore.db, (id) => this.sealed.has(toolServerRef(id))),
       skillGrants: listSkillGrants(this.nodeStore.db),
       sealed: { protection: 'key-file', lost: this.sealed.state.state === 'lost' ? this.sealed.state.reason : null },
     };
@@ -986,6 +1046,43 @@ export class NodeCore {
   private checkLabel(tx: Tx<NodeEventType>, label: string, selfId: string | null): void {
     const taken = listServices(tx.db, () => false).some((s) => s.id !== selfId && s.label.toLowerCase() === label.trim().toLowerCase());
     if (taken) throw new CommandRejected('label_in_use', `There is already a service named "${label}".`);
+  }
+
+  /** A local server's command, or a remote server's address, checked; or why it is refused. */
+  private toolServerTarget(input: { kind: 'local' | 'remote'; command: string; url: string; key?: string | undefined }): { command: string[]; url: string | null } | { problem: string } {
+    if (input.kind === 'local') {
+      if (input.key !== undefined || input.url !== '') return { problem: 'A server on this computer has a command, not an address or a key.' };
+      const split = splitCommand(input.command);
+      return 'problem' in split ? split : { command: split.argv, url: null };
+    }
+    if (input.command !== '') return { problem: 'A remote server has an address, not a command.' };
+    const base = normalizeBaseUrl('custom', input.url);
+    return 'problem' in base ? base : { command: [], url: base.url };
+  }
+
+  /** Runs a probe of a tool server. A local one starts in a sandbox when this computer has one. */
+  private async probeToolServer(target: { command: string[]; url: string | null }, key: string | null): Promise<ProbeResult & { sandboxed: boolean }> {
+    if (target.url !== null) return { ...(await probeRemote(target.url, key)), sandboxed: false };
+    const sandboxed = this.engines.sandbox.available;
+    const cwd = mkdtempSync(join(tmpdir(), 'warsha-tool-test-'));
+    try {
+      const sandbox = sandboxed ? { policy: { writable: [cwd], hidden: [this.dataDir], readable: [] }, bwrap: 'bwrap' } : null;
+      return { ...(await probeLocal(target.command, { cwd, sandbox })), sandboxed };
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * The remote tool server an agent's call is for, with its key: only for a token of a running
+   * turn, and only when that agent was given the server.
+   */
+  remoteToolServer(token: string, serverId: string): { url: string; key: string | null } | null {
+    const caller = this.resolveAgentToken(token);
+    if (!caller) return null;
+    const server = grantedToolServers(this.nodeStore.db, caller.runtime.projectId, caller.context.agentId).find((s) => s.id === serverId);
+    if (!server || server.kind !== 'remote' || server.url === null) return null;
+    return { url: server.url, key: this.sealed.has(toolServerRef(server.id)) ? this.sealed.open(toolServerRef(server.id), server.url) : null };
   }
 
   private checkSkillName(tx: Tx<NodeEventType>, name: string, selfId: string | null): void {

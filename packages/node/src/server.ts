@@ -15,6 +15,9 @@ import { newNonce } from './auth.js';
 import type { AuthedClient, NodeCore, Sink } from './core.js';
 import { errorMessage } from './health.js';
 import { handleToolRequest, TOOL_PATH } from './toolServer.js';
+import { forwardToRemote } from './toolServers.js';
+
+const TOOL_SERVER_PATH = new RegExp(`^${TOOL_PATH}/servers/([0-9a-f-]{36})$`);
 import { startLanServer, type LanServer } from './network/lan.js';
 import { serveSetup, TRUST_PROBE, TRUST_PROBE_PATH } from './network/setup.js';
 import type { NodeTls } from './network/tls.js';
@@ -96,6 +99,22 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       return;
     }
     // Agents run on this machine: the tool server is never reachable from the network.
+    // A remote tool server, reached through the node, which checks the agent may use it and adds the key.
+    const remote = !secure && allowed(request) ? TOOL_SERVER_PATH.exec(path) : null;
+    if (remote?.[1]) {
+      const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+      const target = token ? core.remoteToolServer(token, remote[1]) : null;
+      if (!target) {
+        response.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'This agent may not use that tool server now.' }));
+        return;
+      }
+      forwardToRemote(request, response, target.url, target.key).catch((error: unknown) => {
+        log(`Tool server request failed: ${errorMessage(error)}`);
+        if (!response.headersSent) response.writeHead(502);
+        response.end();
+      });
+      return;
+    }
     if (path === TOOL_PATH && !secure && allowed(request)) {
       handleToolRequest(core, request, response).catch((error: unknown) => {
         log(`Tool request failed: ${errorMessage(error)}`);

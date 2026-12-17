@@ -54,9 +54,18 @@ export interface TurnOptions {
   context: { agentName: string; role: string; taskKey: string | null; stageKey: string | null };
   /** Where the agent reaches the node's tools, and the token that says which agent it is. */
   tools: { url: string; token: string } | null;
+  /**
+   * Tool servers the owner gave this agent, by the name the engine should know each by. A
+   * local one is a command the engine starts (inside the sandbox when the turn has one); a
+   * remote one is an address on the node, reached with the same token as `tools`.
+   */
+  servers?: ExtraServer[];
   /** Set when the node confines this turn. The adapter must start its process through it. */
   sandbox: SandboxPolicy | null;
 }
+
+/** `tools` are the names it offered at its last test, for engines that must name each tool they allow. */
+export type ExtraServer = ({ kind: 'local'; command: string; args: string[] } | { kind: 'remote'; url: string }) & { name: string; tools: string[] };
 
 export interface EngineTurn {
   onEvent(listener: (event: EngineEvent) => void): void;

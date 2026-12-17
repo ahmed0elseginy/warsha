@@ -89,6 +89,14 @@ export function codexArgs(options: TurnOptions): string[] {
     // Config is passed per run, so the user's own ~/.codex/config.toml is never edited.
     args.push('-c', `mcp_servers.warsha.url=${JSON.stringify(options.tools.url)}`);
     args.push('-c', `mcp_servers.warsha.bearer_token_env_var=${JSON.stringify(TOKEN_ENV)}`);
+    for (const server of options.servers ?? []) {
+      const key = `mcp_servers.${server.name}`;
+      if (server.kind === 'local') {
+        args.push('-c', `${key}.command=${JSON.stringify(server.command)}`, '-c', `${key}.args=${JSON.stringify(server.args)}`);
+      } else {
+        args.push('-c', `${key}.url=${JSON.stringify(server.url)}`, '-c', `${key}.bearer_token_env_var=${JSON.stringify(TOKEN_ENV)}`);
+      }
+    }
   }
   args.push('-c', `developer_instructions=${JSON.stringify(options.systemPrompt)}`);
   if (options.resumeRef) args.push('resume', options.resumeRef);

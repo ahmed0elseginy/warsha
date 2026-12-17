@@ -183,7 +183,7 @@ and is tested on Linux, macOS and Windows.
 | 11 | Triggers and integrations | Done |
 | 12 | Desktop app, installers and updates | Done, unsigned for now |
 | 13 | Mobile app | Android released in 0.1.1. iPhone waits |
-| 14 | Extras: more engines, backup and the command line, files view, skills, voice, teams | In progress: OpenCode, backup, the command line and Files are built; Skills and tools is next |
+| 14 | Extras: more engines, backup and the command line, files view, skills, voice, teams | In progress: OpenCode, backup, the command line, Files, skills and tool servers are built. Voice, more languages, teams and running on a server wait |
 
 [HANDOFF.md](HANDOFF.md) records every decision and lists what each stage does and its limits.
 [docs/16-rebuild-plan.md](docs/16-rebuild-plan.md) is the full plan.

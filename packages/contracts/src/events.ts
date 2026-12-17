@@ -65,6 +65,16 @@ export const SkillFolder = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
 export const SkillRef = z.union([z.templateLiteral(['mine:', Id]), z.templateLiteral(['project:', SkillFolder])]);
 export type SkillRef = z.infer<typeof SkillRef>;
 
+/**
+ * Stage 14: tool servers (MCP) that give agents more tools. A local one is a command this
+ * computer runs, inside the agent's sandbox when it has one; a remote one is reached through
+ * the node, which adds its key.
+ */
+export const ToolServerKind = z.enum(['local', 'remote']);
+export type ToolServerKind = z.infer<typeof ToolServerKind>;
+export const ToolServerLabel = z.string().trim().min(1).max(60);
+export const ToolServerCommand = z.array(z.string().min(1).max(1024)).max(64);
+
 /** Events stored in the node's own database. */
 export const nodeEventPayloads = {
   'project.registered': z.object({ projectId: Id, name: ProjectName, path: z.string().min(1) }),
@@ -121,6 +131,13 @@ export const nodeEventPayloads = {
     path: z.string().max(300),
     status: z.number().int().nullable(),
   }),
+  /** A remote server's key is in the sealed store, never in an event. */
+  'toolserver.added': z.object({ serverId: Id, kind: ToolServerKind, label: ToolServerLabel, command: ToolServerCommand, url: z.string().max(512).nullable() }),
+  'toolserver.key_set': z.object({ serverId: Id }),
+  'toolserver.removed': z.object({ serverId: Id }),
+  'toolserver.granted': z.object({ serverId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
+  /** The last test: whether it started and answered, and the tools it offered. */
+  'toolserver.checked': z.object({ serverId: Id, ok: z.boolean(), detail: z.string().max(300), tools: z.array(z.string().max(128)).max(100) }),
   'skill.added': z.object({ skillId: Id, name: SkillName, description: SkillDescription, body: SkillBody }),
   'skill.edited': z.object({ skillId: Id, name: SkillName, description: SkillDescription, body: SkillBody }),
   'skill.removed': z.object({ skillId: Id }),

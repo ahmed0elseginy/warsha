@@ -852,3 +852,40 @@ window, and the project's button lost its branch name while a task was open.
 - The changed lines come from the task's diff, which is cut at 400,000 characters; past that,
   some changed lines are not marked.
 
+## 22. Stage 14, piece 4 (2026-12-17): Skills and tools
+
+Built from the approved mock-ups: Settings → Connections → Skills and tools, and Add a tool
+server. Committed in two parts, skills first.
+
+| Part | What it does | Where |
+|---|---|---|
+| Project skills | A folder in `.warsha/skills/<name>/` with a `SKILL.md` (front matter `name:` and `description:` optional). Read from the project folder only, never from a task's copy, which agents write: one agent cannot change what the next is told. A skills folder, skill folder or `SKILL.md` that is a link is passed over and said so. At most 50, 64 kB each | `node/src/skills.ts`, query `skills.project` |
+| Your skills | Name, when to use it, instructions (20,000 characters). Kept in the node's log (`skill.added`, `skill.edited`, `skill.removed`) | `nodeStore.ts`, commands `skill.*` |
+| Giving skills | `skill.granted` per project and agent, by reference (`project:<folder>` or `mine:<id>`). Every switch starts off. At each turn the agent's skills are written into a folder of the node's (`agents/<project>/<agent>/skills`), which the sandbox shows read-only (the new `shown` list in `SandboxPolicy`, bound after the hidden places), and the agent's instructions list each with its file. The same for every engine | `runtime.ts` (`turnSkills`), `sandbox.ts` |
+| Tool servers | A command this computer runs (split like a shell would, never run by one), or a remote address with an optional key, sealed for that address. Test is required before Save, and needs a device that may operate. A local test runs in the sandbox when there is one, in an empty temporary folder, with no keys in its environment | `node/src/toolServers.ts`, commands `toolserver.*`, query `toolserver.test` |
+| Giving servers | `toolserver.granted` per project and agent, off by default. A turn gets its servers under plain names (never `warsha`). Claude Code and OpenCode get them in their MCP config, Codex with `-c mcp_servers.*`. A local one is started by the engine, so inside the turn's sandbox. A remote one is given as `/mcp/servers/<id>` on the node with the turn's token: the node checks the token and the grant on every request, adds the key, refuses redirects and passes the answer back as a stream | `engines/*.ts`, `server.ts`, `core.ts` (`remoteToolServer`) |
+| OpenCode | It cannot ask the owner, so the tools of a server are allowed only in Auto (and Full access), each by name as the last working test listed them; in Supervised and Accept edits they are refused | `engines/opencode.ts` |
+| Screen | One list with Skills and Tool servers, the open item beside it with its switches; Add a skill and Add a tool server. On a phone the list comes first. The command box shows code without ligatures, so `===` reads as typed | `web/src/screens/Skills.tsx` |
+| Tests | Front matter, links refused, only granted skills reach an agent, removal; command splitting, a local server listed, a remote server reached through the node with its key only for the agent given it, the agent's token never passed on, redirects refused, every engine's config | `node/test/skills.test.ts`, `node/test/toolServers.test.ts` |
+
+Tried on the trial node: the project skill read from the repository and given to Naml; a skill
+of the owner's added through the form; a local server written inline (`node -e …`) tested in the
+sandbox, saved, tested again and given to Naml; the phone layout.
+
+Two fixes came from the security review of the skills commit: project skills had been read from
+the task's copy, and written into a folder a sandboxed turn could write.
+
+**Limits, said plainly**
+
+- No real engine has run with a tool server yet: Claude Code, Codex and OpenCode were checked
+  through their command lines and config only, as with OpenCode and the warsha tools before.
+- Codex runs without Warsha's sandbox, so a local server runs as the person for Codex agents,
+  and Codex uses its tools without asking.
+- A local server in the sandbox sees `/tmp` as an empty folder, so a server whose files sit in
+  `/tmp` does not start there.
+- A tool server cannot be edited: remove it and add it again.
+- OpenCode allows only the tools the last working test listed; a server that adds tools later
+  needs another Test.
+- A restored backup does not bring skills, tool servers or who was given them: they are kept in
+  the node's log, not the project's.
+

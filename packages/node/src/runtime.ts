@@ -23,7 +23,8 @@ import { dayOf, gateStage, nextStage, spentOn, stageIndex } from '@warsha/model'
 import { z } from 'zod';
 import { autoAllowed } from './autoAllow.js';
 import type { EngineRegistry } from './engines/registry.js';
-import { realDir, workHome, type EngineTurn, type TurnResult } from './engines/types.js';
+import { realDir, workHome, type EngineTurn, type ExtraServer, type TurnResult } from './engines/types.js';
+import { engineName } from './toolServers.js';
 import * as git from './git.js';
 import { listPlace, readInPlace } from './fileView.js';
 import { readProjectSkills, skillsBlock, writeTurnSkills, type ParsedSkill, type TurnSkill } from './skills.js';
@@ -61,6 +62,8 @@ export interface RuntimeDeps {
   };
   /** The node's broker to outside services, for this project. */
   services?: ServiceBroker;
+  /** The tool servers one agent of this project was given. */
+  toolServers?: (agentId: string) => { id: string; kind: 'local' | 'remote'; label: string; command: string[]; url: string | null; tools: string[] }[];
   /** The skills the owner gave this project's agents, and the owner's own skills. */
   skills?: {
     granted(agentId: string): SkillRef[];
@@ -481,6 +484,10 @@ export class ProjectRuntime {
   private readonly prTimer: NodeJS.Timeout;
   private readonly stopWatchingEngines: () => void;
 
+  get projectId(): string {
+    return this.deps.projectId;
+  }
+
   constructor(private readonly deps: RuntimeDeps) {
     this.store = deps.store;
     this.outbox = new OutboxRunner(this.store, deps.health, `outbox:${deps.projectId.slice(0, 8)}`);
@@ -781,10 +788,11 @@ export class ProjectRuntime {
     const token = randomBytes(24).toString('base64url');
     this.tokens.set(token, { agentId, threadId: thread.id, turnId, taskId: thread.taskId });
     const toolUrl = this.deps.toolUrl();
+    const servers = toolUrl ? this.turnServers(agent.id, toolUrl) : [];
     const turn = adapter.startTurn({
       cwd,
       prompt: [...(task && !holds ? [this.notYours(task)] : []), ...(!task && agent.role !== 'lead' ? [CHAT_ONLY] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
-      systemPrompt: this.systemPrompt(agent, skills),
+      systemPrompt: this.systemPrompt(agent, skills, servers),
       resumeRef: thread.engineRef,
       model: agent.model,
       permissionMode: agent.permissionMode,
@@ -793,6 +801,7 @@ export class ProjectRuntime {
       // has moved on, it is told so, and does not report on a stage that is not its own.
       context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: holds ? (task?.stage ?? null) : null },
       tools: toolUrl ? { url: toolUrl, token } : null,
+      servers: servers.map((s) => s.server),
       sandbox,
     });
     const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };
@@ -932,13 +941,27 @@ export class ProjectRuntime {
     return writeTurnSkills(dir, [...found, ...mine]);
   }
 
+  /**
+   * The tool servers one agent gets this turn, each named for its engine. A remote one is
+   * reached through the node, which checks the grant on every call and adds the key.
+   */
+  private turnServers(agentId: string, toolUrl: string): { label: string; server: ExtraServer }[] {
+    const taken = new Set(['warsha']);
+    return (this.deps.toolServers?.(agentId) ?? []).flatMap((s): { label: string; server: ExtraServer }[] => {
+      const name = engineName(s.label, taken);
+      if (s.kind === 'remote') return [{ label: s.label, server: { name, kind: 'remote' as const, url: `${toolUrl}/servers/${s.id}`, tools: s.tools } }];
+      const [command, ...args] = s.command;
+      return command ? [{ label: s.label, server: { name, kind: 'local' as const, command, args, tools: s.tools } }] : [];
+    });
+  }
+
   /** The skills in this project's folder, for the Skills and tools screen. */
   projectSkills(): QueryResult<'skills.project'> {
     const { skills, problems } = readProjectSkills(this.deps.projectPath);
     return { skills: skills.map(({ folder, name, description, body, truncated }) => ({ folder, name, description, body, truncated })), problems };
   }
 
-  private systemPrompt(agent: AgentView, skills: TurnSkill[] = []): string {
+  private systemPrompt(agent: AgentView, skills: TurnSkill[] = [], servers: { label: string; server: ExtraServer }[] = []): string {
     const state = this.state;
     const team = state.agents
       .filter((a) => !a.removed)
@@ -966,6 +989,9 @@ export class ProjectRuntime {
     }
     const skillLines = skillsBlock(skills);
     if (skillLines) lines.push(skillLines);
+    if (servers.length > 0) {
+      lines.push(['Tool servers the owner gave you. Their tools appear under these names:', ...servers.map((s) => `- ${s.label}: ${s.server.name}`)].join('\n'));
+    }
     const memory = memoryForPrompt(state);
     lines.push(memory ?? 'The memory of this project is empty so far. When you learn something the next agent should know about this project, save it with remember.');
     return lines.join('\n\n');

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { PermissionMode } from '@warsha/contracts';
 import { TOOL_DEFINITIONS } from '../runtime.js';
 import { runLineProcess, versionOf } from './process.js';
-import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type TurnOptions, type TurnResult } from './types.js';
+import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type ExtraServer, type TurnOptions, type TurnResult } from './types.js';
 
 /** The version this adapter was written and run against. */
 const TESTED_MAJOR_MINOR = '1.18';
@@ -24,11 +24,13 @@ const WARSHA_TOOLS = TOOL_DEFINITIONS.map((tool) => `warsha_${tool.name}`).filte
 
 const allow = (names: string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, 'allow']));
 
-export function openCodePermissions(mode: PermissionMode): Record<string, string> {
+export function openCodePermissions(mode: PermissionMode, servers: ExtraServer[] = []): Record<string, string> {
   if (mode === 'full-access') return { '*': 'allow' };
   const names = [...READ_TOOLS, ...WARSHA_TOOLS];
   if (mode !== 'supervised') names.push('edit');
-  if (mode === 'auto') names.push(...RUN_TOOLS);
+  // OpenCode cannot ask the owner first, so the tools of the owner's servers are allowed only
+  // where commands are, each by name, as their last test listed them.
+  if (mode === 'auto') names.push(...RUN_TOOLS, ...servers.flatMap((s) => s.tools.map((tool) => `${s.name}_${tool}`)));
   return { '*': 'deny', ...allow(names), external_directory: 'deny' };
 }
 
@@ -113,10 +115,18 @@ export function openCodeConfig(options: TurnOptions, instructionsFile: string): 
     autoupdate: false,
     share: 'disabled',
     instructions: [instructionsFile],
-    permission: openCodePermissions(options.permissionMode),
+    permission: openCodePermissions(options.permissionMode, options.servers),
   };
   if (options.tools) {
     config.mcp = {
+      ...Object.fromEntries(
+        (options.servers ?? []).map((s) => [
+          s.name,
+          s.kind === 'local'
+            ? { type: 'local', command: [s.command, ...s.args], enabled: true }
+            : { type: 'remote', url: s.url, headers: { Authorization: `Bearer {env:${TOKEN_ENV}}` }, enabled: true },
+        ]),
+      ),
       warsha: {
         type: 'remote',
         url: options.tools.url,

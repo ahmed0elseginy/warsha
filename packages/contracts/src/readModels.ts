@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentView, Limits, MessageView, NoteView, PermissionView, QuestionView, TaskView, ThreadView, TriggerView } from './domain.js';
-import { ClientKind, DeviceName, Id, ProjectName, ServiceTemplate, SkillRef, Stage, Timestamp, Notifications } from './events.js';
+import { ClientKind, DeviceName, Id, ProjectName, ServiceTemplate, SkillRef, Stage, Timestamp, Notifications, ToolServerKind } from './events.js';
 import { ClientScope } from './scopes.js';
 
 export const ProjectStatus = z.enum(['initializing', 'ready', 'archived']);
@@ -56,6 +56,20 @@ export type SkillSummary = z.infer<typeof SkillSummary>;
 export const SkillGrant = z.object({ skill: SkillRef, projectId: Id, agentId: Id });
 export type SkillGrant = z.infer<typeof SkillGrant>;
 
+/** A tool server as clients see it: whether a key is set, never the key. */
+export const ToolServerSummary = z.object({
+  id: Id,
+  kind: ToolServerKind,
+  label: z.string(),
+  command: z.array(z.string()),
+  url: z.string().nullable(),
+  hasKey: z.boolean(),
+  createdAt: Timestamp,
+  check: z.object({ ok: z.boolean(), detail: z.string(), tools: z.array(z.string()), at: Timestamp }).nullable(),
+  grants: z.array(z.object({ projectId: Id, agentId: Id })),
+});
+export type ToolServerSummary = z.infer<typeof ToolServerSummary>;
+
 /** How keys are kept on this node. Not from the event log: it is read from the store when asked. */
 export const SealedInfo = z.object({ protection: z.literal('key-file'), lost: z.string().nullable() });
 export type SealedInfo = z.infer<typeof SealedInfo>;
@@ -72,6 +86,7 @@ export const NodeState = z.object({
   notifications: Notifications,
   services: z.array(ServiceSummary),
   skills: z.array(SkillSummary),
+  toolServers: z.array(ToolServerSummary),
   skillGrants: z.array(SkillGrant),
   sealed: SealedInfo,
 });

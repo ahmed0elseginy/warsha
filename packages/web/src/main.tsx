@@ -22,7 +22,7 @@ import { Chat } from './screens/Chat.js';
 import { Devices } from './screens/Devices.js';
 import { FloorScreen, Home } from './screens/Home.js';
 import { Files } from './screens/Files.js';
-import { SkillForm, Skills } from './screens/Skills.js';
+import { SkillForm, Skills, ToolServerForm } from './screens/Skills.js';
 import { Memory } from './screens/Memory.js';
 import { TriggerForm, Triggers } from './screens/Triggers.js';
 import { More } from './screens/More.js';
@@ -122,6 +122,7 @@ const routeTree = rootRoute.addChildren([
     child('/settings/services/new', ServiceForm),
     child('/settings/skills', Skills),
     child('/settings/skills/new', SkillForm),
+    child('/settings/skills/servers/new', ToolServerForm),
     child('/settings/skills/$skillRef', Skills),
     child('/settings/skills/$skillRef/edit', SkillForm),
     child('/settings/services/$serviceId', ServiceForm),

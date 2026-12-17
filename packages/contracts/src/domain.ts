@@ -756,6 +756,23 @@ export const queryDefs = {
     result: z.object({ ok: z.boolean(), detail: z.string() }),
   },
   /**
+   * Starts a tool server, or calls a remote one, and lists the tools it offers: a saved one, or
+   * one from the form, not kept. A local one runs in a sandbox when this computer has one.
+   */
+  'toolserver.test': {
+    scope: 'operate',
+    payload: z.union([
+      z.object({ serverId: Id }),
+      z.object({
+        kind: z.enum(['local', 'remote']),
+        command: z.string().trim().max(4096).default(''),
+        url: z.string().trim().max(512).default(''),
+        key: z.string().trim().min(8).max(4096).optional(),
+      }),
+    ]),
+    result: z.object({ ok: z.boolean(), detail: z.string(), tools: z.array(z.string()), sandboxed: z.boolean() }),
+  },
+  /**
    * Makes a new secret for a webhook, seals it, and returns it this once. A query and not a
    * command, so the secret is never kept in a command's saved result.
    */

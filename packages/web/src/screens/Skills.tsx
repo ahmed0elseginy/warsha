@@ -1,11 +1,11 @@
-import type { QueryResult, SkillRef } from '@warsha/contracts';
+import type { QueryResult, SkillRef, ToolServerKind, ToolServerSummary } from '@warsha/contracts';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { liveAgents } from '../derive.js';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
-import { Empty, Icon, Mini, Toggle } from '../ui.js';
+import { Empty, Icon, Mini, Scr, Toggle } from '../ui.js';
 
 type ProjectSkills = QueryResult<'skills.project'>;
 
@@ -131,9 +131,90 @@ function Detail({ item }: { item: Item }) {
   );
 }
 
+/** The command, quoted where needed, as one line to show. */
+const commandLine = (argv: string[]): string => argv.map((a) => (/^[A-Za-z0-9@%+=:,./_-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ');
+
+/** One tool server: what it is, its last test, and the agents who may use it. */
+function ServerDetail({ server }: { server: ToolServerSummary }) {
+  const { t } = useTranslation();
+  const { id, state } = useProject();
+  const { canOperate } = useScope();
+  const { client } = useSession();
+  const run = useRun();
+  const navigate = useNavigate();
+  const sandbox = useWarsha((s) => s.engines?.sandbox.available) ?? false;
+  const agents = liveAgents(state);
+  const granted = new Set(server.grants.filter((g) => g.projectId === id).map((g) => g.agentId));
+  const [busy, setBusy] = useState(false);
+
+  const test = async () => {
+    setBusy(true);
+    await client.query('toolserver.test', { serverId: server.id }).catch(() => undefined);
+    setBusy(false);
+  };
+  const remove = async () => {
+    if (!confirm(t('servers.remove_confirm', { name: server.label }))) return;
+    if (await run({ type: 'toolserver.remove', payload: { serverId: server.id } })) void navigate({ to: '/p/$projectId/settings/skills', params: { projectId: id } });
+  };
+  const actions = canOperate ? (
+    <>
+      <button className="btn sm" disabled={busy} onClick={() => void test()}>
+        {busy ? t('servers.testing') : t('servers.test')}
+      </button>
+      <button className="btn sm danger" onClick={() => void remove()}>
+        {t('servers.remove')}
+      </button>
+    </>
+  ) : null;
+
+  return (
+    <div className="g" style={{ alignContent: 'start', minWidth: 0 }}>
+      <div className="hd" style={{ flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+          <div style={{ font: '500 16px/22px var(--f-ui)' }}>
+            <bdi>{server.label}</bdi>
+          </div>
+          <div className="note">{server.kind === 'local' ? (sandbox ? t('servers.local_long') : t('servers.local_long_bare')) : server.hasKey ? t('servers.remote_long') : t('servers.remote_long_open')}</div>
+        </div>
+        <span className="end dsk">{actions}</span>
+      </div>
+      <div className="card mono ltr" style={{ fontSize: 13, overflowWrap: 'anywhere', fontVariantLigatures: 'none' }}>
+        {server.kind === 'local' ? commandLine(server.command) : server.url}
+      </div>
+      <div className="hd" style={{ flexWrap: 'wrap' }}>
+        <span className="chip" style={{ cursor: 'default', whiteSpace: 'normal' }}>
+          <Scr status={server.check ? (server.check.ok ? 'done' : 'failed') : null} />
+          {server.check ? server.check.detail : t('servers.untested')}
+        </span>
+      </div>
+      <div className="pn">
+        <header>
+          {t('servers.who')}
+          <span className="num">{t('skills.of', { on: agents.filter((a) => granted.has(a.id)).length, all: agents.length })}</span>
+        </header>
+        {agents.map((agent) => (
+          <div key={agent.id} className="li static">
+            <Mini role={agent.role} />
+            <span className="grow">{agent.name}</span>
+            <Toggle
+              on={granted.has(agent.id)}
+              disabled={!canOperate}
+              onChange={(next) => void run({ type: 'toolserver.grant', payload: { serverId: server.id, projectId: id, agentId: agent.id, allowed: next } })}
+              label={t('servers.allow', { name: agent.name })}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="note">{t('servers.engines')}</div>
+      <div className="hd mob">{actions}</div>
+    </div>
+  );
+}
+
 /**
  * Stage 14: Settings → Skills and tools. A skill is a file of instructions an agent reads when
- * a task needs it. None reaches an agent until the owner switches it on for that agent.
+ * a task needs it; a tool server gives agents new tools. Neither reaches an agent until the
+ * owner switches it on for that agent.
  */
 export function Skills() {
   const { t } = useTranslation();
@@ -141,15 +222,35 @@ export function Skills() {
   const { canOperate } = useScope();
   const { skillRef } = useParams({ strict: false });
   const { items, problems, reading, error } = useItems(id);
+  const servers = useWarsha((s) => s.node?.toolServers) ?? [];
   const grants = useWarsha((s) => s.node?.skillGrants) ?? [];
-  const selected = items.find((item) => item.ref === skillRef) ?? (skillRef ? undefined : items[0]);
+  const server = servers.find((x) => `server:${x.id}` === skillRef);
+  const selected = server ? undefined : (items.find((item) => item.ref === skillRef) ?? (skillRef ? undefined : items[0]));
+  const shownServer = server ?? (!skillRef && items.length === 0 ? servers[0] : undefined);
   const title = t('skills.title');
 
   const actions = canOperate ? (
-    <Link className="btn sm primary" to="/p/$projectId/settings/skills/new" params={{ projectId: id }}>
-      {t('skills.add')}
-    </Link>
+    <>
+      <Link className="btn sm" to="/p/$projectId/settings/skills/new" params={{ projectId: id }}>
+        {t('skills.add')}
+      </Link>
+      <Link className="btn sm primary" to="/p/$projectId/settings/skills/servers/new" params={{ projectId: id }}>
+        {t('servers.add')}
+      </Link>
+    </>
   ) : null;
+  const serverRow = (x: ToolServerSummary) => {
+    const count = x.grants.filter((g) => g.projectId === id).length;
+    return (
+      <Link key={x.id} className="li" aria-current={shownServer?.id === x.id ? 'true' : undefined} to="/p/$projectId/settings/skills/$skillRef" params={{ projectId: id, skillRef: `server:${x.id}` }}>
+        <span className="grow">
+          <bdi>{x.label}</bdi>
+          <span className="sub">{x.kind === 'local' ? t('servers.local_short') : x.hasKey ? t('servers.remote_short') : t('servers.remote_short_open')}</span>
+        </span>
+        {count > 0 ? <span className="num">{t('skills.agents', { count })}</span> : null}
+      </Link>
+    );
+  };
 
   const row = (item: Item) => {
     const count = grants.filter((g) => g.projectId === id && g.skill === item.ref).length;
@@ -164,7 +265,7 @@ export function Skills() {
     );
   };
 
-  if (!reading && items.length === 0) {
+  if (!reading && items.length === 0 && servers.length === 0) {
     return (
       <Page title={title} back={{ to: 'settings', label: t('nav.settings') }} actions={actions}>
         <div className="card">
@@ -176,7 +277,7 @@ export function Skills() {
     );
   }
   return (
-    <Page title={skillRef && selected ? selected.name : title} back={{ to: 'settings', label: t('nav.settings') }} actions={actions} fill>
+    <Page title={skillRef && (selected ?? shownServer) ? (selected?.name ?? shownServer?.label ?? title) : title} back={{ to: 'settings', label: t('nav.settings') }} actions={actions} fill>
       <div className="g cols-list h100" style={{ gridTemplateColumns: '300px minmax(0,1fr)' }}>
         <div className={skillRef ? 'g dsk' : 'g'} style={{ alignContent: 'start' }}>
           {error ? <div className="banner bad">{error}</div> : null}
@@ -185,7 +286,14 @@ export function Skills() {
               {t('skills.skills')}
               <span className="num">{items.length}</span>
             </header>
-            {reading ? <div className="li static note">{t('skills.reading')}</div> : items.map(row)}
+            {reading ? <div className="li static note">{t('skills.reading')}</div> : items.length === 0 ? <div className="li static note">{t('skills.none')}</div> : items.map(row)}
+          </div>
+          <div className="pn">
+            <header>
+              {t('servers.title')}
+              <span className="num">{servers.length}</span>
+            </header>
+            {servers.length === 0 ? <div className="li static note">{t('servers.none')}</div> : servers.map(serverRow)}
           </div>
           {problems.length > 0 ? (
             <div className="note" dir="ltr">
@@ -194,8 +302,11 @@ export function Skills() {
           ) : null}
           <div className="note">{t('skills.how')}</div>
         </div>
-        {selected ? (
-          <Detail key={selected.ref} item={selected} />
+        {shownServer || selected ? (
+          // On a phone the list comes first; an item opens full width once picked.
+          <div className={skillRef ? 'g' : 'g dsk'} style={{ alignContent: 'start', minWidth: 0 }}>
+            {shownServer ? <ServerDetail key={shownServer.id} server={shownServer} /> : selected ? <Detail key={selected.ref} item={selected} /> : null}
+          </div>
         ) : (
           <div className="card dsk">
             <Empty title={reading ? t('skills.reading') : t('skills.gone')} />
@@ -293,6 +404,148 @@ export function SkillForm() {
             </div>
           </div>
         )}
+      </div>
+    </Page>
+  );
+}
+
+/** Add a tool server: tested before it is kept, and given to no agent until the owner chooses. */
+export function ToolServerForm() {
+  const { t } = useTranslation();
+  const { id, state } = useProject();
+  const navigate = useNavigate();
+  const run = useRun();
+  const { client } = useSession();
+  const sandbox = useWarsha((s) => s.engines?.sandbox.available) ?? false;
+  const [kind, setKind] = useState<ToolServerKind>('local');
+  const [label, setLabel] = useState('');
+  const [command, setCommand] = useState('');
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  const [check, setCheck] = useState<QueryResult<'toolserver.test'> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const agents = liveAgents(state);
+  const input = kind === 'local' ? { kind, command } : { kind, url, ...(key.trim() ? { key: key.trim() } : {}) };
+  const ready = label.trim() !== '' && (kind === 'local' ? command.trim() !== '' : url.trim() !== '' && (key.trim() === '' || key.trim().length >= 8));
+
+  const test = async () => {
+    setBusy(true);
+    try {
+      setCheck(await client.query('toolserver.test', input));
+    } catch (failure) {
+      setCheck({ ok: false, detail: failure instanceof Error ? failure.message : String(failure), tools: [], sandboxed: false });
+    }
+    setBusy(false);
+  };
+  const save = async () => {
+    setBusy(true);
+    const done = await run({ type: 'toolserver.add', payload: { label: label.trim(), ...input } });
+    if (done && 'serverId' in done) {
+      for (const agentId of chosen) await run({ type: 'toolserver.grant', payload: { serverId: done.serverId, projectId: id, agentId, allowed: true } });
+      // Tested once more as saved, so its row says whether it works and which tools it has.
+      void client.query('toolserver.test', { serverId: done.serverId }).catch(() => undefined);
+      void navigate({ to: '/p/$projectId/settings/skills/$skillRef', params: { projectId: id, skillRef: `server:${done.serverId}` }, replace: true });
+    }
+    setBusy(false);
+  };
+  const change = (apply: () => void) => {
+    apply();
+    setCheck(null);
+  };
+
+  return (
+    <Page title={t('servers.add')} back={{ to: 'settings', label: t('nav.settings') }}>
+      <div className="g one svc">
+        <form
+          className="g"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <div className="lab">
+            {t('servers.kind')}
+            <span className="scope" role="radiogroup" aria-label={t('servers.kind')}>
+              {(['local', 'remote'] as const).map((x) => (
+                <button type="button" key={x} role="radio" aria-checked={kind === x} className={kind === x ? 'on' : ''} onClick={() => change(() => setKind(x))}>
+                  {t(`servers.kind_${x}`)}
+                </button>
+              ))}
+            </span>
+          </div>
+          <label className="lab">
+            {t('servers.name')}
+            <input className="inp" value={label} maxLength={60} required dir="auto" placeholder={kind === 'local' ? t('servers.name_hint_local') : t('servers.name_hint_remote')} onChange={(event) => setLabel(event.target.value)} />
+          </label>
+          {kind === 'local' ? (
+            <label className="lab">
+              {t('servers.command')}
+              <input className="inp mono ltr" value={command} required maxLength={4096} placeholder="npx -y @modelcontextprotocol/server-postgres postgres://localhost/shop_dev" onChange={(event) => change(() => setCommand(event.target.value))} />
+            </label>
+          ) : (
+            <>
+              <label className="lab">
+                {t('servers.address')}
+                <input className="inp mono ltr" value={url} required maxLength={512} placeholder="https://mcp.example.com/mcp" onChange={(event) => change(() => setUrl(event.target.value))} />
+              </label>
+              <label className="lab">
+                {t('servers.key')}
+                <input className="inp mono ltr" type="password" autoComplete="off" value={key} minLength={8} placeholder={t('servers.key_hint')} onChange={(event) => change(() => setKey(event.target.value))} />
+              </label>
+            </>
+          )}
+          <div className="note">{kind === 'local' ? (sandbox ? t('servers.local_note') : t('servers.local_note_bare')) : t('servers.remote_note')}</div>
+          <div className="hd" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="btn" disabled={busy || !ready} onClick={() => void test()}>
+              {busy && !check ? t('servers.testing') : t('servers.test')}
+            </button>
+            {check ? (
+              <span className="chip" style={{ cursor: 'default', whiteSpace: 'normal' }}>
+                <Scr status={check.ok ? 'done' : 'failed'} />
+                {check.detail}
+              </span>
+            ) : null}
+          </div>
+          <div className="hd" style={{ flexWrap: 'wrap' }}>
+            <button className="btn primary" disabled={busy || !ready || !check?.ok}>
+              {t('servers.save')}
+            </button>
+            <button type="button" className="btn" onClick={() => window.history.back()}>
+              {t('skills.cancel')}
+            </button>
+          </div>
+          {!check?.ok ? <div className="note">{t('servers.test_first')}</div> : null}
+        </form>
+        <div className="pn">
+          <header>
+            {t('servers.who')}
+            <span className="num">{t('skills.of', { on: chosen.size, all: agents.length })}</span>
+          </header>
+          {agents.map((agent) => (
+            <div key={agent.id} className="li static">
+              <Mini role={agent.role} />
+              <span className="grow">{agent.name}</span>
+              <Toggle
+                on={chosen.has(agent.id)}
+                onChange={(next) =>
+                  setChosen((before) => {
+                    const after = new Set(before);
+                    if (next) after.add(agent.id);
+                    else after.delete(agent.id);
+                    return after;
+                  })
+                }
+                label={t('servers.allow', { name: agent.name })}
+              />
+            </div>
+          ))}
+          <div className="li static">
+            <span className="note" style={{ whiteSpace: 'normal' }}>
+              {t('servers.who_note')}
+            </span>
+          </div>
+        </div>
       </div>
     </Page>
   );

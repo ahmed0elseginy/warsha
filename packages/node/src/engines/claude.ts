@@ -180,13 +180,14 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
         // Written fresh before every turn, where this turn can read it.
         mcpConfigFile = join(realDir(workHome(options.home, confined)), 'mcp.json');
         rmSync(mcpConfigFile, { force: true, recursive: true });
+        const auth = { Authorization: `Bearer ${options.tools.token}` };
         const config = {
           mcpServers: {
-            [MCP_SERVER]: {
-              type: 'http',
-              url: options.tools.url,
-              headers: { Authorization: `Bearer ${options.tools.token}` },
-            },
+            // The owner's tool servers. A local one starts inside this turn's sandbox, as Claude Code does.
+            ...Object.fromEntries(
+              (options.servers ?? []).map((s) => [s.name, s.kind === 'local' ? { type: 'stdio', command: s.command, args: s.args } : { type: 'http', url: s.url, headers: auth }]),
+            ),
+            [MCP_SERVER]: { type: 'http', url: options.tools.url, headers: auth },
           },
         };
         writeFileSync(mcpConfigFile, JSON.stringify(config), { mode: 0o600 });

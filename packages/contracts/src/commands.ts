@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { projectDomainCommands } from './domain.js';
-import { Id, Notifications, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, SkillBody, SkillDescription, SkillName, SkillRef, Stages, Timestamp } from './events.js';
+import { Id, Notifications, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, SkillBody, SkillDescription, SkillName, SkillRef, Stages, Timestamp, ToolServerKind, ToolServerLabel } from './events.js';
 
 /** A service's key, sent once to the node, which seals it. It is never sent back. */
 const ServiceKey = z.string().trim().min(8).max(4096);
@@ -99,6 +99,26 @@ export const commandDefs = {
     target: 'node',
     scope: 'operate',
     payload: z.object({ serviceId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
+    result: Empty,
+  },
+  /** A local server gives its command as one line, split the way a shell would, but never run by one. */
+  'toolserver.add': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({
+      kind: ToolServerKind,
+      label: ToolServerLabel,
+      command: z.string().trim().max(4096).default(''),
+      url: z.string().trim().max(512).default(''),
+      key: z.string().trim().min(8).max(4096).optional(),
+    }),
+    result: z.object({ serverId: Id }),
+  },
+  'toolserver.remove': { target: 'node', scope: 'operate', payload: z.object({ serverId: Id }), result: Empty },
+  'toolserver.grant': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ serverId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
     result: Empty,
   },
   'skill.add': {
