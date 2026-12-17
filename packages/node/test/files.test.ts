@@ -35,6 +35,12 @@ describe('the files view', () => {
     expect(await read('src/../.env')).toMatchObject({ data: { available: false } });
     expect(await read('.git/config')).toMatchObject({ data: { available: false } });
     expect(await read('logo.png')).toMatchObject({ data: { available: false, note: 'This is not a text file.' } });
+    // A file Git ignores is not listed, so it cannot be read by name either.
+    expect(await read('dist/out.js')).toMatchObject({ data: { available: false, text: '' } });
+    // Nor can .git be reached through a link, or with another case.
+    symlinkSync('.git/config', join(w.projectPath, 'cfg.txt'));
+    expect(await read('cfg.txt')).toMatchObject({ data: { available: false, text: '' } });
+    expect(await read('.GIT/config')).toMatchObject({ data: { available: false, text: '' } });
   });
 
   it('reads a task\'s own copy, with the files its agent added', async () => {
@@ -57,7 +63,7 @@ describe('the files view', () => {
   });
 
   it('knows the names that hold secrets', () => {
-    for (const name of ['.env', '.env.local', 'config/.env.production', 'server.key', 'certs/site.pem', 'id_ed25519', 'keystore.properties', 'app/secrets.json', '.npmrc'])
+    for (const name of ['.env', '.env.local', 'config/.env.production', 'server.key', 'certs/site.pem', 'id_ed25519', 'keystore.properties', 'app/secrets.json', '.npmrc', 'deploy/.ssh/config', '.aws/credentials', '.docker/config.json', '.envrc', '.config/gh/hosts.yml'])
       expect(isHidden(name), name).toBe(true);
     for (const name of ['src/env.ts', 'README.md', 'keyboard.ts', 'docs/environment.md'])
       expect(isHidden(name), name).toBe(false);

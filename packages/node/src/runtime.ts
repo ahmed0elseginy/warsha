@@ -1358,7 +1358,10 @@ export class ProjectRuntime {
     const place = await this.filePlace(taskId);
     const none = (note: string): QueryResult<'files.read'> => ({ available: false, note, text: '', size: 0, truncated: false });
     if ('note' in place) return none(place.note);
-    const read = readInPlace(place.base, path);
+    // Only what the listing would show can be read: that keeps ignored files out of reach.
+    const listing = await listPlace(this.deps.projectPath, place.worktree, place.git);
+    const listed = new Set(listing.files.filter((f) => !f.hidden).map((f) => f.path));
+    const read = readInPlace(place.base, path, listed);
     return read.ok ? { available: true, note: null, text: read.text, size: read.size, truncated: read.truncated } : none(read.note);
   }
 
