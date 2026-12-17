@@ -2,6 +2,7 @@ import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@warsha/contracts';
+import { TOOL_DEFINITIONS } from '../runtime.js';
 import { runLineProcess, versionOf } from './process.js';
 import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type TurnOptions, type TurnResult } from './types.js';
 
@@ -11,15 +12,25 @@ const TOKEN_ENV = 'WARSHA_AGENT_TOKEN';
 
 /**
  * `opencode run` cannot stop to ask a person: a tool set to "ask" is refused. So the modes
- * take tools away instead. A tool set to "deny" is not offered to the model at all.
- * Supervised can read and nothing else, as with Codex.
+ * take tools away instead. A tool set to "deny" is not offered to the model at all. Every
+ * mode but Full access refuses everything first and then names what it allows, so a tool a
+ * newer OpenCode adds is refused until it is named here. Supervised can read and nothing
+ * else, as with Codex.
  */
-const PERMISSIONS: Record<PermissionMode, Record<string, string>> = {
-  supervised: { edit: 'deny', bash: 'deny', webfetch: 'deny', external_directory: 'deny' },
-  'accept-edits': { edit: 'allow', bash: 'deny', webfetch: 'deny', external_directory: 'deny' },
-  auto: { edit: 'allow', bash: 'allow', webfetch: 'allow', external_directory: 'deny' },
-  'full-access': { edit: 'allow', bash: 'allow', webfetch: 'allow', external_directory: 'allow' },
-};
+const READ_TOOLS = ['read', 'glob', 'grep', 'list', 'todoread', 'todowrite'];
+const RUN_TOOLS = ['bash', 'webfetch', 'websearch', 'codesearch', 'task'];
+/** The node's own tools, as OpenCode names a tool of the MCP server "warsha". Named one by one, not by pattern. */
+const WARSHA_TOOLS = TOOL_DEFINITIONS.map((tool) => `warsha_${tool.name}`).filter((name) => name !== 'warsha_approve');
+
+const allow = (names: string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, 'allow']));
+
+export function openCodePermissions(mode: PermissionMode): Record<string, string> {
+  if (mode === 'full-access') return { '*': 'allow' };
+  const names = [...READ_TOOLS, ...WARSHA_TOOLS];
+  if (mode !== 'supervised') names.push('edit');
+  if (mode === 'auto') names.push(...RUN_TOOLS);
+  return { '*': 'deny', ...allow(names), external_directory: 'deny' };
+}
 
 interface Part {
   type?: string;
@@ -102,7 +113,7 @@ export function openCodeConfig(options: TurnOptions, instructionsFile: string): 
     autoupdate: false,
     share: 'disabled',
     instructions: [instructionsFile],
-    permission: PERMISSIONS[options.permissionMode],
+    permission: openCodePermissions(options.permissionMode),
   };
   if (options.tools) {
     config.mcp = {
@@ -115,6 +126,11 @@ export function openCodeConfig(options: TurnOptions, instructionsFile: string): 
     };
   }
   return config;
+}
+
+function emptyDir(path: string): string {
+  rmSync(path, { force: true, recursive: true });
+  return realDir(path);
 }
 
 /** Where the person's own OpenCode keeps its sign-in and settings. */
@@ -133,7 +149,8 @@ function agentDirs(home: string, confined: boolean): Record<string, string> {
   const base = realDir(join(realDir(workHome(home, confined)), 'opencode'));
   const dirs = {
     XDG_DATA_HOME: realDir(join(base, 'data')),
-    XDG_CONFIG_HOME: realDir(join(base, 'config')),
+    // Emptied before every turn: a settings file or plugin a turn left there must not shape the next one.
+    XDG_CONFIG_HOME: emptyDir(join(base, 'config')),
     XDG_CACHE_HOME: realDir(join(base, 'cache')),
     XDG_STATE_HOME: realDir(join(base, 'state')),
   };
@@ -185,6 +202,9 @@ export function openCodeAdapter(command = 'opencode'): EngineAdapter {
         env: {
           ...agentDirs(options.home, confined),
           PWD: options.cwd,
+          // The task's folder is the agent's to write, so an opencode.json or .opencode folder
+          // there could loosen the rules below. OpenCode reads neither while this is set.
+          OPENCODE_DISABLE_PROJECT_CONFIG: '1',
           OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions)),
           ...(options.tools ? { [TOKEN_ENV]: options.tools.token } : {}),
         },

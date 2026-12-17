@@ -171,10 +171,16 @@ describe('OpenCode adapter', () => {
   it('takes tools away by mode, keeps the prompt and token off the command line, and resumes', () => {
     const permission = (permissionMode: TurnOptions['permissionMode']) =>
       openCodeConfig({ ...options, permissionMode }, '/i.md').permission as Record<string, string>;
-    expect(permission('supervised')).toMatchObject({ edit: 'deny', bash: 'deny' });
-    expect(permission('accept-edits')).toMatchObject({ edit: 'allow', bash: 'deny' });
-    expect(permission('auto')).toMatchObject({ edit: 'allow', bash: 'allow', external_directory: 'deny' });
-    expect(permission('full-access')).toMatchObject({ external_directory: 'allow' });
+    const supervised = permission('supervised');
+    expect(supervised['*']).toBe('deny');
+    expect(supervised).toMatchObject({ read: 'allow', grep: 'allow', warsha_update_task: 'allow', external_directory: 'deny' });
+    expect(supervised.edit).toBeUndefined();
+    expect(supervised.bash).toBeUndefined();
+    expect(supervised.warsha_approve).toBeUndefined();
+    expect(permission('accept-edits')).toMatchObject({ '*': 'deny', edit: 'allow' });
+    expect(permission('accept-edits').bash).toBeUndefined();
+    expect(permission('auto')).toMatchObject({ '*': 'deny', edit: 'allow', bash: 'allow', external_directory: 'deny' });
+    expect(permission('full-access')).toEqual({ '*': 'allow' });
 
     const config = openCodeConfig(options, '/i.md');
     expect(JSON.stringify(config)).not.toContain('secret-token');
