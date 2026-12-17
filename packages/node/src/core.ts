@@ -1092,7 +1092,13 @@ export class NodeCore {
       const sandbox = sandboxed ? { policy: { writable: [cwd], hidden: [this.dataDir], readable: [] }, bwrap: 'bwrap' } : null;
       return { ...(await probeLocal(command, { cwd, sandbox })), sandboxed };
     } finally {
-      rmSync(cwd, { recursive: true, force: true });
+      // On Windows the folder can stay busy for a moment after the server stops; a folder left
+      // in the temporary folder must not turn a working server into a failed test.
+      try {
+        rmSync(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // Left for the system to clear.
+      }
     }
   }
 
