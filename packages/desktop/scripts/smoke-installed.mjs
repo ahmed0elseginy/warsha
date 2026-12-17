@@ -13,8 +13,11 @@ const folders = readdirSync(release);
 const binary = (() => {
   if (process.platform === 'win32') return join(release, 'win-unpacked', 'Warsha.exe');
   if (process.platform === 'linux') return join(release, 'linux-unpacked', 'warsha');
-  const mac = folders.find((name) => name.startsWith('mac'));
-  return mac ? join(release, mac, 'Warsha.app', 'Contents', 'MacOS', 'Warsha') : '';
+  // The build for this machine's own processor: electron-builder puts the Intel app in mac/ and
+  // the Apple silicon one in mac-arm64/. An Intel app on Apple silicon would run under Rosetta,
+  // which a CI machine may not have.
+  const mac = process.arch === 'arm64' ? 'mac-arm64' : 'mac';
+  return folders.includes(mac) ? join(release, mac, 'Warsha.app', 'Contents', 'MacOS', 'Warsha') : '';
 })();
 if (!existsSync(binary)) {
   console.error(`No unpacked app in ${release}: ${folders.join(', ')}`);
@@ -27,7 +30,12 @@ const args = [`--user-data-dir=${join(scratch, 'user')}`, `--smoke=${shots}`];
 // A CI machine has no set-up sandbox helper; the check is about Warsha, not Chromium's sandbox.
 if (process.platform === 'linux') args.push('--no-sandbox');
 const run = spawnSync(binary, args, { env: { ...process.env, WARSHA_HOME: join(scratch, 'data') }, stdio: 'inherit', timeout: 180_000 });
-if (run.error) throw run.error;
+if (run.error) {
+  // Whatever the app managed to log says where it stopped.
+  const logs = join(scratch, 'user', 'logs');
+  for (const file of existsSync(logs) ? readdirSync(logs) : []) console.error(`--- ${file}\n${readFileSync(join(logs, file), 'utf8')}`);
+  throw run.error;
+}
 
 const reportFile = join(shots, 'report.json');
 if (!existsSync(reportFile)) {
