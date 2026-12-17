@@ -44,7 +44,7 @@ describe('the agent browser', () => {
   });
 
   // Needs Chrome, Chromium, Edge or Brave on the computer running the tests.
-  it.skipIf(!findBrowser())('lets an agent read, type and click, and someone watch and click too', { timeout: 60_000 }, async () => {
+  it.skipIf(!findBrowser())('lets an agent read, type and click, and someone watch and click too', { timeout: 150_000 }, async () => {
     const url = await site();
     const browsers = new AgentBrowsers(join(tempDir(), 'b'), hostDecider(() => Promise.resolve(new Set([Number(new URL(url).port)]))));
     onCleanup(() => browsers.closeAll());
@@ -53,7 +53,7 @@ describe('the agent browser', () => {
     expect(views).toEqual([{ open: false }]);
 
     let result = await browsers.tool('p', 'a', 'browser_open', { url });
-    expect(result.ok).toBe(true);
+    expect(result.ok, result.text).toBe(true);
     expect(result.text).toContain('# Checkout');
     expect(result.text).toContain('Not paid');
     const field = /\[(e\d+)\] textbox "Name"/.exec(result.text)?.[1];
@@ -151,7 +151,7 @@ describe('the agent browser', () => {
     expect(await decide('nowhere.example', 80)).toMatchObject({ ok: false, reason: expect.stringMatching(/could not be found/) as unknown });
   });
 
-  it.skipIf(!findBrowser())('stops a page from reaching anything else on this computer', { timeout: 60_000 }, async () => {
+  it.skipIf(!findBrowser())('stops a page from reaching anything else on this computer', { timeout: 150_000 }, async () => {
     const seen: string[] = [];
     const forbidden = await site('<p>secret</p>', seen);
     const page = await site(`<title>Probe</title><p id="r">waiting</p><iframe src="${forbidden}frame"></iframe>

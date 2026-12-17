@@ -9,6 +9,11 @@ interface Pending {
 }
 
 const CALL_MS = 30_000;
+/**
+ * The first answer of a browser just started. A cold start on Windows, with the virus scanner
+ * reading Chrome, took close to 40 seconds on CI, so it gets longer than a call.
+ */
+export const START_MS = 90_000;
 
 /**
  * The Chrome DevTools Protocol over the pipe Chrome opens with `--remote-debugging-pipe`:
@@ -75,14 +80,14 @@ export class CdpPipe {
     return this.closed;
   }
 
-  send(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<Record<string, unknown>> {
+  send(method: string, params: Record<string, unknown> = {}, sessionId?: string, limitMs = CALL_MS): Promise<Record<string, unknown>> {
     if (this.closed) return Promise.reject(new Error('The browser closed.'));
     const id = this.next++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`The browser did not answer ${method} in time.`));
-      }, CALL_MS);
+      }, limitMs);
       this.pending.set(id, { resolve, reject, timer });
       this.out.write(`${JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })}\0`);
     });

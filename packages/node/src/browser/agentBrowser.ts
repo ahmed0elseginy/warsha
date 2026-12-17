@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
-import { CdpPipe } from './cdp.js';
+import { CdpPipe, START_MS } from './cdp.js';
 import { findBrowser, type FoundBrowser } from './findBrowser.js';
 import type { Decide } from './guard.js';
 import { startBrowserProxy, type BrowserProxy } from './proxy.js';
@@ -184,7 +184,7 @@ export class AgentBrowser {
     });
     const cdp = new CdpPipe(child.stdio[3] as Writable, child.stdio[4] as Readable, () => this.end());
     this.cdp = cdp;
-    await Promise.race([cdp.send('Browser.getVersion'), failed]);
+    await Promise.race([cdp.send('Browser.getVersion', {}, undefined, START_MS), failed]);
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined);
     const { targetInfos } = (await cdp.send('Target.getTargets')) as { targetInfos: Array<{ targetId: string; type: string }> };
     const page = targetInfos.find((t) => t.type === 'page');
