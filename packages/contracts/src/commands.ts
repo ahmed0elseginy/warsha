@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { projectDomainCommands } from './domain.js';
-import { Id, Notifications, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, Stages, Timestamp } from './events.js';
+import { Id, Notifications, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, SkillBody, SkillDescription, SkillName, SkillRef, Stages, Timestamp } from './events.js';
 
 /** A service's key, sent once to the node, which seals it. It is never sent back. */
 const ServiceKey = z.string().trim().min(8).max(4096);
@@ -99,6 +99,25 @@ export const commandDefs = {
     target: 'node',
     scope: 'operate',
     payload: z.object({ serviceId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
+    result: Empty,
+  },
+  'skill.add': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ name: SkillName, description: SkillDescription, body: SkillBody }),
+    result: z.object({ skillId: Id }),
+  },
+  'skill.edit': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ skillId: Id, name: SkillName, description: SkillDescription, body: SkillBody }),
+    result: Empty,
+  },
+  'skill.remove': { target: 'node', scope: 'operate', payload: z.object({ skillId: Id }), result: Empty },
+  'skill.grant': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ skill: SkillRef, projectId: Id, agentId: Id, allowed: z.boolean() }),
     result: Empty,
   },
   ...projectDomainCommands,

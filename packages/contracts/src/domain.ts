@@ -796,6 +796,24 @@ export const queryDefs = {
       truncated: z.boolean(),
     }),
   },
+  /** The skills in a project's `.warsha/skills` folder, as its folder has them now. */
+  'skills.project': {
+    scope: 'view',
+    payload: z.object({ projectId: Id }),
+    result: z.object({
+      skills: z.array(
+        z.object({
+          folder: z.string(),
+          name: z.string(),
+          description: z.string(),
+          body: z.string(),
+          truncated: z.boolean(),
+        }),
+      ),
+      /** Why some folders were passed over, such as a link or a missing SKILL.md. */
+      problems: z.array(z.string()),
+    }),
+  },
   'thread.items': {
     scope: 'view',
     payload: z.object({ projectId: Id, threadId: Id, limit: z.number().int().min(1).max(1000).default(300) }),

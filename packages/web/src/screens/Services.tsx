@@ -8,6 +8,7 @@ import { ago } from '../format.js';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Icon, Mini, Scr, Toggle } from '../ui.js';
+import { SkillsLink } from './Skills.js';
 
 const FIXED: Partial<Record<ServiceTemplate, string>> = { github: 'https://api.github.com', linear: 'https://api.linear.app' };
 const TEMPLATES: ServiceTemplate[] = ['github', 'linear', 'custom'];
@@ -77,6 +78,7 @@ export function Connections() {
           </div>
         ) : null}
       </div>
+      <SkillsLink />
     </div>
   );
 }

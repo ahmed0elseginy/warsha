@@ -13,6 +13,7 @@ import {
   type ProjectEventType,
   type ProjectState,
   type QueryResult,
+  type SkillRef,
   type TaskView,
   type ThreadItem,
   type ThreadView,
@@ -25,6 +26,7 @@ import type { EngineRegistry } from './engines/registry.js';
 import { realDir, workHome, type EngineTurn, type TurnResult } from './engines/types.js';
 import * as git from './git.js';
 import { listPlace, readInPlace } from './fileView.js';
+import { readProjectSkills, skillsBlock, writeTurnSkills, type ParsedSkill, type TurnSkill } from './skills.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
 import { memoryForPrompt, notesBlock } from './memory.js';
@@ -59,6 +61,11 @@ export interface RuntimeDeps {
   };
   /** The node's broker to outside services, for this project. */
   services?: ServiceBroker;
+  /** The skills the owner gave this project's agents, and the owner's own skills. */
+  skills?: {
+    granted(agentId: string): SkillRef[];
+    mine(skillId: string): { name: string; description: string; body: string } | null;
+  };
   log: (message: string) => void;
   /** How long a minute of a turn's time limit lasts. */
   minuteMs?: number;
@@ -737,6 +744,12 @@ export class ProjectRuntime {
           }
         : null;
     if (sandbox) realDir(workHome(realDir(home), true));
+    let skills: TurnSkill[] = [];
+    try {
+      skills = this.turnSkills(agent.id, cwd, join(workHome(realDir(home), sandbox !== null), 'skills'));
+    } catch (error) {
+      this.deps.log(`Could not give ${agent.name} its skills: ${errorMessage(error)}`);
+    }
     this.store.transact((tx) => {
       tx.append(
         'turn.started',
@@ -769,7 +782,7 @@ export class ProjectRuntime {
     const turn = adapter.startTurn({
       cwd,
       prompt: [...(task && !holds ? [this.notYours(task)] : []), ...(!task && agent.role !== 'lead' ? [CHAT_ONLY] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
-      systemPrompt: this.systemPrompt(agent),
+      systemPrompt: this.systemPrompt(agent, skills),
       resumeRef: thread.engineRef,
       model: agent.model,
       permissionMode: agent.permissionMode,
@@ -900,7 +913,29 @@ export class ProjectRuntime {
     return `From the workshop:\n${task.key} is ${where} now and is not assigned to you. Answer the message below, and look at the task folder if that helps, but do not call update_task for it.`;
   }
 
-  private systemPrompt(agent: AgentView): string {
+  /**
+   * The skills one agent gets this turn. A project skill is read from the folder the agent
+   * works in, so a task's copy uses its own version; the owner's own skills are written into
+   * the agent's folder for the turn.
+   */
+  private turnSkills(agentId: string, cwd: string, dir: string): TurnSkill[] {
+    const refs = this.deps.skills?.granted(agentId) ?? [];
+    const fromProject = refs.filter((r) => r.startsWith('project:')).map((r) => r.slice('project:'.length));
+    const found = fromProject.length > 0 ? readProjectSkills(cwd).skills.filter((s) => fromProject.includes(s.folder)) : [];
+    const mine = refs
+      .filter((r) => r.startsWith('mine:'))
+      .map((r) => this.deps.skills?.mine(r.slice('mine:'.length)) ?? null)
+      .filter((s): s is ParsedSkill => s !== null);
+    return [...found.map((s) => ({ name: s.name, description: s.description, file: s.file })), ...writeTurnSkills(dir, mine)];
+  }
+
+  /** The skills in this project's folder, for the Skills and tools screen. */
+  projectSkills(): QueryResult<'skills.project'> {
+    const { skills, problems } = readProjectSkills(this.deps.projectPath);
+    return { skills: skills.map(({ folder, name, description, body, truncated }) => ({ folder, name, description, body, truncated })), problems };
+  }
+
+  private systemPrompt(agent: AgentView, skills: TurnSkill[] = []): string {
     const state = this.state;
     const team = state.agents
       .filter((a) => !a.removed)
@@ -926,6 +961,8 @@ export class ProjectRuntime {
         ].join('\n'),
       );
     }
+    const skillLines = skillsBlock(skills);
+    if (skillLines) lines.push(skillLines);
     const memory = memoryForPrompt(state);
     lines.push(memory ?? 'The memory of this project is empty so far. When you learn something the next agent should know about this project, save it with remember.');
     return lines.join('\n\n');

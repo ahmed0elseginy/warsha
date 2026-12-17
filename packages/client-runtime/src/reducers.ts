@@ -111,6 +111,26 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
       return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, check: { ok: event.payload.ok, detail: event.payload.detail, at: event.at } } : s)) };
     case 'service.used':
       return { ...state, services: state.services.map((s) => (s.id === event.payload.serviceId ? { ...s, lastUsedAt: event.at } : s)) };
+    case 'skill.added': {
+      const { skillId, name, description, body } = event.payload;
+      const skills = [...state.skills, { id: skillId, name, description, body, createdAt: event.at, updatedAt: event.at }];
+      return { ...state, skills: skills.sort((x, y) => x.name.localeCompare(y.name)) };
+    }
+    case 'skill.edited': {
+      const { skillId, name, description, body } = event.payload;
+      return { ...state, skills: state.skills.map((s) => (s.id === skillId ? { ...s, name, description, body, updatedAt: event.at } : s)) };
+    }
+    case 'skill.removed':
+      return {
+        ...state,
+        skills: state.skills.filter((s) => s.id !== event.payload.skillId),
+        skillGrants: state.skillGrants.filter((g) => g.skill !== `mine:${event.payload.skillId}`),
+      };
+    case 'skill.granted': {
+      const { skill, projectId, agentId, allowed } = event.payload;
+      const rest = state.skillGrants.filter((g) => g.skill !== skill || g.projectId !== projectId || g.agentId !== agentId);
+      return { ...state, skillGrants: allowed ? [...rest, { skill, projectId, agentId }] : rest };
+    }
     default:
       event satisfies never;
       return state;

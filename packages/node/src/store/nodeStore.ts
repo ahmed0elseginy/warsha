@@ -6,6 +6,9 @@ import type {
   NodeEventType,
   ServiceSummary,
   ServiceTemplate,
+  SkillGrant,
+  SkillRef,
+  SkillSummary,
   ProjectStatus,
   ProjectSummary,
 } from '@warsha/contracts';
@@ -87,8 +90,26 @@ const spec: StoreSpec<NodeEventType> = {
       PRIMARY KEY (service_id, project_id, agent_id)
     ) STRICT;
     `,
+    `
+    CREATE TABLE skills (
+      id          TEXT PRIMARY KEY,
+      owner_id    TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      description TEXT NOT NULL,
+      body        TEXT NOT NULL,
+      created_at  TEXT NOT NULL,
+      updated_at  TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE skill_grants (
+      skill      TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      agent_id   TEXT NOT NULL,
+      PRIMARY KEY (skill, project_id, agent_id)
+    ) STRICT;
+    `,
   ],
-  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants'],
+  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants', 'skills', 'skill_grants'],
   // Projectors read time from the event, never from the clock, so a replay gives the same rows.
   projectors: {
     'project.registered': (db, e) => {
@@ -164,6 +185,23 @@ const spec: StoreSpec<NodeEventType> = {
     },
     'service.checked': (db, e) => {
       db.prepare('UPDATE services SET check_json = ? WHERE id = ?').run(JSON.stringify({ ok: e.payload.ok, detail: e.payload.detail, at: e.at }), e.payload.serviceId);
+    },
+    'skill.added': (db, e) => {
+      const p = e.payload;
+      db.prepare('INSERT INTO skills (id, owner_id, name, description, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(p.skillId, e.ownerId, p.name, p.description, p.body, e.at, e.at);
+    },
+    'skill.edited': (db, e) => {
+      const p = e.payload;
+      db.prepare('UPDATE skills SET name = ?, description = ?, body = ?, updated_at = ? WHERE id = ?').run(p.name, p.description, p.body, e.at, p.skillId);
+    },
+    'skill.removed': (db, e) => {
+      db.prepare('DELETE FROM skills WHERE id = ?').run(e.payload.skillId);
+      db.prepare('DELETE FROM skill_grants WHERE skill = ?').run(`mine:${e.payload.skillId}`);
+    },
+    'skill.granted': (db, e) => {
+      const p = e.payload;
+      if (p.allowed) db.prepare('INSERT OR IGNORE INTO skill_grants (skill, project_id, agent_id) VALUES (?, ?, ?)').run(p.skill, p.projectId, p.agentId);
+      else db.prepare('DELETE FROM skill_grants WHERE skill = ? AND project_id = ? AND agent_id = ?').run(p.skill, p.projectId, p.agentId);
     },
     'service.used': (db, e) => {
       db.prepare('UPDATE services SET last_used_at = ? WHERE id = ?').run(e.at, e.payload.serviceId);
@@ -356,4 +394,33 @@ export function grantedServices(db: Db, projectId: string, agentId: string): { i
     .prepare('SELECT s.id, s.template, s.label, s.base_url FROM services s JOIN service_grants g ON g.service_id = s.id WHERE g.project_id = ? AND g.agent_id = ? ORDER BY s.label')
     .all(projectId, agentId) as Pick<ServiceRow, 'id' | 'template' | 'label' | 'base_url'>[];
   return rows.map((r) => ({ id: r.id, template: r.template, label: r.label, baseUrl: r.base_url }));
+}
+
+interface SkillRow {
+  id: string;
+  name: string;
+  description: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function listSkills(db: Db): SkillSummary[] {
+  const rows = db.prepare('SELECT id, name, description, body, created_at, updated_at FROM skills ORDER BY name COLLATE NOCASE, id').all() as SkillRow[];
+  return rows.map((r) => ({ id: r.id, name: r.name, description: r.description, body: r.body, createdAt: r.created_at, updatedAt: r.updated_at }));
+}
+
+export function getSkill(db: Db, skillId: string): SkillSummary | null {
+  return listSkills(db).find((s) => s.id === skillId) ?? null;
+}
+
+export function listSkillGrants(db: Db): SkillGrant[] {
+  const rows = db.prepare('SELECT skill, project_id, agent_id FROM skill_grants ORDER BY skill, project_id, agent_id').all() as { skill: SkillRef; project_id: string; agent_id: string }[];
+  return rows.map((r) => ({ skill: r.skill, projectId: r.project_id, agentId: r.agent_id }));
+}
+
+/** The skills one agent of one project was given, by reference. */
+export function grantedSkills(db: Db, projectId: string, agentId: string): SkillRef[] {
+  const rows = db.prepare('SELECT skill FROM skill_grants WHERE project_id = ? AND agent_id = ? ORDER BY skill').all(projectId, agentId) as { skill: SkillRef }[];
+  return rows.map((r) => r.skill);
 }

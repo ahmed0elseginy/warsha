@@ -53,6 +53,18 @@ export type ServiceTemplate = z.infer<typeof ServiceTemplate>;
 export const ServiceLabel = z.string().trim().min(1).max(60);
 export const ServiceUrl = z.string().trim().min(1).max(512);
 
+/**
+ * Stage 14: skills, folders of instructions an agent reads when a task needs them. A skill of
+ * the owner's is kept in the node's log; one in a project lives in its `.warsha/skills` folder.
+ * A grant names a skill by reference: `mine:<id>` or `project:<folder>`.
+ */
+export const SkillName = z.string().trim().min(1).max(80);
+export const SkillDescription = z.string().trim().max(400);
+export const SkillBody = z.string().max(20_000).refine((text) => text.trim() !== '', 'Write the instructions.');
+export const SkillFolder = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
+export const SkillRef = z.union([z.templateLiteral(['mine:', Id]), z.templateLiteral(['project:', SkillFolder])]);
+export type SkillRef = z.infer<typeof SkillRef>;
+
 /** Events stored in the node's own database. */
 export const nodeEventPayloads = {
   'project.registered': z.object({ projectId: Id, name: ProjectName, path: z.string().min(1) }),
@@ -109,6 +121,11 @@ export const nodeEventPayloads = {
     path: z.string().max(300),
     status: z.number().int().nullable(),
   }),
+  'skill.added': z.object({ skillId: Id, name: SkillName, description: SkillDescription, body: SkillBody }),
+  'skill.edited': z.object({ skillId: Id, name: SkillName, description: SkillDescription, body: SkillBody }),
+  'skill.removed': z.object({ skillId: Id }),
+  /** Whether one agent of one project gets the skill. Every agent starts without. */
+  'skill.granted': z.object({ skill: SkillRef, projectId: Id, agentId: Id, allowed: z.boolean() }),
 } as const;
 
 /** Events stored in a project's database. */

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentView, Limits, MessageView, NoteView, PermissionView, QuestionView, TaskView, ThreadView, TriggerView } from './domain.js';
-import { ClientKind, DeviceName, Id, ProjectName, ServiceTemplate, Stage, Timestamp, Notifications } from './events.js';
+import { ClientKind, DeviceName, Id, ProjectName, ServiceTemplate, SkillRef, Stage, Timestamp, Notifications } from './events.js';
 import { ClientScope } from './scopes.js';
 
 export const ProjectStatus = z.enum(['initializing', 'ready', 'archived']);
@@ -41,6 +41,21 @@ export const ServiceSummary = z.object({
 });
 export type ServiceSummary = z.infer<typeof ServiceSummary>;
 
+/** A skill of the owner's, kept on this computer. Project skills are read with `skills.project`. */
+export const SkillSummary = z.object({
+  id: Id,
+  name: z.string(),
+  description: z.string(),
+  body: z.string(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type SkillSummary = z.infer<typeof SkillSummary>;
+
+/** One agent of one project given one skill. */
+export const SkillGrant = z.object({ skill: SkillRef, projectId: Id, agentId: Id });
+export type SkillGrant = z.infer<typeof SkillGrant>;
+
 /** How keys are kept on this node. Not from the event log: it is read from the store when asked. */
 export const SealedInfo = z.object({ protection: z.literal('key-file'), lost: z.string().nullable() });
 export type SealedInfo = z.infer<typeof SealedInfo>;
@@ -56,6 +71,8 @@ export const NodeState = z.object({
   relay: z.object({ url: z.string().nullable() }),
   notifications: Notifications,
   services: z.array(ServiceSummary),
+  skills: z.array(SkillSummary),
+  skillGrants: z.array(SkillGrant),
   sealed: SealedInfo,
 });
 export type NodeState = z.infer<typeof NodeState>;

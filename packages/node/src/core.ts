@@ -72,6 +72,10 @@ import {
   getService,
   grantedServices,
   listServices,
+  getSkill,
+  grantedSkills,
+  listSkillGrants,
+  listSkills,
 } from './store/nodeStore.js';
 import { openProjectStore, searchNotes } from './store/projectStore.js';
 import { exportFileName, memoryMarkdown } from './memory.js';
@@ -136,6 +140,7 @@ const MAX_CATCH_UP = 1000;
 const NODE_ACTOR_ID = 'node';
 /** Enough for any one person; a cap keeps a runaway client from filling the store. */
 const MAX_SERVICES = 50;
+const MAX_SKILLS = 100;
 const serviceRef = (serviceId: string): string => `service:${serviceId}`;
 
 /**
@@ -575,6 +580,39 @@ export class NodeCore {
         return {};
       },
 
+      'skill.add': ({ tx, actor, commandId }, payload) => {
+        this.checkSkillName(tx, payload.name, null);
+        if (listSkills(tx.db).length >= MAX_SKILLS) throw new CommandRejected('too_many_skills', `A computer can keep at most ${MAX_SKILLS} skills.`);
+        const skillId = randomUUID();
+        tx.append('skill.added', { skillId, ...payload }, { actor, commandId });
+        return { skillId };
+      },
+
+      'skill.edit': ({ tx, actor, commandId }, payload) => {
+        const skill = getSkill(tx.db, payload.skillId);
+        if (!skill) throw new CommandRejected('skill_not_found', 'There is no such skill.');
+        this.checkSkillName(tx, payload.name, skill.id);
+        if (skill.name !== payload.name || skill.description !== payload.description || skill.body !== payload.body) tx.append('skill.edited', payload, { actor, commandId });
+        return {};
+      },
+
+      'skill.remove': ({ tx, actor, commandId }, { skillId }) => {
+        if (!getSkill(tx.db, skillId)) throw new CommandRejected('skill_not_found', 'There is no such skill.');
+        tx.append('skill.removed', { skillId }, { actor, commandId });
+        return {};
+      },
+
+      'skill.grant': ({ tx, actor, commandId }, payload) => {
+        if (payload.skill.startsWith('mine:') && !getSkill(tx.db, payload.skill.slice('mine:'.length))) throw new CommandRejected('skill_not_found', 'There is no such skill.');
+        const project = requireProject(tx, payload.projectId);
+        if (payload.allowed && !this.runtime(project.id).state.agents.some((a) => a.id === payload.agentId && !a.removed)) {
+          throw new CommandRejected('agent_not_found', 'There is no such agent in that project.');
+        }
+        const has = grantedSkills(tx.db, payload.projectId, payload.agentId).includes(payload.skill);
+        if (has !== payload.allowed) tx.append('skill.granted', payload, { actor, commandId });
+        return {};
+      },
+
       'notifications.set': ({ tx, actor, commandId }, payload) => {
         const notifications = { ...notificationSetting(tx.db), ...payload };
         tx.append('notifications.set', { notifications }, { actor, commandId });
@@ -660,6 +698,10 @@ export class NodeCore {
         health: this.health,
         toolUrl: () => this.toolUrl,
         services: this.brokerFor(projectId),
+        skills: {
+          granted: (agentId) => grantedSkills(this.nodeStore.db, projectId, agentId),
+          mine: (skillId) => getSkill(this.nodeStore.db, skillId),
+        },
         browser: { available: () => this.browsers.available() !== null, tool: (p, a, name, args) => this.browsers.tool(p, a, name, args) },
         log: this.log,
         minuteMs: this.minuteMs,
@@ -831,6 +873,7 @@ export class NodeCore {
       const { taskId } = queryDefs['files.list'].payload.parse(payload);
       return { ok: true, data: await runtime.listFiles(taskId) };
     }
+    if (type === 'skills.project') return { ok: true, data: runtime.projectSkills() };
     if (type === 'files.read') {
       const { taskId, path } = queryDefs['files.read'].payload.parse(payload);
       return { ok: true, data: await runtime.readFile(taskId, path) };
@@ -934,6 +977,8 @@ export class NodeCore {
       relay: { url: relaySetting(this.nodeStore.db).url },
       notifications: notificationSetting(this.nodeStore.db),
       services: listServices(this.nodeStore.db, (id) => this.sealed.has(serviceRef(id))),
+      skills: listSkills(this.nodeStore.db),
+      skillGrants: listSkillGrants(this.nodeStore.db),
       sealed: { protection: 'key-file', lost: this.sealed.state.state === 'lost' ? this.sealed.state.reason : null },
     };
   }
@@ -941,6 +986,11 @@ export class NodeCore {
   private checkLabel(tx: Tx<NodeEventType>, label: string, selfId: string | null): void {
     const taken = listServices(tx.db, () => false).some((s) => s.id !== selfId && s.label.toLowerCase() === label.trim().toLowerCase());
     if (taken) throw new CommandRejected('label_in_use', `There is already a service named "${label}".`);
+  }
+
+  private checkSkillName(tx: Tx<NodeEventType>, name: string, selfId: string | null): void {
+    const taken = listSkills(tx.db).some((s) => s.id !== selfId && s.name.toLowerCase() === name.trim().toLowerCase());
+    if (taken) throw new CommandRejected('name_in_use', `There is already a skill named "${name}".`);
   }
 
   private sealKey(serviceId: string, baseUrl: string, key: string): void {
