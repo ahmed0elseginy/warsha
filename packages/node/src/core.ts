@@ -1,6 +1,6 @@
 import { handleHook, secretRef } from './webhooks.js';
 import { normalizeBaseUrl, resolvePath, sendRequest, testKey } from './services.js';
-import { probeLocal, probeRemote, splitCommand, type ProbeResult } from './toolServers.js';
+import { maskCommand, probeLocal, probeRemote, splitCommand, withoutSecrets, type ProbeResult } from './toolServers.js';
 import { SealedStore } from './sealed.js';
 import { Scheduler } from './scheduler.js';
 import { hostname } from 'node:os';
@@ -149,6 +149,8 @@ const MAX_SKILLS = 100;
 const MAX_TOOL_SERVERS = 30;
 const serviceRef = (serviceId: string): string => `service:${serviceId}`;
 const toolServerRef = (serverId: string): string => `toolserver:${serverId}`;
+/** A local server's real command, sealed: the log and devices get a copy with its secrets masked. */
+const toolCommandRef = (serverId: string): string => `toolserver-command:${serverId}`;
 
 /**
  * The headless core (plan 3.1). It owns the databases and decides everything; the API
@@ -594,12 +596,11 @@ export class NodeCore {
         if (listToolServers(tx.db, () => false).some((s) => s.label.toLowerCase() === label.toLowerCase())) throw new CommandRejected('label_in_use', `There is already a tool server named "${label}".`);
         if (listToolServers(tx.db, () => false).length >= MAX_TOOL_SERVERS) throw new CommandRejected('too_many_servers', `A computer can keep at most ${MAX_TOOL_SERVERS} tool servers.`);
         const serverId = randomUUID();
-        if (payload.key !== undefined && target.url !== null) {
-          const state = this.sealed.state;
-          if (state.state === 'lost') throw new CommandRejected('store_lost', state.reason);
-          this.sealed.set(toolServerRef(serverId), target.url, payload.key);
-        }
-        tx.append('toolserver.added', { serverId, kind: payload.kind, label, command: target.command, url: target.url }, { actor, commandId });
+        const state = this.sealed.state;
+        if (state.state === 'lost') throw new CommandRejected('store_lost', state.reason);
+        if (payload.key !== undefined && target.url !== null) this.sealed.set(toolServerRef(serverId), target.url, payload.key);
+        if (target.command.length > 0) this.sealed.set(toolCommandRef(serverId), 'local', JSON.stringify(target.command));
+        tx.append('toolserver.added', { serverId, kind: payload.kind, label, command: maskCommand(target.command).shown, url: target.url }, { actor, commandId });
         if (payload.key !== undefined && target.url !== null) tx.append('toolserver.key_set', { serverId }, { actor, commandId });
         return { serverId };
       },
@@ -608,6 +609,7 @@ export class NodeCore {
         if (!getToolServer(tx.db, serverId)) throw new CommandRejected('server_not_found', 'There is no such tool server.');
         tx.append('toolserver.removed', { serverId }, { actor, commandId });
         this.sealed.remove(toolServerRef(serverId));
+        this.sealed.remove(toolCommandRef(serverId));
         return {};
       },
 
@@ -740,7 +742,7 @@ export class NodeCore {
         health: this.health,
         toolUrl: () => this.toolUrl,
         services: this.brokerFor(projectId),
-        toolServers: (agentId) => grantedToolServers(this.nodeStore.db, projectId, agentId),
+        toolServers: (agentId) => grantedToolServers(this.nodeStore.db, projectId, agentId).map((s) => ({ ...s, command: this.realCommand(s) })),
         skills: {
           granted: (agentId) => grantedSkills(this.nodeStore.db, projectId, agentId),
           mine: (skillId) => getSkill(this.nodeStore.db, skillId),
@@ -808,7 +810,7 @@ export class NodeCore {
         const server = getToolServer(this.nodeStore.db, input.serverId);
         if (!server) return bad('There is no such tool server.');
         const key = server.url !== null && this.sealed.has(toolServerRef(server.id)) ? this.sealed.open(toolServerRef(server.id), server.url) : null;
-        const result = await this.probeToolServer(server, key);
+        const result = await this.probeToolServer({ command: this.realCommand(server), url: server.url }, key);
         this.nodeStore.transact((tx) => {
           if (getToolServer(tx.db, server.id)) tx.append('toolserver.checked', { serverId: server.id, ok: result.ok, detail: result.detail.slice(0, 300), tools: result.tools }, { actor: { kind: 'client', id: client.id } });
         });
@@ -1060,14 +1062,35 @@ export class NodeCore {
     return 'problem' in base ? base : { command: [], url: base.url };
   }
 
-  /** Runs a probe of a tool server. A local one starts in a sandbox when this computer has one. */
+  /** A local server's real command, from the sealed store; empty when it cannot be opened. */
+  private realCommand(server: { id: string; kind: 'local' | 'remote' }): string[] {
+    if (server.kind !== 'local') return [];
+    const sealed = this.sealed.has(toolCommandRef(server.id)) ? this.sealed.open(toolCommandRef(server.id), 'local') : null;
+    try {
+      const argv = sealed === null ? null : (JSON.parse(sealed) as unknown);
+      return Array.isArray(argv) && argv.every((a) => typeof a === 'string') ? argv : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Runs a probe of a tool server. A local one starts in a sandbox when this computer has one.
+   * What it says goes to every device, so the secrets of its command are taken out first.
+   */
   private async probeToolServer(target: { command: string[]; url: string | null }, key: string | null): Promise<ProbeResult & { sandboxed: boolean }> {
     if (target.url !== null) return { ...(await probeRemote(target.url, key)), sandboxed: false };
+    if (target.command.length === 0) return { ok: false, detail: 'Its command cannot be opened. Remove it and add it again.', tools: [], sandboxed: false };
+    const result = await this.runLocalProbe(target.command);
+    return { ...result, detail: withoutSecrets(result.detail, maskCommand(target.command).secrets) };
+  }
+
+  private async runLocalProbe(command: string[]): Promise<ProbeResult & { sandboxed: boolean }> {
     const sandboxed = this.engines.sandbox.available;
     const cwd = mkdtempSync(join(tmpdir(), 'warsha-tool-test-'));
     try {
       const sandbox = sandboxed ? { policy: { writable: [cwd], hidden: [this.dataDir], readable: [] }, bwrap: 'bwrap' } : null;
-      return { ...(await probeLocal(target.command, { cwd, sandbox })), sandboxed };
+      return { ...(await probeLocal(command, { cwd, sandbox })), sandboxed };
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

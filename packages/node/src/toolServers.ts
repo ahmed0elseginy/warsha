@@ -54,6 +54,37 @@ export function splitCommand(line: string): { argv: string[] } | { problem: stri
   return { argv };
 }
 
+const MASK = '•••';
+/** Names of flags and variables whose value is a secret. */
+const SECRET_FLAG = /(pass(word|wd)?|secret|token|api[-_]?key|access[-_]?key|auth|credential|private[-_]?key|key)$/i;
+
+/**
+ * The command as devices may see it: passwords in addresses (`postgres://user:pw@host`),
+ * the values of secret-looking flags (`--token x`, `--api-key=x`) and variables
+ * (`API_KEY=x`), and secret-looking query values masked. The real command is sealed.
+ */
+export function maskCommand(argv: string[]): { shown: string[]; secrets: string[] } {
+  const secrets: string[] = [];
+  const hide = (value: string): string => {
+    if (value.length >= 3) secrets.push(value);
+    return MASK;
+  };
+  const shown = argv.map((arg, index) => {
+    const previous = argv[index - 1] ?? '';
+    if (index > 0 && /^--?[A-Za-z][\w-]*$/.test(previous) && SECRET_FLAG.test(previous.replace(/^-+/, '')) && !arg.startsWith('-')) return hide(arg);
+    let out = arg.replace(/^(--?[A-Za-z][\w-]*=|[A-Za-z_][A-Za-z0-9_]*=)(.+)$/, (whole, name: string, value: string) => (SECRET_FLAG.test(name.replace(/^-+|=$/g, '')) ? `${name}${hide(value)}` : whole));
+    out = out.replace(/([a-z][a-z0-9+.-]*:\/\/[^/\s:@]*):([^@\s/]+)@/gi, (_, before: string, password: string) => `${before}:${hide(password)}@`);
+    out = out.replace(/([?&][^=&\s]+)=([^&\s]+)/g, (whole, name: string, value: string) => (SECRET_FLAG.test(name.slice(1)) ? `${name}=${hide(value)}` : whole));
+    return out;
+  });
+  return { shown, secrets };
+}
+
+/** Removes the given secrets from text a server printed. */
+export function withoutSecrets(text: string, secrets: string[]): string {
+  return secrets.reduce((out, secret) => out.replaceAll(secret, MASK), text);
+}
+
 /** The command as one line again, quoted where needed, for showing it. */
 export function joinCommand(argv: string[]): string {
   return argv.map((a) => (/^[A-Za-z0-9@%+=:,./_-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ');

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { codexArgs } from '../src/engines/codex.js';
 import { openCodeConfig, openCodePermissions } from '../src/engines/opencode.js';
 import type { ExtraServer, TurnOptions } from '../src/engines/types.js';
-import { engineName, joinCommand, probeLocal, splitCommand } from '../src/toolServers.js';
+import { engineName, joinCommand, maskCommand, probeLocal, splitCommand } from '../src/toolServers.js';
 import { onCleanup, tempDir } from './helpers.js';
 import { openWorkshop } from './workshop.js';
 
@@ -78,6 +78,33 @@ describe('tool servers (stage 14)', () => {
       'postgres_read_only_2',
       'tools',
     ]);
+  });
+
+  it('masks the secrets of a command for devices, and keeps the real one sealed', async () => {
+    expect(maskCommand(['npx', 'server-postgres', 'postgres://shop:hunter22@localhost/shop', '--api-key', 'abc123', '--token=tok999', 'GITHUB_TOKEN=ghp_xyz', 'https://h.test/x?key=k777&page=2', '--port', '5432'])).toEqual({
+      shown: ['npx', 'server-postgres', 'postgres://shop:•••@localhost/shop', '--api-key', '•••', '--token=•••', 'GITHUB_TOKEN=•••', 'https://h.test/x?key=•••&page=2', '--port', '5432'],
+      secrets: ['hunter22', 'abc123', 'tok999', 'ghp_xyz', 'k777'],
+    });
+
+    const w = await openWorkshop();
+    const naml = w.addAgent('Naml', 'backend', null);
+    const operator = { id: 'test-operator', scope: 'operate' } as const;
+    // Inline: a sandboxed server sees /tmp as an empty folder, so a script file there would not start.
+    const source = `const tools = ${JSON.stringify(TOOLS)}; require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => { const m = JSON.parse(l); if (m.id === undefined) return; const result = m.method === 'initialize' ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'shop', version: '1' } } : { tools }; process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n'); });`;
+    const { serverId } = w.run({ type: 'toolserver.add', payload: { kind: 'local', label: 'Shop', command: joinCommand([process.execPath, '-e', source, 'postgres://shop:hunter22@localhost/shop']) } });
+    w.run({ type: 'toolserver.grant', payload: { serverId, projectId: w.projectId, agentId: naml, allowed: true } });
+    expect(w.node.core.nodeState().toolServers[0]?.command).toEqual([process.execPath, '-e', source, 'postgres://shop:•••@localhost/shop']);
+    expect(JSON.stringify(w.node.core.nodeState())).not.toContain('hunter22');
+    // The saved server still runs with its real command, and the agent's turn gets that one.
+    expect(await w.node.core.query(operator, 'toolserver.test', { serverId })).toMatchObject({ ok: true, data: { ok: true } });
+    expect(w.runtime['turnServers'](naml, 'http://127.0.0.1:1/mcp')[0]?.server).toMatchObject({ kind: 'local', args: ['-e', source, 'postgres://shop:hunter22@localhost/shop'] });
+
+    // What a failing server prints goes to every device, so its secrets are taken out.
+    const loud = w.run({ type: 'toolserver.add', payload: { kind: 'local', label: 'Loud', command: `${process.execPath} -e 'console.error("cannot connect to " + process.argv[1]); process.exit(1)' postgres://shop:hunter22@db/shop` } });
+    const tested = await w.node.core.query(operator, 'toolserver.test', { serverId: loud.serverId });
+    expect(JSON.stringify(tested)).not.toContain('hunter22');
+    expect(JSON.stringify(tested)).toContain('cannot connect to postgres://shop:•••@db/shop');
+    expect(JSON.stringify(w.node.core.nodeState())).not.toContain('hunter22');
   });
 
   it('starts a local server and lists its tools', async () => {

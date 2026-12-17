@@ -872,6 +872,11 @@ Tried on the trial node: the project skill read from the repository and given to
 of the owner's added through the form; a local server written inline (`node -e …`) tested in the
 sandbox, saved, tested again and given to Naml; the phone layout.
 
+A third fix came from the review of the tool server commit: a local server's command is now
+sealed like a key. The log and every device get a copy with passwords in addresses, the values
+of secret-looking flags, variables and query parts masked (`postgres://shop:•••@db`), and those
+secrets are taken out of what a failing server printed before its test result is shown.
+
 Two fixes came from the security review of the skills commit: project skills had been read from
 the task's copy, and written into a folder a sandboxed turn could write.
 
@@ -884,6 +889,8 @@ the task's copy, and written into a folder a sandboxed turn could write.
 - A local server in the sandbox sees `/tmp` as an empty folder, so a server whose files sit in
   `/tmp` does not start there.
 - A tool server cannot be edited: remove it and add it again.
+- The masking of a command looks for the usual shapes of a secret. A secret in an argument of
+  another shape is still shown to paired devices; put such a value in the server's own config file.
 - OpenCode allows only the tools the last working test listed; a server that adds tools later
   needs another Test.
 - A restored backup does not bring skills, tool servers or who was given them: they are kept in
