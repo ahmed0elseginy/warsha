@@ -819,7 +819,7 @@ tested before it is kept). Files adds a sidebar entry to every screen. None of t
   does every command it runs: Git reads `~/.gitconfig`, but not `~/.config/git/config`.
 - A backup holds the event log only. The code is in the project's folder and Git, and the
   engines' own session files and the tasks' copies are not in it. After a restore on another
-  computer, a task that was under way has no copy there yet, and its agent's next turn starts
-  a new engine session.
+  computer, a task that was under way has no copy there yet, and the engines' sessions stay
+  on the first computer. Continuing a restored thread there has not been tried.
 - A restore needs the node stopped, and a project is restored only once on a node.
 
