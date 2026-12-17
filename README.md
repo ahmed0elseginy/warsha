@@ -12,7 +12,7 @@ along from your phone.
 
 [![CI](https://github.com/ahmed0elseginy/warsha/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmed0elseginy/warsha/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-![Node.js 22.12+](https://img.shields.io/badge/node-22.12%2B-3c873a.svg)
+![Node.js 22.22+](https://img.shields.io/badge/node-22.22%2B-3c873a.svg)
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-c98a1b.svg)
 ![English and Arabic](https://img.shields.io/badge/i18n-English%20%C2%B7%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-555.svg)
 
@@ -104,7 +104,7 @@ Every release is signed with one key, whose SHA-256 fingerprint is kept in
 
 ## Run from source
 
-You need **Node.js 22.12 or newer** and Git.
+You need **Node.js 22.22.2 or newer** (on the 24 line, 24.15 or newer) and Git.
 
 ```bash
 git clone https://github.com/ahmed0elseginy/warsha.git
