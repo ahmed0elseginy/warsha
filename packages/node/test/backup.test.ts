@@ -1,0 +1,64 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { backupProject, readBackup, restoreProject } from '../src/backup.js';
+import { EngineRegistry } from '../src/engines/registry.js';
+import { demoAdapter } from '../src/engines/demo.js';
+import { startNode } from '../src/node.js';
+import { onCleanup, tempDir } from './helpers.js';
+import { makeRepo, openWorkshop } from './workshop.js';
+
+describe('project backup', () => {
+  it('backs up a running project and restores it on a node with another owner', async () => {
+    const from = await openWorkshop({ staffed: true });
+    const task = from.run({ type: 'task.create', payload: { projectId: from.projectId, title: 'Fix the header' } });
+    from.run({ type: 'note.add', payload: { projectId: from.projectId, title: 'Prices are in EGP', body: 'Always.' } });
+    await from.settled();
+
+    // Taken while the node runs.
+    const file = join(tempDir(), 'shop.warsha');
+    const info = await backupProject(from.node.core.dataDir, from.projectId, file);
+    expect(info).toMatchObject({ format: 'warsha-project-backup', projectId: from.projectId, name: 'Shop', path: from.projectPath });
+    expect(readBackup(file)).toEqual(info);
+    await expect(backupProject(from.node.core.dataDir, from.projectId, file)).rejects.toThrow(/already exists/);
+
+    // A second node, with its own owner and its own project, stopped for the restore.
+    const dataDir = tempDir();
+    const other = await openWorkshop({ dataDir });
+    expect(other.node.core.ownerId).not.toBe(from.node.core.ownerId);
+    expect(() => restoreProject(dataDir, file, { path: from.projectPath })).toThrow(/already running/);
+    await other.node.stop();
+
+    const moved = makeRepo();
+    const restored = restoreProject(dataDir, file, { path: moved, name: 'Shop again' });
+    expect(restored).toMatchObject({ projectId: from.projectId, path: moved, name: 'Shop again' });
+    expect(() => restoreProject(dataDir, file, { path: moved })).toThrow(/already has the project/);
+
+    const node = await startNode({ dataDir, port: 0, engines: new EngineRegistry([demoAdapter({ fast: true })]) });
+    onCleanup(() => node.stop());
+    await node.core.settled(from.projectId);
+    const project = node.core.nodeState().projects.find((p) => p.id === from.projectId);
+    expect(project).toMatchObject({ name: 'Shop again', path: moved, status: 'ready' });
+    const state = node.core.runtime(from.projectId).state;
+    expect(state.tasks.map((t) => t.key)).toEqual([task.key]);
+    expect(state.agents.map((a) => a.name)).toEqual(['Nahl', 'Naml', 'Saluqi', 'Fil']);
+    expect(state.notes.map((n) => n.title)).toEqual(['Prices are in EGP']);
+  });
+
+  it('refuses a file that is not a backup, and a folder that is missing or taken', async () => {
+    const dataDir = tempDir();
+    const shop = await openWorkshop({ dataDir });
+    const file = join(tempDir(), 'shop.warsha');
+    await backupProject(dataDir, shop.projectId, file);
+    await shop.node.stop();
+
+    const junk = join(tempDir(), 'junk.warsha');
+    writeFileSync(junk, 'not a database');
+    expect(() => restoreProject(dataDir, junk, { path: shop.projectPath })).toThrow(/not a Warsha project backup|cannot be read/);
+    expect(() => restoreProject(dataDir, file, { path: join(dataDir, 'nowhere') })).toThrow(/does not exist/);
+    expect(() => restoreProject(dataDir, file, { path: 'relative/folder' })).toThrow(/full path/);
+    // Its own id is still on this node.
+    expect(() => restoreProject(dataDir, file, { path: makeRepo() })).toThrow(/already has the project/);
+    await expect(backupProject(dataDir, 'no-such-project', join(tempDir(), 'x.warsha'))).rejects.toThrow(/no project/);
+  });
+});

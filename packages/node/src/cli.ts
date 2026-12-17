@@ -2,10 +2,11 @@
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CommandRejectedError, NodeClient, nodeUrl } from '@warsha/client-runtime';
-import { ClientScope, HealthState, NodeState } from '@warsha/contracts';
+import { ClientScope, HealthState, NodeState, ProjectState, projectTopic, type Topic } from '@warsha/contracts';
 import { Config } from './config.js';
 import { errorMessage } from './health.js';
 import { readLocalIdentity } from './localClient.js';
+import { backupProject, restoreProject } from './backup.js';
 import { startNode } from './node.js';
 import { defaultDataDir, files } from './paths.js';
 import { readFileSync } from 'node:fs';
@@ -24,8 +25,20 @@ Usage: warsha <command> [options]
   projects                    List projects
   project add <folder> [--name <name>]
                               Register a folder as a project
+  agents <project>            List a project's agents and what each is doing
+  tasks <project>             List a project's tasks and their stages
+  task new <project> <title> [--description <text>] [--start]
+                              Add a task; --start sends it to the first stage at once
+  send <project> <agent> <message>
+                              Send a message to an agent, as from you
+  backup <project> [<file>]   Write the project's log to one file (works while the node runs)
+  restore <file> --path <folder> [--name <name>]
+                              Put a backed-up project on this node. Stop the node first
+
+  A project or an agent may be named by its id or its name.
 
 Options:
+  --json                      Print JSON instead of text, for scripts
   --report                    With serve: print one JSON line when ready or failed, for the desktop app
   --data-dir <folder>         Where the node keeps its data (default: ${defaultDataDir()})
   --port <number>             Port to listen on or connect to (default: from settings)
@@ -75,7 +88,7 @@ async function connect(dataDir: string, portOption: number | undefined): Promise
 }
 
 /** Subscribes, waits for the first snapshot, and returns it. */
-function snapshotOf(client: NodeClient, topic: 'node' | 'health'): Promise<unknown> {
+function snapshotOf(client: NodeClient, topic: Topic): Promise<unknown> {
   return new Promise((resolvePromise) => {
     const stop = client.subscribe(topic, {
       onSnapshot: (state) => {
@@ -85,6 +98,47 @@ function snapshotOf(client: NodeClient, topic: 'node' | 'health'): Promise<unkno
       onEvent: () => undefined,
     });
   });
+}
+
+/** Finds one project by id or by name. */
+function findProject(state: NodeState, wanted: string | undefined): NodeState['projects'][number] {
+  if (!wanted) fail('Name the project. "warsha projects" lists them.');
+  const live = state.projects.filter((p) => p.status !== 'archived');
+  const found = live.find((p) => p.id === wanted) ?? live.filter((p) => p.name === wanted);
+  if (Array.isArray(found)) {
+    if (found.length === 1 && found[0]) return found[0];
+    fail(found.length === 0 ? `There is no project "${wanted}".` : `More than one project is called "${wanted}". Use its id.`);
+  }
+  return found;
+}
+
+/** Finds one agent of a project by id or by name, ignoring removed agents. */
+function findAgent(state: ProjectState, wanted: string | undefined): ProjectState['agents'][number] {
+  if (!wanted) fail('Name the agent. "warsha agents <project>" lists them.');
+  const live = state.agents.filter((a) => !a.removed);
+  const found = live.find((a) => a.id === wanted) ?? live.find((a) => a.name.toLowerCase() === wanted.toLowerCase());
+  if (!found) fail(`There is no agent "${wanted}" in this project.`);
+  return found;
+}
+
+async function projectState(client: NodeClient, projectId: string): Promise<ProjectState> {
+  return ProjectState.parse(await snapshotOf(client, projectTopic(projectId)));
+}
+
+async function backup(dataDir: string, client: NodeClient | null, wanted: string | undefined, file: string | undefined, json: boolean): Promise<void> {
+  let projectId = wanted;
+  let name = wanted ?? '';
+  if (client) {
+    const project = findProject(NodeState.parse(await snapshotOf(client, 'node')), wanted);
+    projectId = project.id;
+    name = project.name;
+  }
+  if (!projectId) fail('Name the project. "warsha projects" lists them.');
+  const day = new Date().toISOString().slice(0, 10);
+  const target = resolve(file ?? `${name.replace(/[^A-Za-z0-9_-]+/g, '-') || 'project'}-${day}.warsha`);
+  const info = await backupProject(dataDir, projectId, target);
+  if (json) print(JSON.stringify({ file: target, ...info }));
+  else print(`Backed up "${info.name}" to ${target}`);
 }
 
 async function serve(dataDir: string, port: number | undefined, report: boolean): Promise<void> {
@@ -135,6 +189,10 @@ async function main(): Promise<void> {
       name: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       report: { type: 'boolean' },
+      json: { type: 'boolean' },
+      path: { type: 'string' },
+      description: { type: 'string' },
+      start: { type: 'boolean' },
     },
   });
   const [command, ...rest] = positionals;
@@ -150,14 +208,49 @@ async function main(): Promise<void> {
     return;
   }
 
-  const known = ['open', 'status', 'pair', 'clients', 'revoke', 'projects', 'project'];
+  const json = values.json === true;
+
+  if (command === 'restore') {
+    const [file] = rest;
+    if (!file || !values.path) fail('Usage: warsha restore <file> --path <folder> [--name <name>]');
+    try {
+      const info = restoreProject(dataDir, resolve(file), { path: resolve(values.path), name: values.name });
+      if (json) print(JSON.stringify(info));
+      else print(`Restored "${info.name}" (${info.projectId}) at ${info.path}. Start the node to use it.`);
+    } catch (error) {
+      fail(errorMessage(error));
+    }
+    return;
+  }
+
+  const known = ['open', 'status', 'pair', 'clients', 'revoke', 'projects', 'project', 'agents', 'tasks', 'task', 'send', 'backup'];
   if (!known.includes(command)) fail(`Unknown command "${command}".\n\n${USAGE}`);
+
+  if (command === 'backup') {
+    // Named by id, a backup needs no running node. By name, the node is asked which project that is.
+    const [wanted, file] = rest;
+    const byId = wanted !== undefined && /^[0-9a-f-]{36}$/.test(wanted);
+    let client: NodeClient | null = null;
+    try {
+      if (!byId) client = await connect(dataDir, port);
+      await backup(dataDir, client, wanted, file, json);
+    } catch (error) {
+      client?.close();
+      fail(errorMessage(error));
+    }
+    client?.close();
+    return;
+  }
 
   const client = await connect(dataDir, port);
   try {
     switch (command) {
       case 'status': {
         const health = HealthState.parse(await snapshotOf(client, 'health'));
+        if (json) {
+          print(JSON.stringify({ nodeId: client.nodeId, ...health }));
+          break;
+        }
         print(`Node ${client.nodeId ?? ''}`);
         for (const service of health.services) {
           print(`  ${service.service.padEnd(12)} ${service.state}${service.reason ? `: ${service.reason}` : ''}`);
@@ -186,6 +279,10 @@ async function main(): Promise<void> {
       }
       case 'clients': {
         const state = NodeState.parse(await snapshotOf(client, 'node'));
+        if (json) {
+          print(JSON.stringify(state.clients));
+          break;
+        }
         for (const c of state.clients) {
           const note = c.revoked ? ' (revoked)' : '';
           print(`${c.id}  ${c.scope.padEnd(7)}  ${c.name}${note}`);
@@ -201,6 +298,10 @@ async function main(): Promise<void> {
       }
       case 'projects': {
         const state = NodeState.parse(await snapshotOf(client, 'node'));
+        if (json) {
+          print(JSON.stringify(state.projects));
+          break;
+        }
         if (state.projects.length === 0) print('No projects yet.');
         for (const p of state.projects) print(`${p.id}  ${p.status.padEnd(12)}  ${p.name}  ${p.path}`);
         break;
@@ -213,7 +314,60 @@ async function main(): Promise<void> {
           type: 'project.create',
           payload: { name: values.name ?? basename(path), path },
         });
-        print(`Project added: ${result.projectId}`);
+        if (json) print(JSON.stringify(result));
+        else print(`Project added: ${result.projectId}`);
+        break;
+      }
+      case 'agents': {
+        const project = findProject(NodeState.parse(await snapshotOf(client, 'node')), rest[0]);
+        const agents = (await projectState(client, project.id)).agents.filter((a) => !a.removed);
+        if (json) {
+          print(JSON.stringify(agents));
+          break;
+        }
+        if (agents.length === 0) print('No agents yet.');
+        for (const a of agents) {
+          const why = a.statusReason ? `: ${a.statusReason}` : '';
+          print(`${a.id}  ${a.name.padEnd(12)}  ${a.engine.padEnd(12)}  ${a.status}${why}`);
+        }
+        break;
+      }
+      case 'tasks': {
+        const project = findProject(NodeState.parse(await snapshotOf(client, 'node')), rest[0]);
+        const state = await projectState(client, project.id);
+        if (json) {
+          print(JSON.stringify(state.tasks));
+          break;
+        }
+        if (state.tasks.length === 0) print('No tasks yet.');
+        for (const t of state.tasks) {
+          const who = state.agents.find((a) => a.id === t.assigneeId)?.name;
+          print(`${t.key.padEnd(6)}  ${t.stage.padEnd(10)}  ${t.title}${who ? `  (${who})` : ''}${t.hold ? '  [held]' : ''}`);
+        }
+        break;
+      }
+      case 'task': {
+        const [action, wanted, ...words] = rest;
+        const title = words.join(' ').trim();
+        if (action !== 'new' || !title) fail('Usage: warsha task new <project> <title> [--description <text>] [--start]');
+        const project = findProject(NodeState.parse(await snapshotOf(client, 'node')), wanted);
+        const result = await client.command({
+          type: 'task.create',
+          payload: { projectId: project.id, title, description: values.description ?? '', start: values.start === true },
+        });
+        if (json) print(JSON.stringify(result));
+        else print(`Task ${result.key} added${values.start ? ' and started' : ' to the backlog'}.`);
+        break;
+      }
+      case 'send': {
+        const [wanted, agentName, ...words] = rest;
+        const body = words.join(' ').trim();
+        if (!body) fail('Usage: warsha send <project> <agent> <message>');
+        const project = findProject(NodeState.parse(await snapshotOf(client, 'node')), wanted);
+        const agent = findAgent(await projectState(client, project.id), agentName);
+        const result = await client.command({ type: 'message.send', payload: { projectId: project.id, agentId: agent.id, body } });
+        if (json) print(JSON.stringify(result));
+        else print(`Sent to ${agent.name}.`);
         break;
       }
     }

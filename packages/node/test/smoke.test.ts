@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
@@ -33,7 +34,25 @@ describe('the built node', () => {
     await run(process.execPath, [cli, 'project', 'add', dataDir, '--name', 'Smoke', ...args]);
     const projects = await run(process.execPath, [cli, 'projects', ...args]);
     expect(projects.stdout).toMatch(/Smoke/);
-  });
+
+    const created = await run(process.execPath, [cli, 'task', 'new', 'Smoke', 'Fix', 'the', 'header', '--json', ...args]);
+    expect(JSON.parse(created.stdout)).toMatchObject({ key: 'T-1' });
+    const tasks = await run(process.execPath, [cli, 'tasks', 'Smoke', ...args]);
+    expect(tasks.stdout).toMatch(/T-1\s+backlog\s+Fix the header/);
+    const agents = await run(process.execPath, [cli, 'agents', 'Smoke', '--json', ...args]);
+    expect(JSON.parse(agents.stdout)).toEqual([]);
+    await expect(run(process.execPath, [cli, 'send', 'Smoke', 'Nobody', 'hello', ...args])).rejects.toMatchObject({
+      stderr: expect.stringMatching(/no agent "Nobody"/) as unknown,
+    });
+
+    const file = join(tempDir(), 'smoke.warsha');
+    const backup = await run(process.execPath, [cli, 'backup', 'Smoke', file, '--json', ...args]);
+    expect(JSON.parse(backup.stdout)).toMatchObject({ file, name: 'Smoke', format: 'warsha-project-backup' });
+    await expect(run(process.execPath, [cli, 'restore', file, '--path', dataDir, ...args])).rejects.toMatchObject({
+      stderr: expect.stringMatching(/already running/) as unknown,
+    });
+    // Each step starts a new process, which is slow while the other test files run beside it.
+  }, 60_000);
 
   it('says so plainly when no node is running', async () => {
     const dataDir = tempDir();
