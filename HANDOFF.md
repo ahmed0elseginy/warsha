@@ -873,9 +873,9 @@ of the owner's added through the form; a local server written inline (`node -e �
 sandbox, saved, tested again and given to Naml; the phone layout.
 
 A third fix came from the review of the tool server commit: a local server's command is now
-sealed like a key. The log and every device get a copy that shows only the program, its flags
-without a value, and the name of the server package or script after them; every other argument
-and every `--flag=value` value is `•••`. Those hidden values, also URL-encoded and decoded and
+sealed like a key. The log and every device get a copy that shows only the program, the known
+bare flags right after it (`-y`, `--yes` and a few more), and the word after those (the server's
+package or script); every other argument, flags included, is `•••`. Those hidden values, also URL-encoded and decoded and
 split at `: @ / ? & =`, are taken out of what a failing server printed before its test result is
 shown. (A first try masked only the usual shapes of a secret; the review showed it missed
 headers passed with `-H` and passwords containing `@`, so the rule was turned round.)

@@ -55,14 +55,14 @@ export function splitCommand(line: string): { argv: string[] } | { problem: stri
 }
 
 const MASK = '•••';
-/** Flags that take no value, so the word after them is the server's name. */
-const BARE_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--silent', '--stdio', '-p', '--package']);
+/** Flags known to take no value. Any other flag may carry one (`-psecret`), so it is masked. */
+const BARE_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--silent', '--stdio', '--offline', '--prefer-offline', '-i', '--interactive', '--rm']);
 
 /**
  * The command as devices may see it. Looking for the shapes of a secret always misses some, so
- * the rule is the other way round: only the program, its flags without a value, and the name of
- * the server package or script right after them are shown; every other argument, and the value
- * of any `--flag=value`, is masked. The real command is sealed.
+ * the rule is the other way round: only the program, the known bare flags right after it, and
+ * the word after those (the server's package or script) are shown; every other argument is
+ * masked, flags included. The real command is sealed.
  */
 export function maskCommand(argv: string[]): { shown: string[]; secrets: string[] } {
   const secrets: string[] = [];
@@ -70,16 +70,14 @@ export function maskCommand(argv: string[]): { shown: string[]; secrets: string[
     if (value.length >= 4) secrets.push(value);
     return MASK;
   };
-  let named = false;
+  // The program, then its leading bare flags, then one name; everything after is masked.
+  let stage: 'flags' | 'rest' = 'flags';
   const shown = argv.map((arg, index) => {
     if (index === 0) return /^[A-Za-z0-9@._/+-]+$/.test(arg) ? arg : hide(arg);
-    const flag = /^(--?[A-Za-z][\w-]*)(=(.*))?$/.exec(arg);
-    if (flag) return flag[2] === undefined ? arg : `${flag[1] ?? ''}=${hide(flag[3] ?? '')}`;
-    const previous = argv[index - 1] ?? '';
-    const afterProgram = index === 1 || (/^--?[A-Za-z]/.test(previous) && BARE_FLAGS.has(previous));
-    if (!named && afterProgram && /^[@A-Za-z0-9._/-]{1,120}$/.test(arg)) {
-      named = true;
-      return arg;
+    if (stage === 'flags' && BARE_FLAGS.has(arg)) return arg;
+    if (stage === 'flags') {
+      stage = 'rest';
+      if (!arg.startsWith('-') && /^[@A-Za-z0-9._/-]{1,120}$/.test(arg)) return arg;
     }
     return hide(arg);
   });

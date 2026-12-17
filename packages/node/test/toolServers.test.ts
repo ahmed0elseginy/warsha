@@ -82,11 +82,13 @@ describe('tool servers (stage 14)', () => {
 
   it('masks the secrets of a command for devices, and keeps the real one sealed', async () => {
     expect(maskCommand(['npx', '-y', '@modelcontextprotocol/server-postgres', 'postgres://shop:p@ss:w0rd@localhost/shop', '-H', 'Authorization: Bearer abc123', '--api-key', 'k777', '--token=tok999', '--port', '5432'])).toEqual({
-      shown: ['npx', '-y', '@modelcontextprotocol/server-postgres', '•••', '-H', '•••', '--api-key', '•••', '--token=•••', '--port', '•••'],
-      secrets: ['postgres://shop:p@ss:w0rd@localhost/shop', 'Authorization: Bearer abc123', 'k777', 'tok999', '5432'],
+      shown: ['npx', '-y', '@modelcontextprotocol/server-postgres', '•••', '•••', '•••', '•••', '•••', '•••', '•••', '•••'],
+      secrets: ['postgres://shop:p@ss:w0rd@localhost/shop', 'Authorization: Bearer abc123', '--api-key', 'k777', '--token=tok999', '--port', '5432'],
     });
-    expect(maskCommand(['uvx', 'mcp-server-git', '--repository', '/home/me/repo']).shown).toEqual(['uvx', 'mcp-server-git', '--repository', '•••']);
-    expect(maskCommand(['npx', '--token', 'abc123def', 'server']).shown).toEqual(['npx', '--token', '•••', '•••']);
+    expect(maskCommand(['uvx', 'mcp-server-git', '--repository', '/home/me/repo']).shown).toEqual(['uvx', 'mcp-server-git', '•••', '•••']);
+    expect(maskCommand(['npx', '--token', 'abc123def', 'server']).shown).toEqual(['npx', '•••', '•••', '•••']);
+    expect(maskCommand(['mysql-mcp', '-psecret1', '-p', 'secret2']).shown).toEqual(['mysql-mcp', '•••', '•••', '•••']);
+    expect(maskCommand(['node', 'server.js', 'extra']).shown).toEqual(['node', 'server.js', '•••']);
 
     const w = await openWorkshop();
     const naml = w.addAgent('Naml', 'backend', null);
@@ -95,7 +97,7 @@ describe('tool servers (stage 14)', () => {
     const source = `const tools = ${JSON.stringify(TOOLS)}; require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => { const m = JSON.parse(l); if (m.id === undefined) return; const result = m.method === 'initialize' ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'shop', version: '1' } } : { tools }; process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n'); });`;
     const { serverId } = w.run({ type: 'toolserver.add', payload: { kind: 'local', label: 'Shop', command: joinCommand([process.execPath, '-e', source, 'postgres://shop:hunter22@localhost/shop']) } });
     w.run({ type: 'toolserver.grant', payload: { serverId, projectId: w.projectId, agentId: naml, allowed: true } });
-    expect(w.node.core.nodeState().toolServers[0]?.command).toEqual([process.execPath, '-e', '•••', '•••']);
+    expect(w.node.core.nodeState().toolServers[0]?.command).toEqual([process.execPath, '•••', '•••', '•••']);
     expect(JSON.stringify(w.node.core.nodeState())).not.toContain('hunter22');
     // The saved server still runs with its real command, and the agent's turn gets that one.
     expect(await w.node.core.query(operator, 'toolserver.test', { serverId })).toMatchObject({ ok: true, data: { ok: true } });
