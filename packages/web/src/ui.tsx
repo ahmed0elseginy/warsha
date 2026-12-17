@@ -29,6 +29,8 @@ const ICONS = {
   key: '<circle cx="5" cy="8" r="2.5"/><path d="M7.5 8H14M11.5 8v2.5M13.5 8v2"/>',
   book: '<rect x="2.5" y="3" width="4.5" height="10"/><rect x="9" y="3" width="4.5" height="10"/>',
   globe: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',
+  file: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>',
+  folder: '<path d="M2 4h4l1.5 1.5H14V13H2z"/>',
   lock: '<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',
 } as const;
 

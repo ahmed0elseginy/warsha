@@ -6,7 +6,7 @@ import { useProject, useWarsha } from './hooks.js';
 import { setupUrl, useUntrusted } from './trust.js';
 import { Icon, Scr, type IconName } from './ui.js';
 
-type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'previews' | 'memory' | 'triggers' | 'devices' | 'settings' | 'more';
+type Section = 'home' | 'chat' | 'agents' | 'tasks' | 'review' | 'questions' | 'previews' | 'files' | 'memory' | 'triggers' | 'devices' | 'settings' | 'more';
 
 const PATHS = {
   home: '/p/$projectId',
@@ -16,6 +16,7 @@ const PATHS = {
   review: '/p/$projectId/review',
   questions: '/p/$projectId/questions',
   previews: '/p/$projectId/previews',
+  files: '/p/$projectId/files',
   memory: '/p/$projectId/memory',
   triggers: '/p/$projectId/triggers',
   devices: '/p/$projectId/devices',
@@ -50,7 +51,7 @@ export function Shell() {
     </Link>
   );
   const tab = (key: Section, icon: IconName, dot = 0) => (
-    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'memory', 'triggers', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
+    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'files', 'memory', 'triggers', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
       <Icon name={icon} />
       {t(`nav.${key}`)}
       {dot > 0 ? <span className="dotn">{dot}</span> : null}
@@ -97,6 +98,7 @@ export function Shell() {
         {item('review', 'review', atGate, true)}
         {item('questions', 'ask', waiting, true)}
         {item('previews', 'globe')}
+        {item('files', 'file')}
         {item('memory', 'book')}
         {item('triggers', 'bolt', state.triggers.length)}
         <div className="sec">{t('nav.agents')}</div>

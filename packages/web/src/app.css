@@ -146,6 +146,7 @@ a.atab:hover { background: var(--inset); }
 .diff .lines { overflow-x: auto; }
 .diff .lines div { padding: 0 10px; white-space: pre; min-width: max-content; }
 .diff .a { background: var(--s-done-soft); }
+.diff .ln { display: inline-block; width: 40px; margin-inline-end: 16px; text-align: right; color: var(--muted); user-select: none; }
 .diff .d { background: var(--s-failed-soft); }
 .diff .h { color: var(--muted); background: var(--term); }
 .files { display: grid; font: 400 12px/16px var(--f-mono); direction: ltr; }

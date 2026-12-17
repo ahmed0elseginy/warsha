@@ -772,6 +772,30 @@ export const queryDefs = {
     payload: z.object({ projectId: Id }),
     result: z.object({ fileName: z.string(), markdown: z.string() }),
   },
+  /** The files of the project folder, or of one task's copy. Read only (stage 14). */
+  'files.list': {
+    scope: 'view',
+    payload: z.object({ projectId: Id, taskId: Id.nullable().default(null) }),
+    result: z.object({
+      available: z.boolean(),
+      note: z.string().nullable(),
+      /** What the place is called: the project's branch, or the task's key. */
+      label: z.string(),
+      files: z.array(z.object({ path: z.string(), hidden: z.boolean() })),
+      truncated: z.boolean(),
+    }),
+  },
+  'files.read': {
+    scope: 'view',
+    payload: z.object({ projectId: Id, taskId: Id.nullable().default(null), path: z.string().min(1).max(4096) }),
+    result: z.object({
+      available: z.boolean(),
+      note: z.string().nullable(),
+      text: z.string(),
+      size: z.number().int().nonnegative(),
+      truncated: z.boolean(),
+    }),
+  },
   'thread.items': {
     scope: 'view',
     payload: z.object({ projectId: Id, threadId: Id, limit: z.number().int().min(1).max(1000).default(300) }),

@@ -37,6 +37,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-14 | The Android app opens the web app from the computer, as the desktop app does, instead of carrying its own copy | Owner left the choice to the designer |
 | 2026-12-17 | Slack is taken out of the plan: the owner does not use it. Stage 11 is done with three pieces | Owner |
 | 2026-12-17 | Stage 14 starts, in pieces. First: more engines, project backup with the command line, and mock-ups for the files view and the skills and tools catalog. Voice, more languages, teams, the session timeline, team templates and running on a server stay in the plan for later | Owner |
+| 2026-12-17 | The stage 14 mock-ups (Files, Skills and tools, Add a tool server) are approved. Files is built first | Owner |
 
 ## 3. Rules the owner set
 
@@ -822,4 +823,32 @@ tested before it is kept). Files adds a sidebar entry to every screen. None of t
   computer, a task that was under way has no copy there yet, and the engines' sessions stay
   on the first computer. Continuing a restored thread there has not been tried.
 - A restore needs the node stopped, and a project is restored only once on a node.
+
+## 21. Stage 14, piece 3 (2026-12-17): Files
+
+The owner approved the three stage 14 mock-ups and asked for Files first.
+
+| Part | What it does | Where |
+|---|---|---|
+| Two queries | `files.list` and `files.read`, View scope, for the project folder or one task's copy (while it has one and the task has not shipped). With Git the list is what `git ls-files --cached --others --exclude-standard` gives, so ignored build output, dependencies and ignored secrets are not listed; in a task's copy Git runs with the project's own repository and no hooks, as everywhere else. A folder without Git is walked, skipping `node_modules`, `.git`, build folders and links | `contracts/src/domain.ts`, `node/src/fileView.ts`, `node/src/git.ts` (`listFiles`), `runtime.ts` |
+| Read only, and contained | A read must name a plain path inside the place, with no `..`, `.git` or backslash; it is resolved through every link and refused if it ends outside. Binary files and files over 512 kB (shown cut) are said so | `node/src/fileView.ts` |
+| Secrets | Names that hold keys (`.env*`, `*.pem`, `*.key`, `id_rsa`, `keystore.properties`, `*secret*` and others) are listed with Hidden, never read, and the screen does not even ask for them | same, `web/src/screens/Files.tsx` |
+| Screen | Files in the sidebar (More on phones). The place is picked at the top (the project's branch, or a task key); folders open and close, folders with a changed file start open, Find a file searches the paths. In a task's copy, changed files carry Changed or New and the agent's colour, and the changed lines are marked in the file, from the task's diff. Show the change opens Review when the task is at the gate. A phone shows the tree, then the file full width with All files to go back | `web/src/screens/Files.tsx` |
+| Tests | Listing with an ignored folder, a secret, a link out and a binary file; every refused path; a task's copy with a file its agent added; the names counted as secrets | `node/test/files.test.ts` |
+
+Tried on a trial node with the Demo engine, at desktop and phone widths: the project on main
+with `.env` shown as Hidden, the task's copy with its changed and new files, six changed lines
+marked in the file, Show the change at the gate, and `.env` refused on the phone with no
+request sent. Two fixes came from that: the file's path broke a letter per line in a narrow
+window, and the project's button lost its branch name while a task was open.
+
+**Limits, said plainly**
+
+- Files Git ignores are not listed, even when a person might want to read them (a local
+  config, for example).
+- The secret names are a list, not a scan of the contents: a key in a file with an ordinary
+  name is shown.
+- The list stops at 5,000 files, and Find a file searches only those.
+- The changed lines come from the task's diff, which is cut at 400,000 characters; past that,
+  some changed lines are not marked.
 

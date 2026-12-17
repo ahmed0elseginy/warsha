@@ -28,6 +28,10 @@ export function More() {
           <Icon name="globe" />
           <span className="grow">{t('nav.previews')}</span>
         </Link>
+        <Link className="li" to="/p/$projectId/files" params={{ projectId: id }}>
+          <Icon name="file" />
+          <span className="grow">{t('nav.files')}</span>
+        </Link>
         <Link className="li" to="/p/$projectId/memory" params={{ projectId: id }}>
           <Icon name="book" />
           <span className="grow">{t('nav.memory')}</span>

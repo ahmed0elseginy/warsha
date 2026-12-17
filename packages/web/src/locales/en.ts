@@ -1,6 +1,6 @@
 export const en = {
   nav: {
-    label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', previews: 'Previews', memory: 'Memory', triggers: 'Triggers', devices: 'Devices', settings: 'Settings', more: 'More',
+    label: 'Sections', home: 'Home', chat: 'Chat', agents: 'Agents', tasks: 'Tasks', review: 'Review', questions: 'Questions', previews: 'Previews', files: 'Files', memory: 'Memory', triggers: 'Triggers', devices: 'Devices', settings: 'Settings', more: 'More',
     projects: 'Projects · {{count}}', add_project: 'Add a project',
   },
   trust: { banner: 'This phone does not trust Warsha yet, so the app cannot be installed or send notifications.', fix: 'Trust it' },
@@ -245,6 +245,22 @@ export const en = {
       hook_hint: 'What the agent should do with each delivery, such as: reproduce the issue and open a task for it.',
       hook_note: 'After it is added, its page shows the address and a secret to give the service. The secret is shown once.',
     },
+  },
+  files: {
+    project: 'Project', place: 'Which files', find: 'Find a file', reading: 'Reading', none: 'No files here', no_match: 'No file matches "{{query}}"',
+    hidden: 'Hidden', new: 'New', changed: 'Changed', all_files: 'All files',
+    in_project: 'In the project folder', in_copy: 'In the copy of {{key}}',
+    added_by: 'added by {{name}}', changed_by: 'changed by {{name}}',
+    lines_one: '1 line', lines_other: '{{count}} lines',
+    changed_lines_one: '1 line changed', changed_lines_other: '{{count}} lines changed',
+    show_change: 'Show the change', copy_path: 'Copy path', copied: 'Path copied',
+    hidden_note: 'This file may hold keys or passwords, so it is not shown here or sent to any device. Agents cannot read it either.',
+    cut_off: 'Only the start of this file is shown, because it is long.',
+    marked_note: 'Marked lines differ from where the task started.',
+    marked_note_gate: 'Marked lines differ from where the task started. Show the change opens them in Review, with the rest of the task.',
+    too_many: 'This folder has more files than are listed here. Find a file searches only the ones listed.',
+    how: 'For reading. Agents change files; you change them through a task or in your own editor. Files Git ignores are not listed.',
+    pick: 'Pick a file', pick_note: 'The files of this project, as they are in its folder now.', pick_task: 'The files of {{key}}, as its agent has them now. Changed files are marked.',
   },
   memory: {
     rules: 'Rules from you', learned: 'Learned by agents', forgotten: 'Forgotten', results: 'Found',

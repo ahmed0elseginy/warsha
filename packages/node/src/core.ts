@@ -827,6 +827,14 @@ export class NodeCore {
       const { taskId, turnId } = queryDefs['task.diff'].payload.parse(payload);
       return { ok: true, data: await runtime.diff(taskId, turnId) };
     }
+    if (type === 'files.list') {
+      const { taskId } = queryDefs['files.list'].payload.parse(payload);
+      return { ok: true, data: await runtime.listFiles(taskId) };
+    }
+    if (type === 'files.read') {
+      const { taskId, path } = queryDefs['files.read'].payload.parse(payload);
+      return { ok: true, data: await runtime.readFile(taskId, path) };
+    }
     if (type === 'thread.items') {
       const { threadId, limit } = queryDefs['thread.items'].payload.parse(payload);
       return { ok: true, data: runtime.threadItems(threadId, limit) };

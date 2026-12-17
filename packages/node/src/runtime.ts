@@ -24,6 +24,7 @@ import { autoAllowed } from './autoAllow.js';
 import type { EngineRegistry } from './engines/registry.js';
 import { realDir, workHome, type EngineTurn, type TurnResult } from './engines/types.js';
 import * as git from './git.js';
+import { listPlace, readInPlace } from './fileView.js';
 import { errorMessage, type HealthRegistry } from './health.js';
 import { OutboxRunner } from './outbox.js';
 import { memoryForPrompt, notesBlock } from './memory.js';
@@ -1326,6 +1327,39 @@ export class ProjectRuntime {
       return { folder: null, note: task.stage === SHIPPED ? 'This task has shipped; its folder is gone.' : 'This task has no folder yet.' };
     }
     return { folder: task.workspace.path, note: null };
+  }
+
+  /** Where the files view reads: the project folder, or a task's copy while it has one. */
+  private async filePlace(taskId: string | null): Promise<{ base: string; worktree: string | null; git: boolean; label: string } | { note: string }> {
+    const root = this.deps.projectPath;
+    if (taskId === null) {
+      const repo = await git.isRepo(root);
+      const label = repo ? ((await git.repoInfo(root)).branch ?? 'Project folder') : 'Project folder';
+      return { base: root, worktree: null, git: repo, label };
+    }
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return { note: 'There is no such task.' };
+    if (task.stage === SHIPPED) return { note: 'This task has shipped; its copy is gone.' };
+    const { path, branch, state } = task.workspace;
+    if (state !== 'ready' || !path) return { note: 'This task has no copy yet.' };
+    // Without a branch the task works in the project folder itself.
+    if (!branch) return { base: root, worktree: null, git: false, label: task.key };
+    return { base: path, worktree: path, git: true, label: task.key };
+  }
+
+  async listFiles(taskId: string | null): Promise<QueryResult<'files.list'>> {
+    const place = await this.filePlace(taskId);
+    if ('note' in place) return { available: false, note: place.note, label: '', files: [], truncated: false };
+    const listing = await listPlace(this.deps.projectPath, place.worktree, place.git);
+    return { available: true, note: null, label: place.label, ...listing };
+  }
+
+  async readFile(taskId: string | null, path: string): Promise<QueryResult<'files.read'>> {
+    const place = await this.filePlace(taskId);
+    const none = (note: string): QueryResult<'files.read'> => ({ available: false, note, text: '', size: 0, truncated: false });
+    if ('note' in place) return none(place.note);
+    const read = readInPlace(place.base, path);
+    return read.ok ? { available: true, note: null, text: read.text, size: read.size, truncated: read.truncated } : none(read.note);
   }
 
   async diff(taskId: string, turnId: string | undefined): Promise<QueryResult<'task.diff'>> {

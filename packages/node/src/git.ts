@@ -101,6 +101,16 @@ async function gitIn(root: string, worktree: string, args: string[], options?: R
   return git(worktree, [...NO_HOOKS, '--git-dir', gitDir, '--work-tree', worktree, ...args], options);
 }
 
+/**
+ * The files of the project folder, or of a task's worktree when it is given: tracked files and
+ * new ones Git does not ignore, so build output, dependencies and ignored secrets are left out.
+ */
+export async function listFiles(root: string, worktree: string | null): Promise<string[]> {
+  const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
+  const out = worktree ? await gitIn(root, worktree, args) : await git(root, args);
+  return [...new Set(out.split('\0').filter((name) => name.length > 0))];
+}
+
 export async function isRepo(path: string): Promise<boolean> {
   const { code, stdout } = await run('git', ['rev-parse', '--is-inside-work-tree'], path, { allow: [128] });
   return code === 0 && stdout.trim() === 'true';
