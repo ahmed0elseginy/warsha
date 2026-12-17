@@ -133,7 +133,11 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'limits.set': ({ tx, actor, commandId }, { limits }) => {
+  'limits.set': ({ tx, actor, commandId, personId }, { limits }) => {
+    // The sandbox keeps agents from the owner's keys and files: only the owner turns it on or off.
+    if (personId && limits.sandbox !== tx.state.limits.sandbox) {
+      throw new Rejected('owner_only', 'Only the owner of this computer may turn the sandbox on or off.');
+    }
     tx.append('limits.set', { limits }, { actor, commandId });
     return {};
   },

@@ -92,6 +92,11 @@ describe('teams', () => {
     expect(added.status).toBe('accepted');
     const agentId = (added as { result: { agentId: string } }).result.agentId;
     expect(codeOf(as(shop, sara, { type: 'agent.update', payload: { projectId: shop.projectId, agentId, patch: { permissionMode: 'full-access' } } }))).toBe('owner_only');
+    // So is the sandbox; the other guard rails are a Member's to set.
+    const limits = shop.state().limits;
+    expect(codeOf(as(shop, sara, { type: 'limits.set', payload: { projectId: shop.projectId, limits: { ...limits, sandbox: false } } }))).toBe('owner_only');
+    expect(codeOf(as(shop, sara, { type: 'limits.set', payload: { projectId: shop.projectId, limits: { ...limits, turnMinutes: 30 } } }))).toBe('accepted');
+    expect(shop.state().limits.sandbox).toBe(true);
 
     expect(core.subscribe(`project:${blogId}`, undefined, { snapshot: () => {}, event: () => {} }, sara)).toMatchObject({ ok: false, code: 'unknown_topic' });
     expect(core.subscribe(`project:${shop.projectId}`, undefined, { snapshot: () => {}, event: () => {} }, sara).ok).toBe(true);
