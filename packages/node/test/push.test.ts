@@ -2,7 +2,7 @@ import { generateKeyPair } from '@warsha/client-runtime';
 import type { ClientScope } from '@warsha/contracts';
 import { describe, expect, it } from 'vitest';
 import { isNoticeEndpoint, isPushEndpoint, isUnifiedPushEndpoint, publicOnlyLookup, type PushTarget } from '../src/network/push.js';
-import { openWorkshop, type Workshop } from './workshop.js';
+import { makeRepo, openWorkshop, type Workshop } from './workshop.js';
 
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc123';
 const KEYS = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
@@ -121,5 +121,27 @@ describe('push notifications', () => {
     expect(sent).toHaveLength(1);
     const config = await w.node.core.query(phone.client, 'push.config', {});
     expect(config).toMatchObject({ ok: true, data: { subscribed: false } });
+  });
+
+  it("tells a teammate only about the projects they see", async () => {
+    const { w, sent } = await setup();
+    const blogId = w.run({ type: 'project.create', payload: { name: 'Blog', path: makeRepo() } }).projectId;
+    await w.node.core.settled(blogId);
+    const { personId, code } = w.run({ type: 'person.invite', payload: { name: 'Sara', role: 'answer', projects: [blogId] } });
+    const keys = await generateKeyPair();
+    const paired = w.node.core.pair(code, keys.publicKey, 'Sara phone');
+    if (!paired.ok) throw new Error(paired.message);
+    expect(w.node.core.execute(paired.client, 'sara-push', { type: 'push.subscribe', payload: { endpoint: ENDPOINT, ...KEYS } }).status).toBe('accepted');
+
+    await toReview(w);
+    expect(sent).toHaveLength(0);
+
+    w.run({ type: 'person.update', payload: { personId, role: 'answer', projects: [blogId, w.projectId] } });
+    await toReview(w);
+    expect(sent).toHaveLength(1);
+
+    w.run({ type: 'person.update', payload: { personId, role: 'view', projects: [blogId, w.projectId] } });
+    await toReview(w);
+    expect(sent).toHaveLength(1);
   });
 });

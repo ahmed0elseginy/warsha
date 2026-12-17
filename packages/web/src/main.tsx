@@ -28,6 +28,7 @@ import { TriggerForm, Triggers } from './screens/Triggers.js';
 import { More } from './screens/More.js';
 import { Onboarding } from './screens/Onboarding.js';
 import { Pair } from './screens/Pair.js';
+import { People } from './screens/People.js';
 import { Previews } from './screens/Previews.js';
 import { markUntrusted } from './trust.js';
 import { Questions } from './screens/Questions.js';
@@ -118,6 +119,7 @@ const routeTree = rootRoute.addChildren([
     child('/triggers/$triggerId/edit', TriggerForm),
     child('/devices', Devices),
     child('/settings', Settings),
+    child('/settings/people', People),
     child('/settings/$section', Settings),
     child('/settings/services/new', ServiceForm),
     child('/settings/skills', Skills),

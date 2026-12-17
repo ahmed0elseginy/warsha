@@ -1,6 +1,7 @@
 import type { CommandInput, CommandResult, CommandType, ProjectState, ClientScope } from '@warsha/contracts';
 import type { WarshaState } from '@warsha/client-runtime';
 import { createContext, useCallback, useContext } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import type { Session } from './session.js';
 import { useToasts } from './toast.js';
@@ -28,11 +29,46 @@ export function useProject(): { id: string; name: string; state: ProjectState } 
 
 const RANK: Record<ClientScope, number> = { view: 0, answer: 1, operate: 2 };
 
-/** What this browser was allowed to do when it was paired. */
-export function useScope(): { canAnswer: boolean; canOperate: boolean } {
+/**
+ * What this browser may do. A teammate's browser has their role, in their projects only;
+ * `isOwner` is false for them, and the node-wide settings are the owner's alone.
+ */
+export function useScope(): { canAnswer: boolean; canOperate: boolean; isOwner: boolean } {
   const { identity } = useSession();
   const scope = useWarsha((s) => s.node?.clients.find((c) => c.id === identity.clientId)?.scope ?? 'view');
-  return { canAnswer: RANK[scope] >= 1, canOperate: RANK[scope] >= 2 };
+  const isOwner = useWarsha((s) => (s.node ? s.node.you.personId === null : true));
+  return { canAnswer: RANK[scope] >= 1, canOperate: RANK[scope] >= 2, isOwner };
+}
+
+/**
+ * Who a person id names, for messages and decisions: the owner is null. Returns `you` for
+ * this browser's own person.
+ */
+export function usePersonName(): (personId: string | null | undefined) => { name: string; you: boolean } {
+  const people = useWarsha((s) => s.node?.people);
+  const me = useWarsha((s) => s.node?.you.personId ?? null);
+  return useCallback(
+    (personId) => {
+      const id = personId ?? null;
+      const you = id === me;
+      if (id === null) return { name: '', you };
+      return { name: people?.find((p) => p.id === id)?.name ?? '?', you };
+    },
+    [people, me],
+  );
+}
+
+/** How a person is named on screen: "You" for this browser's person, "Owner" for the owner. */
+export function useWho(): (personId: string | null | undefined) => string {
+  const { t } = useTranslation();
+  const person = usePersonName();
+  return useCallback(
+    (personId) => {
+      const p = person(personId);
+      return p.you ? t('people.you') : p.name || t('people.owner');
+    },
+    [person, t],
+  );
 }
 
 /**

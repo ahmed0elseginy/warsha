@@ -39,6 +39,8 @@ export function authChallenge(nonce: string): Uint8Array<ArrayBuffer> {
 export const ClientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('pair'), code: z.string().min(1).max(32), publicKey: PublicKey, deviceName: DeviceName }),
   z.object({ t: z.literal('auth'), clientId: Id, signature: z.string().min(1).max(200) }),
+  /** Before joining: what an invite offers. Counts as a pairing attempt. */
+  z.object({ t: z.literal('peek'), code: z.string().min(1).max(32) }),
   z.object({ t: z.literal('command'), id: Id, command: WireCommand }),
   z.object({
     t: z.literal('subscribe'),
@@ -71,6 +73,11 @@ export const ServerMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('paired'), clientId: Id, scope: ClientScope, nodeKey: PublicKey.optional() }),
   z.object({ t: z.literal('ready'), nodeId: Id, clientId: Id, scope: ClientScope, nodeKey: PublicKey.optional() }),
   z.object({ t: z.literal('receipt'), receipt: Receipt }),
+  /** The answer to `peek`. `invite` is null for a plain pairing code. */
+  z.object({
+    t: z.literal('invite'),
+    invite: z.object({ person: z.string(), role: ClientScope, projects: z.array(z.string()), node: z.string() }).nullable(),
+  }),
   z.object({ t: z.literal('snapshot'), topic: Topic, seq: z.number().int().nonnegative(), state: z.unknown() }),
   z.object({ t: z.literal('event'), topic: Topic, event: WireEvent }),
   z.discriminatedUnion('ok', [

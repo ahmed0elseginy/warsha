@@ -52,8 +52,11 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
             pairedAt: event.at,
             lastSeenAt: null,
             revoked: false,
+            personId: event.payload.personId ?? null,
           },
         ],
+        // A device joined with their invite: the invite is used.
+        people: state.people.map((p) => (p.id === event.payload.personId ? { ...p, joined: true, inviteExpiresAt: null, lastSeenAt: event.at } : p)),
       };
     case 'client.connected':
       return {
@@ -155,6 +158,22 @@ export function applyNodeEvent(state: NodeState, event: PublicNodeEvent): NodeSt
       const rest = state.skillGrants.filter((g) => g.skill !== skill || g.projectId !== projectId || g.agentId !== agentId);
       return { ...state, skillGrants: allowed ? [...rest, { skill, projectId, agentId }] : rest };
     }
+    case 'person.added': {
+      const { personId, name, role, projects } = event.payload;
+      return { ...state, people: [...state.people, { id: personId, name, role, projects, addedAt: event.at, inviteExpiresAt: null, joined: false, lastSeenAt: null }] };
+    }
+    case 'person.invited':
+      return { ...state, people: state.people.map((p) => (p.id === event.payload.personId ? { ...p, inviteExpiresAt: event.payload.expiresAt } : p)) };
+    case 'person.changed': {
+      const { personId, role, projects } = event.payload;
+      return {
+        ...state,
+        people: state.people.map((p) => (p.id === personId ? { ...p, role, projects } : p)),
+        clients: state.clients.map((c) => (c.personId === personId ? { ...c, scope: role } : c)),
+      };
+    }
+    case 'person.removed':
+      return { ...state, people: state.people.filter((p) => p.id !== event.payload.personId) };
     default:
       event satisfies never;
       return state;

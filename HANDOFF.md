@@ -911,3 +911,40 @@ the task's copy, and written into a folder a sandboxed turn could write.
 - A restored backup does not bring skills, tool servers or who was given them: they are kept in
   the node's log, not the project's.
 
+
+## 23. Stage 14, piece 5 (2026-12-17): Teams
+
+Built from the approved mock-ups (People, Invite someone, Join a workshop, Shared chat) and the
+owner's four choices: a one-time invite link, chosen projects per person, three roles, and one
+shared conversation per agent.
+
+| Part | What it does | Where |
+|---|---|---|
+| People | `person.added`, `person.changed`, `person.removed` in the node's log, and a `people` table (name, role, projects). A person's role is a scope: Viewer = view, Reviewer = answer, Member = operate. There is no Admin: only the owner (a device with no person) adds, changes or removes people | `contracts/src/events.ts`, `nodeStore.ts` |
+| Invites | `person.invite` adds the person and a pairing code tied to them, valid 2 days; `person.reinvite` makes another. The code is seen once, by the owner; the log keeps only its hash, and `person.invited` tells devices when it ends. A device paired with it belongs to the person (`personId` on `client.paired`). Removing a person revokes their devices and ends their invite, which is also how an invite is withdrawn | `core.ts` |
+| Join page | Before joining, the page sends `peek` with the code and shows who invited (the computer's name), the name, the role and the projects; nothing is joined until Join. A peek counts as a pairing attempt, so wrong guesses void open codes as before. A plain pairing code peeks as nothing and pairs at once, as before | `protocol.ts`, `client-runtime/src/connection.ts` (`peekInvite`), `web/src/screens/Pair.tsx` |
+| Reach | A teammate's commands, queries and subscriptions reach only their projects; another project is answered as if it did not exist. At node level they may only add a device of their own (it gets their role), end one of their own, set their push notices, and read the relay link. Their device's scope is the person's role now, read on every message, so a change applies at once; the node also closes their connections, which reconnect with the new view | `core.ts` (`execute`, `query`, `subscribe`, `currentClient`), `server.ts` |
+| Their view of the node | A cut of the node state: their projects, their devices, the people they share a project with (names and roles only), and no keys, tool servers or skills. It is sent whole after each batch of node events, never as the events themselves | `core.ts` (`teamState`, `publishNodeEvents`) |
+| Push | Notices about a project go only to devices whose person sees it with Reviewer or Member | `nodeStore.ts` (`pushTargets`) |
+| Who did it | A human message, task, note, answer and permission decision keeps the teammate's `personId` (absent means the owner). The chat shows a teammate's message with their name and your own on the right; the answered list says who answered and who allowed or denied | `projectCommands.ts`, `model/src/project.ts`, `Chat.tsx`, `Questions.tsx` |
+| Screens | Settings → People (the owner's): the list, a person with their role, projects and devices, Invite someone with the invite card (QR code, link, Copy, Withdraw). A teammate's Settings show only This browser, Stages, Guard rails, Notifications and About; Previews and project rename or archive are the owner's | `web/src/screens/People.tsx`, `Settings.tsx`, `Devices.tsx`, `Shell.tsx` |
+| Tests | Invite, peek and join once; a teammate's cut of the node; other projects and node settings refused; messages marked by person; a role change following the person and reconnecting; own devices only; removal; push only for seen projects | `node/test/teams.test.ts`, `node/test/push.test.ts` |
+
+Tried on a trial node with two projects: Sara invited as a Member of Shop; the join card in
+another browser; Sara saw one project and her own Settings; Blog's address fell back to Shop;
+Sara added an agent and wrote to it, the owner wrote from the command line, and each side saw the
+other's name; the owner made Sara a Viewer and her message box closed at once; People in Arabic.
+
+**Limits, said plainly**
+
+- A Member's agents run on this computer. On Linux they stay in the sandbox, and only the owner
+  can give an agent Full access (a teammate's `agent.add` or `agent.update` asking for it is
+  refused). But Codex runs without Warsha's sandbox, and macOS and Windows have none, so there a
+  Member can have commands run as the owner. An agent the owner set to Full access also acts on a
+  teammate's messages. Give Member only to people you would trust at this computer.
+- The join card names the computer, not the owner: the node has no owner name to show.
+- Previews and share links stay the owner's, because they open ports of the whole computer.
+- Task activity keeps who moved a task, but the task screens do not show the name yet.
+- A teammate sees everything in their projects: files, memory, every agent and every chat.
+- People and invites live in the node's log, so a restored project backup does not bring them.
+- The Android app was not tried with an invite.

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentView, Limits, MessageView, NoteView, PermissionView, QuestionView, TaskView, ThreadView, TriggerView } from './domain.js';
-import { ClientKind, DeviceName, Id, ProjectName, ServiceTemplate, SkillRef, Stage, Timestamp, Notifications, ToolServerKind } from './events.js';
+import { ClientKind, DeviceName, Id, PersonName, ProjectName, ServiceTemplate, SkillRef, Stage, Timestamp, Notifications, ToolServerKind } from './events.js';
 import { ClientScope } from './scopes.js';
 
 export const ProjectStatus = z.enum(['initializing', 'ready', 'archived']);
@@ -23,6 +23,8 @@ export const ClientSummary = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.nullable(),
   revoked: z.boolean(),
+  /** The teammate it belongs to; null for the owner's own devices. */
+  personId: Id.nullable(),
 });
 export type ClientSummary = z.infer<typeof ClientSummary>;
 
@@ -74,6 +76,20 @@ export type ToolServerSummary = z.infer<typeof ToolServerSummary>;
 export const SealedInfo = z.object({ protection: z.literal('key-file'), lost: z.string().nullable() });
 export type SealedInfo = z.infer<typeof SealedInfo>;
 
+/** A teammate as the owner sees them. */
+export const PersonSummary = z.object({
+  id: Id,
+  name: PersonName,
+  role: ClientScope,
+  projects: z.array(Id),
+  addedAt: Timestamp,
+  /** When the open invite ends, while it is unused; null once joined or ended. */
+  inviteExpiresAt: Timestamp.nullable(),
+  joined: z.boolean(),
+  lastSeenAt: Timestamp.nullable(),
+});
+export type PersonSummary = z.infer<typeof PersonSummary>;
+
 /** Read model of the `node` topic. */
 export const NodeState = z.object({
   nodeId: Id,
@@ -89,6 +105,10 @@ export const NodeState = z.object({
   toolServers: z.array(ToolServerSummary),
   skillGrants: z.array(SkillGrant),
   sealed: SealedInfo,
+  /** The owner sees everyone; a teammate sees the names of the people in their projects. */
+  people: z.array(PersonSummary),
+  /** Who this device belongs to: null for the owner. */
+  you: z.object({ personId: Id.nullable() }),
 });
 export type NodeState = z.infer<typeof NodeState>;
 

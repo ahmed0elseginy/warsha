@@ -5,6 +5,8 @@ import { ClientScope } from './scopes.js';
 export const Id = z.string().min(1).max(100);
 export const ProjectName = z.string().trim().min(1).max(80);
 export const DeviceName = z.string().trim().min(1).max(64);
+/** A teammate's name, as the owner wrote it in the invite. */
+export const PersonName = z.string().trim().min(1).max(60);
 /** A raw 32-byte Ed25519 public key, base64url without padding. */
 export const PublicKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const Timestamp = z.iso.datetime();
@@ -86,6 +88,8 @@ export const nodeEventPayloads = {
     codeHash: z.string().min(1),
     scope: ClientScope,
     expiresAt: Timestamp,
+    /** Set for an invite, or for a teammate adding a device: the device joins as this person. */
+    personId: Id.nullable().optional(),
   }),
   'pairing.failed': z.object({}),
   'client.paired': z.object({
@@ -95,9 +99,20 @@ export const nodeEventPayloads = {
     scope: ClientScope,
     kind: ClientKind,
     codeId: Id.nullable(),
+    /** The teammate this device belongs to. Absent or null: the owner. */
+    personId: Id.nullable().optional(),
   }),
   'client.connected': z.object({ clientId: Id }),
   'client.revoked': z.object({ clientId: Id }),
+  /**
+   * Teams (stage 14). A person's role is a scope, given to every device of theirs, and they
+   * see only the listed projects. Only the owner adds, changes or removes people.
+   */
+  'person.added': z.object({ personId: Id, name: PersonName, role: ClientScope, projects: z.array(Id).max(200) }),
+  'person.changed': z.object({ personId: Id, role: ClientScope, projects: z.array(Id).max(200) }),
+  'person.removed': z.object({ personId: Id }),
+  /** An invite for them was made: when it ends. The code itself is only in the private event. */
+  'person.invited': z.object({ personId: Id, expiresAt: Timestamp }),
   /** Whether phones and browsers on the same network may reach the node. */
   'network.set': z.object({ lan: z.boolean() }),
   'notifications.set': z.object({ notifications: Notifications }),

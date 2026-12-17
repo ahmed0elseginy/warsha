@@ -4,7 +4,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { confinement, liveAgents, suggestName } from '../derive.js';
-import { useProject, useRun, useWarsha } from '../hooks.js';
+import { useProject, useRun, useScope, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { SandboxNote } from '../ui.js';
 
@@ -16,6 +16,8 @@ export function AgentForm() {
   const { agentId } = useParams({ strict: false });
   const navigate = useNavigate();
   const run = useRun();
+  // Full access runs outside the sandbox, as the owner: only the owner chooses it.
+  const { isOwner } = useScope();
   const enginesState = useWarsha((s) => s.engines);
   const engines = enginesState?.engines ?? [];
   const existing: AgentView | undefined = state.agents.find((a) => a.id === agentId && !a.removed);
@@ -126,7 +128,7 @@ export function AgentForm() {
         </div>
         <div className="g" style={{ gap: 8 }} role="radiogroup" aria-label={t('form.permission')}>
           {PermissionMode.options.map((key) => (
-            <button type="button" key={key} role="radio" aria-checked={mode === key} className={mode === key ? 'opt on' : 'opt'} onClick={() => setMode(key)}>
+            <button type="button" key={key} role="radio" aria-checked={mode === key} disabled={!isOwner && key === 'full-access' && mode !== key} className={mode === key ? 'opt on' : 'opt'} onClick={() => setMode(key)}>
               <span className="radio" />
               <span>
                 <b style={{ fontWeight: 500 }}>{t(`mode.${key}`)}</b>

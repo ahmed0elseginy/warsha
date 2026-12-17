@@ -36,7 +36,8 @@ export const AgentStatus = z.enum(['idle', 'working', 'waiting', 'failed', 'done
 export type AgentStatus = z.infer<typeof AgentStatus>;
 
 export const Party = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('human') }),
+  /** `personId` names the teammate who wrote it; absent or null is the owner. */
+  z.object({ kind: z.literal('human'), personId: Id.nullable().optional() }),
   z.object({ kind: z.literal('node') }),
   z.object({ kind: z.literal('agent'), agentId: Id }),
 ]);
@@ -296,7 +297,7 @@ export const projectDomainEvents = {
     text: Body,
     options: z.array(z.string().min(1).max(200)).max(8),
   }),
-  'question.answered': z.object({ questionId: Id, answer: Body }),
+  'question.answered': z.object({ questionId: Id, answer: Body, personId: Id.nullable().optional() }),
 
   'permission.requested': z.object({
     requestId: Id,
@@ -312,6 +313,8 @@ export const projectDomainEvents = {
     reason: z.string().nullable(),
     /** `node` when a rule or the end of the turn decided, `human` otherwise. */
     by: z.enum(['human', 'node']),
+    /** The teammate who decided, when `by` is `human`; absent or null is the owner. */
+    personId: Id.nullable().optional(),
   }),
 } as const;
 
@@ -536,6 +539,8 @@ export const QuestionView = z.object({
   askedAt: Timestamp,
   answer: z.string().nullable(),
   answeredAt: Timestamp.nullable(),
+  /** The teammate who answered; null is the owner. */
+  answeredBy: Id.nullable(),
 });
 export type QuestionView = z.infer<typeof QuestionView>;
 
@@ -548,6 +553,8 @@ export const PermissionView = z.object({
   summary: z.string(),
   requestedAt: Timestamp,
   decision: z.enum(['allow', 'deny']).nullable(),
+  /** Who decided: the owner (null), a teammate, or the node itself. */
+  decidedBy: z.union([z.object({ kind: z.literal('human'), personId: Id.nullable() }), z.object({ kind: z.literal('node') })]).nullable(),
 });
 export type PermissionView = z.infer<typeof PermissionView>;
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { projectDomainCommands } from './domain.js';
-import { Id, Notifications, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, SkillBody, SkillDescription, SkillName, SkillRef, Stages, Timestamp, ToolServerKind, ToolServerLabel } from './events.js';
+import { Id, Notifications, PersonName, ProjectName, ServiceLabel, ServiceTemplate, ServiceUrl, SkillBody, SkillDescription, SkillName, SkillRef, Stages, Timestamp, ToolServerKind, ToolServerLabel } from './events.js';
 
 /** A service's key, sent once to the node, which seals it. It is never sent back. */
 const ServiceKey = z.string().trim().min(8).max(4096);
@@ -42,6 +42,36 @@ export const commandDefs = {
     scope: 'operate',
     payload: z.object({ scope: ClientScope }),
     result: z.object({ code: z.string(), scope: ClientScope, expiresAt: Timestamp }),
+  },
+  /**
+   * Teams: an invite is a one-time code that joins one device as this person. Owner only.
+   * `projects` are the projects they see; the rest of the node is hidden from them.
+   */
+  'person.invite': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ name: PersonName, role: ClientScope, projects: z.array(Id).min(1).max(200) }),
+    result: z.object({ personId: Id, code: z.string(), expiresAt: Timestamp }),
+  },
+  /** A new invite for someone already added: when the first ended, or every device was lost. */
+  'person.reinvite': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ personId: Id }),
+    result: z.object({ code: z.string(), expiresAt: Timestamp }),
+  },
+  'person.update': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ personId: Id, role: ClientScope, projects: z.array(Id).min(1).max(200) }),
+    result: Empty,
+  },
+  /** Ends every device of theirs and any open invite. */
+  'person.remove': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ personId: Id }),
+    result: Empty,
   },
   'client.revoke': {
     target: 'node',

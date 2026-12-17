@@ -471,6 +471,7 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
         askedAt: at,
         answer: null,
         answeredAt: null,
+        answeredBy: null,
       };
       return {
         ...state,
@@ -481,7 +482,7 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
     case 'question.answered': {
       const p = event.payload;
       const asked = state.questions.find((q) => q.id === p.questionId);
-      const questions = update(state.questions, p.questionId, (q) => ({ ...q, answer: p.answer, answeredAt: at }));
+      const questions = update(state.questions, p.questionId, (q) => ({ ...q, answer: p.answer, answeredAt: at, answeredBy: p.personId ?? null }));
       const open = questions.filter((q) => q.answer === null);
       const answered = questions.filter((q) => q.answer !== null).slice(-MAX_ANSWERED);
       const next = { ...state, questions: [...answered, ...open].sort((a, b) => a.askedAt.localeCompare(b.askedAt)) };
@@ -507,6 +508,7 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
         summary: p.summary,
         requestedAt: at,
         decision: null,
+        decidedBy: null,
       };
       return {
         ...state,
@@ -517,7 +519,8 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
     case 'permission.resolved': {
       const p = event.payload;
       const asked = state.permissions.find((r) => r.id === p.requestId);
-      const permissions = update(state.permissions, p.requestId, (r) => ({ ...r, decision: p.decision }));
+      const decidedBy = p.by === 'node' ? ({ kind: 'node' } as const) : ({ kind: 'human', personId: p.personId ?? null } as const);
+      const permissions = update(state.permissions, p.requestId, (r) => ({ ...r, decision: p.decision, decidedBy }));
       const open = permissions.filter((r) => r.decision === null);
       const closed = permissions.filter((r) => r.decision !== null).slice(-MAX_ANSWERED);
       const next = { ...state, permissions: [...closed, ...open].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)) };

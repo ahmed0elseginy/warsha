@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { Markdown } from '../markdown.js';
 import { doingNow, liveAgents, openPermissions, openQuestions } from '../derive.js';
 import { timeOf } from '../format.js';
-import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
+import { usePersonName, useProject, useRun, useScope, useSession, useWarsha, useWho } from '../hooks.js';
 import { Page } from '../Shell.js';
-import { Av, Empty, Icon, Scr } from '../ui.js';
+import { Av, Empty, Icon, Pav, Scr } from '../ui.js';
 import { WaitingList } from '../Waiting.js';
 
 const NONE: ThreadItemRecord[] = [];
@@ -93,6 +93,8 @@ function Conversation({ agent }: { agent: AgentView }) {
   ].sort((a, b) => a.seq - b.seq);
   const stick = useStickToEnd(entries.length);
   const nameOf = (agentId: string) => state.agents.find((a) => a.id === agentId)?.name ?? '?';
+  const person = usePersonName();
+  const who = useWho();
 
   return (
     <div className="pn g" style={{ gridTemplateRows: 'auto minmax(0,1fr) auto', gap: 0, overflow: 'hidden' }}>
@@ -125,9 +127,26 @@ function Conversation({ agent }: { agent: AgentView }) {
           }
           const { message } = entry;
           if (message.from.kind === 'human') {
+            // One conversation for everyone: what this person wrote sits on the right, what
+            // anyone else wrote carries their name.
+            if (person(message.from.personId).you) {
+              return (
+                <div className="msg me" key={message.id}>
+                  <p dir="auto">{message.body}</p>
+                </div>
+              );
+            }
+            const name = who(message.from.personId);
             return (
-              <div className="msg me" key={message.id}>
-                <p dir="auto">{message.body}</p>
+              <div className="msg" key={message.id}>
+                <Pav name={name} />
+                <div>
+                  <div className="who">
+                    <bdi>{name}</bdi>
+                    <small>{timeOf(message.at)}</small>
+                  </div>
+                  <p dir="auto">{message.body}</p>
+                </div>
               </div>
             );
           }

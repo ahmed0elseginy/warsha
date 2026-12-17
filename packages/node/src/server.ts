@@ -250,6 +250,18 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       return;
     }
 
+    if (message.t === 'peek') {
+      if (connection.client) {
+        fail(connection, 'bad_message', 'This connection is already signed in.', null);
+        return;
+      }
+      connection.pairAttempts += 1;
+      const result = core.peekInvite(message.code);
+      if (result.ok) send(connection, { t: 'invite', invite: result.invite });
+      else fail(connection, result.code, result.message, connection.pairAttempts >= MAX_PAIR_ATTEMPTS ? CLOSE_AUTH : null);
+      return;
+    }
+
     if (message.t === 'auth') {
       if (connection.client) {
         fail(connection, 'bad_message', 'This connection is already signed in.', null);
@@ -303,7 +315,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
         const topic = message.topic as Topic;
         connection.subscriptions.get(topic)?.();
         connection.subscriptions.delete(topic);
-        const result = core.subscribe(topic, message.afterSeq, connection.sink);
+        const result = core.subscribe(topic, message.afterSeq, connection.sink, client);
         if (result.ok) connection.subscriptions.set(topic, result.unsubscribe);
         else fail(connection, result.code, result.message, null);
         return;
@@ -335,6 +347,13 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
         message satisfies never;
     }
   }
+
+  // A teammate whose role or projects changed reconnects, and comes back with what they may see now.
+  const stopAccessListener = core.onAccessChanged((clientId) => {
+    for (const connection of connections) {
+      if (connection.client?.id === clientId) connection.ws.close(1012, 'Your access changed.');
+    }
+  });
 
   const stopRevokedListener = core.onClientRevoked((clientId) => {
     for (const connection of connections) {
@@ -404,6 +423,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       clearInterval(heartbeat);
       await stopLan();
       stopRevokedListener();
+      stopAccessListener();
       for (const connection of connections) connection.ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       // An open browser keeps its connections alive and would hold the stop forever.

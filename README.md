@@ -56,6 +56,7 @@ unanswered. Warsha puts them in one workshop:
 | **Memory** | Notes each project's agents keep, which you can read, correct and search. Secrets are removed before anything is saved |
 | **Triggers** | Schedules and signed webhooks start work. Agents can call GitHub, Linear or any HTTPS API through Warsha without ever seeing the key |
 | **Desktop app** | Keeps Warsha running in the tray, shows what is waiting, and asks before quitting while agents work |
+| **Teams** | Invite someone with a one-time link. Each person gets a role (Viewer, Reviewer or Member) and only the projects you choose, and every message and decision says who made it |
 | **Two languages** | English and Arabic, with a full right-to-left layout |
 
 <table>
@@ -183,7 +184,7 @@ and is tested on Linux, macOS and Windows.
 | 11 | Triggers and integrations | Done |
 | 12 | Desktop app, installers and updates | Done, unsigned for now |
 | 13 | Mobile app | Android released in 0.1.1. iPhone waits |
-| 14 | Extras: more engines, backup and the command line, files view, skills, voice, teams | In progress: OpenCode, backup, the command line, Files, skills and tool servers are built. Voice, more languages, teams and running on a server wait |
+| 14 | Extras: more engines, backup and the command line, files view, skills, voice, teams | In progress: OpenCode, backup, the command line, Files, skills, tool servers and teams are built. Voice, more languages and running on a server wait |
 
 [HANDOFF.md](HANDOFF.md) records every decision and lists what each stage does and its limits.
 [docs/16-rebuild-plan.md](docs/16-rebuild-plan.md) is the full plan.

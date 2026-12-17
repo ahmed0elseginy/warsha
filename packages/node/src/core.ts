@@ -59,6 +59,10 @@ import {
   findActiveProjectByPath,
   findUsableCode,
   getClient,
+  getPerson,
+  listPeople,
+  personClients,
+  type Person,
   getProject,
   hasOpenCodes,
   listClients,
@@ -112,6 +116,8 @@ export interface NetworkStatus {
 export interface AuthedClient {
   id: string;
   scope: ClientScope;
+  /** The teammate this device belongs to. Absent or null: the owner. */
+  personId?: string | null;
 }
 
 /** Where a subscription delivers. The API server implements it per connection. */
@@ -132,6 +138,8 @@ interface Ctx {
   tx: Tx<NodeEventType>;
   actor: Actor;
   commandId: string;
+  /** The teammate sending it; null for the owner. */
+  personId: string | null;
 }
 
 /** One handler per command. A command without one is a type error. */
@@ -147,6 +155,19 @@ const NODE_ACTOR_ID = 'node';
 const MAX_SERVICES = 50;
 const MAX_SKILLS = 100;
 const MAX_TOOL_SERVERS = 30;
+const MAX_PEOPLE = 50;
+/** How long an invite stays usable: long enough to reach someone, short enough to forget. */
+const INVITE_TTL_MS = 2 * 24 * 60 * 60_000;
+/**
+ * The node-wide commands a teammate may send: adding a device of their own, ending one of
+ * their own devices, and push notices. Everything else at node level is the owner's.
+ */
+const TEAM_NODE_COMMANDS = new Set<string>(['pairing.createCode', 'client.revoke', 'push.subscribe', 'push.unsubscribe']);
+/**
+ * Node-wide queries a teammate may make. `relay.status` gives the link for adding a device of
+ * theirs; `browser.list` is narrowed to their projects.
+ */
+const TEAM_NODE_QUERIES = new Set<string>(['push.config', 'browser.list', 'relay.status']);
 const serviceRef = (serviceId: string): string => `service:${serviceId}`;
 const toolServerRef = (serverId: string): string => `toolserver:${serverId}`;
 /** A local server's real command, sealed: the log and devices get a copy with its secrets masked. */
@@ -179,6 +200,9 @@ export class NodeCore {
   private readonly minuteMs: number;
   private readonly sinks = new Map<Topic, Set<Sink>>();
   private readonly revokedListeners = new Set<(clientId: string) => void>();
+  private readonly accessListeners = new Set<(clientId: string) => void>();
+  /** Teammates following the `node` topic: each gets its own view, sent whole. */
+  private readonly teamNodeSinks = new Map<Sink, AuthedClient>();
   private readonly networkListeners = new Set<(lan: boolean) => void>();
   /** Dev servers on this computer, forwarded to phones on the network. */
   readonly ports = new PortForwards();
@@ -315,13 +339,19 @@ export class NodeCore {
         }
         return { ok: false, code: 'pairing_failed', message: 'That pairing code is wrong, used or expired.' };
       }
+      // An invite, or a teammate's own code, joins the device as that person, with their role.
+      const person = usable.person_id === null ? null : getPerson(tx.db, usable.person_id);
+      if (usable.person_id !== null && !person) {
+        return { ok: false, code: 'pairing_failed', message: 'That pairing code is wrong, used or expired.' };
+      }
       const clientId = randomUUID();
+      const scope = person ? person.role : usable.scope;
       tx.append(
         'client.paired',
-        { clientId, name: deviceName, publicKey, scope: usable.scope, kind: 'device', codeId: usable.id },
+        { clientId, name: deviceName, publicKey, scope, kind: 'device', codeId: usable.id, personId: person?.id ?? null },
         { actor: { kind: 'client', id: clientId } },
       );
-      return { ok: true, client: { id: clientId, scope: usable.scope } };
+      return { ok: true, client: { id: clientId, scope, personId: person?.id ?? null } };
     });
   }
 
@@ -343,17 +373,55 @@ export class NodeCore {
     if (!verifyAuth(row.public_key, nonce, signature)) {
       return { ok: false, code: 'bad_signature', message: 'This device could not prove its identity.' };
     }
+    const client = this.currentClient(clientId);
+    if (!client) return { ok: false, code: 'revoked', message: 'Access for this device was revoked.' };
     this.nodeStore.transact((tx) => {
       tx.append('client.connected', { clientId }, { actor: { kind: 'client', id: clientId } });
     });
-    return { ok: true, client: { id: row.id, scope: row.scope } };
+    return { ok: true, client };
   }
 
-  /** The client as it stands now, or null once it is revoked. Checked before every command. */
+  /**
+   * The client as it stands now, or null once it is revoked. Checked before every command. A
+   * teammate's device has their role as it is now, and ends with them.
+   */
   currentClient(clientId: string): AuthedClient | null {
     const row = getClient(this.nodeStore.db, clientId);
     if (!row || row.revoked_at !== null) return null;
-    return { id: row.id, scope: row.scope };
+    if (row.person_id === null) return { id: row.id, scope: row.scope, personId: null };
+    const person = getPerson(this.nodeStore.db, row.person_id);
+    return person ? { id: row.id, scope: person.role, personId: person.id } : null;
+  }
+
+  /** The teammate behind a client: null for the owner, `false` when they were removed. */
+  private personOf(client: AuthedClient): Person | null | false {
+    if (!client.personId) return null;
+    return getPerson(this.nodeStore.db, client.personId) ?? false;
+  }
+
+  /** Called with each device of a teammate whose role or projects changed, to reconnect it. */
+  onAccessChanged(listener: (clientId: string) => void): () => void {
+    this.accessListeners.add(listener);
+    return () => this.accessListeners.delete(listener);
+  }
+
+  /**
+   * What an invite offers, for the page that asks before joining. A wrong code counts against
+   * every open code, as a wrong pairing does. A plain pairing code says nothing of anyone.
+   */
+  peekInvite(code: string): Result<{ invite: { person: string; role: ClientScope; projects: string[]; node: string } | null }> {
+    const codeHash = hashPairingCode(this.pairingSecret, code);
+    return this.nodeStore.transact((tx) => {
+      const usable = findUsableCode(tx.db, codeHash, tx.now);
+      const person = usable?.person_id ? getPerson(tx.db, usable.person_id) : null;
+      if (!usable || (usable.person_id !== null && !person)) {
+        if (hasOpenCodes(tx.db, tx.now)) tx.append('pairing.failed', {}, { actor: { kind: 'node', id: NODE_ACTOR_ID } });
+        return { ok: false, code: 'pairing_failed', message: 'That invite is wrong, used or ended. Ask for a new one.' };
+      }
+      if (!person) return { ok: true, invite: null };
+      const names = listProjects(tx.db).filter((p) => person.projects.includes(p.id) && p.status !== 'archived').map((p) => p.name);
+      return { ok: true, invite: { person: person.name, role: person.role, projects: names, node: hostname() } };
+    });
   }
 
   /**
@@ -411,6 +479,24 @@ export class NodeCore {
       error: { code, message },
     });
 
+    const person = this.personOf(client);
+    if (person === false) return reject('revoked', 'Access for this device was revoked.');
+    if (person) {
+      // A teammate reaches only their projects, and at node level only their own devices.
+      if (def.target === 'project') {
+        if (!person.projects.includes((command.payload as { projectId: string }).projectId)) return reject('project_not_found', 'There is no such project on this node.');
+      } else if (!TEAM_NODE_COMMANDS.has(command.type)) {
+        return reject('owner_only', 'Only the owner of this computer may do that.');
+      }
+      // Full access runs an agent outside the sandbox, as the owner: only the owner chooses it.
+      const payload = command.payload as { agent?: { permissionMode?: string }; patch?: { permissionMode?: string } };
+      if ((command.type === 'agent.add' && payload.agent?.permissionMode === 'full-access') || (command.type === 'agent.update' && payload.patch?.permissionMode === 'full-access')) {
+        return reject('owner_only', 'Only the owner of this computer may give an agent full access.');
+      }
+    }
+    // A teammate may add or end a device of their own whatever their role; a new one gets that role.
+    const needed = person && (command.type === 'pairing.createCode' || command.type === 'client.revoke') ? 'view' : def.scope;
+    const personId = person ? person.id : null;
     const payloadHash = createHash('sha256').update(JSON.stringify(command)).digest('hex');
     const actor: Actor = { kind: 'client', id: client.id };
     const after: (() => void)[] = [];
@@ -429,7 +515,7 @@ export class NodeCore {
           return stored.receipt;
         }
         let receipt: Receipt;
-        if (!scopeAllows(client.scope, def.scope)) {
+        if (!scopeAllows(client.scope, needed)) {
           receipt = reject('forbidden', `This device may not do that. It needs the "${def.scope}" permission.`);
         } else {
           try {
@@ -454,11 +540,11 @@ export class NodeCore {
       const runtime = this.runtime(projectId);
       const handler = projectHandlers[command.type as ProjectCommandType] as (ctx: ProjectCtx, payload: unknown) => unknown;
       receipt = run(runtime.store, (tx) =>
-        handler({ tx, actor, commandId, runtime, engines: this.engines, after }, command.payload),
+        handler({ tx, actor, commandId, runtime, engines: this.engines, after, personId }, command.payload),
       );
     } else {
       const handler = this.handlers[command.type as NodeCommandType] as (ctx: Ctx, payload: unknown) => unknown;
-      receipt = run(this.nodeStore, (tx) => handler({ tx, actor, commandId }, command.payload));
+      receipt = run(this.nodeStore, (tx) => handler({ tx, actor, commandId, personId }, command.payload));
     }
     for (const action of after) action();
     return receipt;
@@ -507,20 +593,48 @@ export class NodeCore {
         return {};
       },
 
-      'pairing.createCode': ({ tx, actor, commandId }, payload) => {
-        const code = newPairingCode();
-        const expiresAt = new Date(Date.parse(tx.now) + PAIRING_CODE_TTL_MS).toISOString();
-        tx.append(
-          'pairing.code_created',
-          {
-            codeId: randomUUID(),
-            codeHash: hashPairingCode(this.pairingSecret, code),
-            scope: payload.scope,
-            expiresAt,
-          },
-          { actor, commandId },
-        );
-        return { code, scope: payload.scope, expiresAt };
+      'pairing.createCode': ({ tx, actor, commandId, personId }, payload) => {
+        // A teammate's code adds a device of theirs, which gets their role whatever is asked.
+        const person = personId === null ? null : getPerson(tx.db, personId);
+        const scope = person ? person.role : payload.scope;
+        return this.newCode(tx, { actor, commandId }, scope, personId, PAIRING_CODE_TTL_MS);
+      },
+
+      'person.invite': ({ tx, actor, commandId }, payload) => {
+        const name = payload.name.trim();
+        const people = listPeople(tx.db, tx.now);
+        if (people.length >= MAX_PEOPLE) throw new CommandRejected('too_many_people', `A computer can have at most ${MAX_PEOPLE} people.`);
+        if (people.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new CommandRejected('name_in_use', `There is already someone named "${name}".`);
+        const projects = this.checkProjects(tx, payload.projects);
+        const personId = randomUUID();
+        tx.append('person.added', { personId, name, role: payload.role, projects }, { actor, commandId });
+        const { code, expiresAt } = this.newCode(tx, { actor, commandId }, payload.role, personId, INVITE_TTL_MS);
+        tx.append('person.invited', { personId, expiresAt }, { actor, commandId });
+        return { personId, code, expiresAt };
+      },
+
+      'person.reinvite': ({ tx, actor, commandId }, payload) => {
+        const person = getPerson(tx.db, payload.personId);
+        if (!person) throw new CommandRejected('person_not_found', 'There is no such person.');
+        const { code, expiresAt } = this.newCode(tx, { actor, commandId }, person.role, person.id, INVITE_TTL_MS);
+        tx.append('person.invited', { personId: person.id, expiresAt }, { actor, commandId });
+        return { code, expiresAt };
+      },
+
+      'person.update': ({ tx, actor, commandId }, payload) => {
+        const person = getPerson(tx.db, payload.personId);
+        if (!person) throw new CommandRejected('person_not_found', 'There is no such person.');
+        const projects = this.checkProjects(tx, payload.projects);
+        tx.append('person.changed', { personId: person.id, role: payload.role, projects }, { actor, commandId });
+        return {};
+      },
+
+      'person.remove': ({ tx, actor, commandId }, payload) => {
+        const person = getPerson(tx.db, payload.personId);
+        if (!person) throw new CommandRejected('person_not_found', 'There is no such person.');
+        for (const clientId of personClients(tx.db, person.id)) tx.append('client.revoked', { clientId }, { actor, commandId });
+        tx.append('person.removed', { personId: person.id }, { actor, commandId });
+        return {};
       },
 
       'network.set': ({ tx, actor, commandId }, payload) => {
@@ -679,9 +793,10 @@ export class NodeCore {
         return {};
       },
 
-      'client.revoke': ({ tx, actor, commandId }, payload) => {
+      'client.revoke': ({ tx, actor, commandId, personId }, payload) => {
         const target = getClient(tx.db, payload.clientId);
-        if (!target) throw new CommandRejected('unknown_client', 'There is no such device.');
+        // A teammate may end only a device of their own; to them, others do not exist.
+        if (!target || (personId !== null && target.person_id !== personId)) throw new CommandRejected('unknown_client', 'There is no such device.');
         if (target.kind === 'local') {
           throw new CommandRejected('cannot_revoke_local', "This machine's own access cannot be revoked.");
         }
@@ -773,6 +888,16 @@ export class NodeCore {
     if (!scopeAllows(client.scope, def.scope)) return bad('This device may not read that.');
     const parsed = def.payload.safeParse(payload);
     if (!parsed.success) return bad(z.prettifyError(parsed.error));
+    const person = this.personOf(client);
+    if (person === false) return bad('Access for this device was revoked.');
+    if (person) {
+      const projectId = (parsed.data as { projectId?: unknown }).projectId;
+      if (typeof projectId === 'string') {
+        if (!person.projects.includes(projectId)) return { ok: false, code: 'unknown_topic', message: 'There is no such project.' };
+      } else if (!TEAM_NODE_QUERIES.has(type)) {
+        return bad('Only the owner of this computer may read that.');
+      }
+    }
     if (type === 'relay.status') {
       const setting = relaySetting(this.nodeStore.db);
       const status = this.relay.status();
@@ -857,7 +982,7 @@ export class NodeCore {
         ok: true,
         data: {
           available: found?.name ?? null,
-          browsers: this.browsers.list().map((b) => ({ ...b, agentName: agents.get(b.agentId)?.name ?? null, agentRole: agents.get(b.agentId)?.role ?? null })),
+          browsers: this.browsers.list().filter((b) => !person || person.projects.includes(b.projectId)).map((b) => ({ ...b, agentName: agents.get(b.agentId)?.name ?? null, agentRole: agents.get(b.agentId)?.role ?? null })),
         },
       };
     }
@@ -977,7 +1102,7 @@ export class NodeCore {
     const wanted = notificationSetting(this.nodeStore.db);
     const notices = events.map((event) => noticeFor(event, runtime.state, project.name)).filter((n) => n !== null && wanted[n.kind]);
     if (notices.length === 0) return;
-    const targets = pushTargets(this.nodeStore.db);
+    const targets = pushTargets(this.nodeStore.db, projectId);
     for (const notice of notices) {
       const payload = JSON.stringify({ title: notice!.title, body: notice!.body, route: notice!.route, tag: notice!.tag });
       for (const target of targets) {
@@ -1023,12 +1148,27 @@ export class NodeCore {
       }
       if (event.type === 'network.set') for (const listener of this.networkListeners) listener(event.payload.lan);
       if (event.type === 'relay.set' || event.type === 'relay.secret_set') this.applyRelay();
+      if (event.type === 'person.changed') {
+        // Their devices reconnect, and come back seeing what they may see now.
+        for (const clientId of personClients(this.nodeStore.db, event.payload.personId)) for (const listener of this.accessListeners) listener(clientId);
+      }
       if (isPrivate(event)) continue;
-      for (const sink of this.sinks.get('node') ?? []) sink.event('node', event);
+      for (const sink of this.sinks.get('node') ?? []) if (!this.teamNodeSinks.has(sink)) sink.event('node', event);
+    }
+    // A teammate's view is cut from the whole, so it is sent whole again, once per batch.
+    if (events.some((e) => !isPrivate(e))) {
+      const seq = this.nodeStore.lastSeq();
+      for (const [sink, client] of this.teamNodeSinks) {
+        const current = this.currentClient(client.id);
+        if (current) sink.snapshot('node', seq, this.nodeState(current));
+      }
     }
   }
 
-  nodeState(): NodeState {
+  /** The node as a client may see it: whole for the owner, cut to their projects for a teammate. */
+  nodeState(client?: AuthedClient): NodeState {
+    const person = client ? this.personOf(client) : null;
+    if (person) return this.teamState(person);
     return {
       nodeId: this.nodeId,
       name: hostname(),
@@ -1042,7 +1182,54 @@ export class NodeCore {
       toolServers: listToolServers(this.nodeStore.db, (id) => this.sealed.has(toolServerRef(id))),
       skillGrants: listSkillGrants(this.nodeStore.db),
       sealed: { protection: 'key-file', lost: this.sealed.state.state === 'lost' ? this.sealed.state.reason : null },
+      people: listPeople(this.nodeStore.db, new Date(this.now()).toISOString()),
+      you: { personId: null },
     };
+  }
+
+  /**
+   * A teammate's view: their projects, their own devices, and the names and roles of the people
+   * they share a project with. Keys, tool servers, skills and other people's devices are left out.
+   */
+  private teamState(person: Person): NodeState {
+    const mine = new Set(person.projects);
+    const everyone = listPeople(this.nodeStore.db, new Date(this.now()).toISOString());
+    return {
+      nodeId: this.nodeId,
+      name: hostname(),
+      projects: listProjects(this.nodeStore.db).filter((p) => mine.has(p.id)),
+      clients: listClients(this.nodeStore.db).filter((c) => c.personId === person.id),
+      network: networkSetting(this.nodeStore.db),
+      relay: { url: relaySetting(this.nodeStore.db).url },
+      notifications: notificationSetting(this.nodeStore.db),
+      services: [],
+      skills: [],
+      toolServers: [],
+      skillGrants: [],
+      sealed: { protection: 'key-file', lost: null },
+      people: everyone
+        .filter((p) => p.id === person.id || p.projects.some((id) => mine.has(id)))
+        .map((p) => ({ ...p, projects: p.projects.filter((id) => mine.has(id)), inviteExpiresAt: null, lastSeenAt: p.id === person.id ? p.lastSeenAt : null })),
+      you: { personId: person.id },
+    };
+  }
+
+  /** A one-time code; with a person it joins a device as them. Returns the code once. */
+  private newCode(tx: Tx<NodeEventType>, meta: { actor: Actor; commandId: string }, scope: ClientScope, personId: string | null, ttlMs: number): { code: string; scope: ClientScope; expiresAt: string } {
+    const code = newPairingCode();
+    const expiresAt = new Date(Date.parse(tx.now) + ttlMs).toISOString();
+    tx.append('pairing.code_created', { codeId: randomUUID(), codeHash: hashPairingCode(this.pairingSecret, code), scope, expiresAt, personId }, meta);
+    return { code, scope, expiresAt };
+  }
+
+  /** The projects a person is given: each one on this node and not archived, each once. */
+  private checkProjects(tx: Tx<NodeEventType>, projects: string[]): string[] {
+    const unique = [...new Set(projects)];
+    for (const id of unique) {
+      const project = getProject(tx.db, id);
+      if (!project || project.status === 'archived') throw new CommandRejected('project_not_found', 'There is no such project on this node.');
+    }
+    return unique;
   }
 
   private checkLabel(tx: Tx<NodeEventType>, label: string, selfId: string | null): void {
@@ -1162,9 +1349,14 @@ export class NodeCore {
    * Starts delivering a topic to `sink`. With `afterSeq` the client is caught up with the
    * events it missed; without it, or when it is too far behind, it gets a full snapshot.
    */
-  subscribe(topic: Topic, afterSeq: number | undefined, sink: Sink): Result<{ unsubscribe: () => void }> {
+  subscribe(topic: Topic, afterSeq: number | undefined, sink: Sink, client?: AuthedClient): Result<{ unsubscribe: () => void }> {
+    const person = client ? this.personOf(client) : null;
+    if (person === false) return { ok: false, code: 'revoked', message: 'Access for this device was revoked.' };
+    // A teammate's project or browser outside their projects is answered as if it did not exist.
+    const hidden = (projectId: string) => person !== null && !person.projects.includes(projectId);
     if (topic.startsWith('browser:')) {
       const [, projectId = '', agentId = ''] = topic.split(':');
+      if (hidden(projectId)) return { ok: false, code: 'unknown_topic', message: 'There is no such agent to watch.' };
       const project = getProject(this.nodeStore.db, projectId);
       if (!project || project.status !== 'ready' || !this.runtime(projectId).store.state.agents.some((a) => a.id === agentId)) {
         return { ok: false, code: 'unknown_topic', message: 'There is no such agent to watch.' };
@@ -1177,6 +1369,9 @@ export class NodeCore {
       sink.snapshot('health', 0, this.health.snapshot());
     } else if (topic === 'engines') {
       sink.snapshot('engines', 0, this.engines.snapshot());
+    } else if (topic === 'node' && person && client) {
+      sink.snapshot('node', this.nodeStore.lastSeq(), this.nodeState(client));
+      this.teamNodeSinks.set(sink, client);
     } else if (topic === 'node') {
       const missed = this.catchUp(this.nodeStore, afterSeq);
       if (missed) {
@@ -1187,7 +1382,7 @@ export class NodeCore {
     } else {
       const projectId = topic.slice('project:'.length);
       const project = getProject(this.nodeStore.db, projectId);
-      if (!project || project.status !== 'ready') {
+      if (!project || project.status !== 'ready' || hidden(projectId)) {
         return { ok: false, code: 'unknown_topic', message: 'There is no such project to follow.' };
       }
       const store = this.runtime(projectId).store;
@@ -1204,7 +1399,13 @@ export class NodeCore {
       this.sinks.set(topic, set);
     }
     set.add(sink);
-    return { ok: true, unsubscribe: () => this.sinks.get(topic)?.delete(sink) };
+    return {
+      ok: true,
+      unsubscribe: () => {
+        this.sinks.get(topic)?.delete(sink);
+        if (topic === 'node') this.teamNodeSinks.delete(sink);
+      },
+    };
   }
 
   private catchUp<T extends NodeEventType | ProjectEventType, S>(store: EventStore<T, S>, afterSeq: number | undefined) {

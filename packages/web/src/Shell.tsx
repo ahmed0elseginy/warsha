@@ -2,7 +2,7 @@ import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gateTasks, liveAgents, waitingCount } from './derive.js';
-import { useProject, useWarsha } from './hooks.js';
+import { useProject, useScope, useWarsha } from './hooks.js';
 import { setupUrl, useUntrusted } from './trust.js';
 import { Icon, Scr, type IconName } from './ui.js';
 
@@ -38,6 +38,8 @@ export function Shell() {
   const agentPath = useRouterState({ select: (s) => s.location.pathname.split('/')[4] ?? '' });
   const projects = useWarsha((s) => s.node?.projects);
   const [menu, setMenu] = useState(false);
+  // Previews open ports of the whole computer, so they are the owner's.
+  const { isOwner } = useScope();
   const agents = liveAgents(state);
   const waiting = waitingCount(state, false);
   const atGate = gateTasks(state).length;
@@ -97,7 +99,7 @@ export function Shell() {
         {item('tasks', 'tasks', state.tasks.filter((task) => task.stage !== 'shipped').length)}
         {item('review', 'review', atGate, true)}
         {item('questions', 'ask', waiting, true)}
-        {item('previews', 'globe')}
+        {isOwner ? item('previews', 'globe') : null}
         {item('files', 'file')}
         {item('memory', 'book')}
         {item('triggers', 'bolt', state.triggers.length)}

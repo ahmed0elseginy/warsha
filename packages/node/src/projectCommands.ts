@@ -30,6 +30,8 @@ export interface ProjectCtx {
   engines: EngineRegistry;
   /** Things to do once the transaction has committed, such as stopping a process. */
   after: (() => void)[];
+  /** The teammate who sent it; null for the owner. Kept on what they say and decide. */
+  personId?: string | null;
 }
 
 export type ProjectHandlers = {
@@ -37,6 +39,8 @@ export type ProjectHandlers = {
 };
 
 const HUMAN = { kind: 'human' } as const;
+/** The person who wrote or decided: a teammate by id, or the owner. */
+const human = (personId: string | null | undefined) => (personId ? ({ kind: 'human', personId } as const) : HUMAN);
 /** Enough for any project; a cap keeps a runaway client from filling the log. */
 export const MAX_TRIGGERS = 100;
 
@@ -141,28 +145,28 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'task.create': ({ tx, actor, commandId }, payload) => {
+  'task.create': ({ tx, actor, commandId, personId }, payload) => {
     const taskId = randomUUID();
     const key = `T-${tx.state.nextTaskNumber}`;
-    tx.append('task.created', { taskId, key, title: payload.title, description: payload.description, by: HUMAN }, { actor, commandId });
+    tx.append('task.created', { taskId, key, title: payload.title, description: payload.description, by: human(personId) }, { actor, commandId });
     const first = tx.state.stages[0];
-    if (payload.start && first) advanceTask(tx, findTask(tx.state, taskId), first.key, null, HUMAN, actor, commandId);
+    if (payload.start && first) advanceTask(tx, findTask(tx.state, taskId), first.key, null, human(personId), actor, commandId);
     return { taskId, key };
   },
 
-  'task.start': ({ tx, actor, commandId }, { taskId }) => {
+  'task.start': ({ tx, actor, commandId, personId }, { taskId }) => {
     const task = findTask(tx.state, taskId);
     if (task.stage !== BACKLOG) throw new Rejected('already_started', `${task.key} has already left the backlog.`);
     const first = tx.state.stages[0];
     if (!first) throw new Rejected('no_stages', 'This project has no stages.');
-    advanceTask(tx, task, first.key, null, HUMAN, actor, commandId);
+    advanceTask(tx, task, first.key, null, human(personId), actor, commandId);
     return {};
   },
 
-  'task.move': ({ tx, actor, commandId, runtime, after }, { taskId, to, reason }) => {
+  'task.move': ({ tx, actor, commandId, runtime, after, personId }, { taskId, to, reason }) => {
     const task = findTask(tx.state, taskId);
     const assignee = task.assigneeId;
-    moveTask(tx, task, to, reason, HUMAN, actor, commandId);
+    moveTask(tx, task, to, reason, human(personId), actor, commandId);
     // Whoever was working on it at the old stage stops.
     if (assignee) after.push(() => runtime.interrupt(assignee));
     return {};
@@ -178,13 +182,13 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'task.sendBack': ({ tx, actor, commandId }, { taskId, to, reason }) => {
+  'task.sendBack': ({ tx, actor, commandId, personId }, { taskId, to, reason }) => {
     const task = findTask(tx.state, taskId);
     if (task.stage !== gateStage(tx.state)) throw new Rejected('not_at_gate', `${task.key} is not at the review gate.`);
     if (to === BACKLOG || stageIndex(tx.state, to) < 0 || stageIndex(tx.state, to) >= stageIndex(tx.state, task.stage)) {
       throw new Rejected('not_earlier', 'Choose an earlier stage of the line.');
     }
-    moveTask(tx, task, to, reason, HUMAN, actor, commandId);
+    moveTask(tx, task, to, reason, human(personId), actor, commandId);
     return {};
   },
 
@@ -209,12 +213,12 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'message.send': ({ tx, actor, commandId }, { agentId, body, taskId }) => {
+  'message.send': ({ tx, actor, commandId, personId }, { agentId, body, taskId }) => {
     findAgent(tx.state, agentId);
     if (taskId !== null) findTask(tx.state, taskId);
     const threadId = ensureThread(tx, agentId, taskId, actor);
     const messageId = randomUUID();
-    tx.append('message.sent', { messageId, from: HUMAN, to: { kind: 'agent', agentId }, body, taskId, threadId }, { actor, commandId });
+    tx.append('message.sent', { messageId, from: human(personId), to: { kind: 'agent', agentId }, body, taskId, threadId }, { actor, commandId });
     return { messageId };
   },
 
@@ -292,17 +296,17 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'question.answer': ({ tx, actor, commandId }, { questionId, answer }) => {
+  'question.answer': ({ tx, actor, commandId, personId }, { questionId, answer }) => {
     const question = tx.state.questions.find((q) => q.id === questionId);
     if (!question) throw new Rejected('question_not_found', 'There is no such question.');
     if (question.answer !== null) throw new Rejected('already_answered', 'That question was already answered.');
-    tx.append('question.answered', { questionId, answer }, { actor, commandId });
+    tx.append('question.answered', { questionId, answer, personId: personId ?? null }, { actor, commandId });
     // The answer reaches the agent as a message, which starts its next turn.
     tx.append(
       'message.sent',
       {
         messageId: randomUUID(),
-        from: HUMAN,
+        from: human(personId),
         to: { kind: 'agent', agentId: question.agentId },
         body: `Answer to your question "${question.text}":\n${answer}`,
         taskId: question.taskId,
@@ -313,11 +317,11 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'note.add': ({ tx, actor, commandId }, { title, body }) => writeNote(tx, { kind: 'rule', title, body, by: HUMAN, taskId: null }, { actor, commandId }),
+  'note.add': ({ tx, actor, commandId, personId }, { title, body }) => writeNote(tx, { kind: 'rule', title, body, by: human(personId), taskId: null }, { actor, commandId }),
 
-  'note.edit': ({ tx, actor, commandId }, { noteId, title, body }) => {
+  'note.edit': ({ tx, actor, commandId, personId }, { noteId, title, body }) => {
     findNote(tx.state, noteId);
-    tx.append('note.edited', { noteId, title: redactSecrets(title), body: redactSecrets(body), by: HUMAN }, { actor, commandId });
+    tx.append('note.edited', { noteId, title: redactSecrets(title), body: redactSecrets(body), by: human(personId) }, { actor, commandId });
     return {};
   },
 
@@ -336,11 +340,11 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
-  'permission.resolve': ({ tx, actor, commandId }, { requestId, decision, reason }) => {
+  'permission.resolve': ({ tx, actor, commandId, personId }, { requestId, decision, reason }) => {
     const request = tx.state.permissions.find((r) => r.id === requestId);
     if (!request) throw new Rejected('request_not_found', 'There is no such request.');
     if (request.decision !== null) throw new Rejected('already_decided', 'That request was already decided.');
-    tx.append('permission.resolved', { requestId, decision, reason, by: 'human' }, { actor, commandId });
+    tx.append('permission.resolved', { requestId, decision, reason, by: 'human', personId: personId ?? null }, { actor, commandId });
     return {};
   },
 };

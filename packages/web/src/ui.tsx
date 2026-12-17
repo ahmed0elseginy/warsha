@@ -187,6 +187,18 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
   return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={on ? 'tog on' : 'tog'} onClick={() => onChange(!on)} />;
 }
 
+/**
+ * A person, drawn apart from agents: a neutral circle with their initial, never an agent's
+ * colour.
+ */
+export function Pav({ name, large }: { name: string; large?: boolean }) {
+  return (
+    <span className={large ? 'pav lg' : 'pav'} aria-hidden="true">
+      {Array.from(name.trim())[0]?.toUpperCase() ?? '?'}
+    </span>
+  );
+}
+
 /** A QR code for a link, drawn as one SVG path. Dark on white, so every camera reads it. */
 export function Qr({ text, label }: { text: string; label: string }) {
   const { path, size } = useMemo(() => {

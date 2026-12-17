@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { waitingCount } from '../derive.js';
 import { timeOf } from '../format.js';
-import { useProject } from '../hooks.js';
+import { useProject, useWho } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Empty } from '../ui.js';
 import { WaitingList } from '../Waiting.js';
@@ -13,9 +13,12 @@ export function Questions() {
   const [tab, setTab] = useState<'waiting' | 'answered'>('waiting');
   const waiting = waitingCount(state, false);
   const nameOf = (agentId: string) => state.agents.find((a) => a.id === agentId)?.name ?? '?';
+  const who = useWho();
+  const decided = (p: (typeof state.permissions)[number]) =>
+    p.decidedBy?.kind === 'human' ? t(p.decision === 'allow' ? 'questions.allowed_by' : 'questions.denied_by', { who: who(p.decidedBy.personId) }) : t(p.decision === 'allow' ? 'questions.allowed' : 'questions.denied');
   const answered = [
-    ...state.questions.filter((q) => q.answer !== null).map((q) => ({ id: q.id, at: q.answeredAt ?? q.askedAt, title: t('questions.asked', { name: nameOf(q.agentId), text: q.text }), sub: t('questions.you', { answer: q.answer }) })),
-    ...state.permissions.filter((p) => p.decision !== null).map((p) => ({ id: p.id, at: p.requestedAt, title: t('waiting.wants', { name: nameOf(p.agentId), tool: p.tool }), sub: `${t(p.decision === 'allow' ? 'questions.allowed' : 'questions.denied')} · ${p.summary.split('\n')[0]}` })),
+    ...state.questions.filter((q) => q.answer !== null).map((q) => ({ id: q.id, at: q.answeredAt ?? q.askedAt, title: t('questions.asked', { name: nameOf(q.agentId), text: q.text }), sub: t('questions.by', { who: who(q.answeredBy), answer: q.answer }) })),
+    ...state.permissions.filter((p) => p.decision !== null).map((p) => ({ id: p.id, at: p.requestedAt, title: t('waiting.wants', { name: nameOf(p.agentId), tool: p.tool }), sub: `${decided(p)} · ${p.summary.split('\n')[0]}` })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const history = (
     <div className="pn">

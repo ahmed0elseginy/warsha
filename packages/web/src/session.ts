@@ -1,4 +1,4 @@
-import { createWarshaStore, NodeClient, pairWithNode, type Identity, type NodeAddress, type WarshaStore } from '@warsha/client-runtime';
+import { createWarshaStore, NodeClient, pairWithNode, peekInvite, type Identity, type InviteInfo, type NodeAddress, type WarshaStore } from '@warsha/client-runtime';
 
 const IDENTITY_KEY = 'warsha.identity';
 const COMPUTERS_KEY = 'warsha.computers';
@@ -128,9 +128,9 @@ function deviceName(): string {
  * Pairs this browser using a one-time code and keeps the new keys. With `nodeKey` the
  * computer is reached through the relay that served this page, and must prove that key.
  */
-export async function pair(code: string, nodeKey: string | null = null): Promise<Computer> {
+export async function pair(code: string, nodeKey: string | null = null, name?: string): Promise<Computer> {
   const address: NodeAddress = nodeKey ? { relay: location.origin, nodeKey } : NODE_URL;
-  const paired = await pairWithNode({ url: address, code: code.trim().toUpperCase(), deviceName: deviceName() });
+  const paired = await pairWithNode({ url: address, code: code.trim().toUpperCase(), deviceName: name?.trim() || deviceName() });
   const identity: Identity = { clientId: paired.clientId, publicKey: paired.publicKey, privateKey: paired.privateKey };
   let computer: Computer;
   if (nodeKey) {
@@ -143,6 +143,15 @@ export async function pair(code: string, nodeKey: string | null = null): Promise
   localStorage.setItem(ACTIVE_KEY, computer.id);
   return computer;
 }
+
+/** What an invite offers, before joining with it; null for a plain pairing code. */
+export function peek(code: string, nodeKey: string | null = null): Promise<InviteInfo | null> {
+  const address: NodeAddress = nodeKey ? { relay: location.origin, nodeKey } : NODE_URL;
+  return peekInvite({ url: address, code: code.trim().toUpperCase() });
+}
+
+/** The name a browser gives itself when the person does not name it. */
+export const defaultDeviceName = (): string => deviceName();
 
 /** Whether this page was served by a relay rather than by a node. Asked once. */
 export async function servedByRelay(): Promise<boolean> {

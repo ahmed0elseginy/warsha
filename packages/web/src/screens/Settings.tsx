@@ -16,6 +16,7 @@ import { desktop } from '../desktop.js';
 
 type SectionKey = 'general' | 'line' | 'guards' | 'notifications' | 'engines' | 'connections' | 'computer' | 'about';
 const SECTIONS: SectionKey[] = ['general', 'line', 'guards', 'notifications', 'engines', 'connections', 'computer', 'about'];
+const TEAM_SECTIONS: SectionKey[] = ['general', 'line', 'guards', 'notifications', 'about'];
 
 function slug(name: string, taken: Set<string>): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 24) || 'stage';
@@ -109,7 +110,9 @@ function Line() {
 function General() {
   const { t } = useTranslation();
   const { id, name } = useProject();
-  const { canOperate } = useScope();
+  // Renaming or archiving a project is the owner's.
+  const { canOperate: operate, isOwner } = useScope();
+  const canOperate = operate && isOwner;
   const run = useRun();
   const navigate = useNavigate();
   const prefs = usePrefs();
@@ -437,8 +440,17 @@ export function Settings() {
   useEffect(() => {
     if (SECTIONS.includes(asked as SectionKey)) setSection(asked as SectionKey);
   }, [asked]);
-  // This computer exists only in the desktop app.
-  const sections = desktop() ? SECTIONS : SECTIONS.filter((key) => key !== 'computer');
+  const { isOwner } = useScope();
+  const { id } = useProject();
+  const navigate = useNavigate();
+  // This computer exists only in the desktop app. A teammate sees only what is theirs: this
+  // browser, their notifications, and the node's health.
+  const sections = (desktop() ? SECTIONS : SECTIONS.filter((key) => key !== 'computer')).filter((key) => isOwner || TEAM_SECTIONS.includes(key));
+  const people = (chip: boolean) => isOwner ? (
+    <button key="people" className={chip ? 'chip' : undefined} onClick={() => void navigate({ to: '/p/$projectId/settings/people', params: { projectId: id } })}>
+      {t('people.title')}
+    </button>
+  ) : null;
   return (
     <Page title={t('nav.settings')} back={{ to: 'more', label: t('nav.more') }}>
       <div className="g one" style={{ gridTemplateColumns: '180px minmax(0,1fr)', alignItems: 'start' }}>
@@ -448,6 +460,7 @@ export function Settings() {
               {t(`settings.${key}`)}
             </button>
           ))}
+          {people(false)}
         </div>
         <div className="row mob" style={{ flexWrap: 'nowrap', overflowX: 'auto' }}>
           {sections.map((key) => (
@@ -455,6 +468,7 @@ export function Settings() {
               {t(`settings.${key}`)}
             </button>
           ))}
+          {people(true)}
         </div>
         <div style={{ maxWidth: 720 }}>{section === 'general' ? <General /> : section === 'line' ? <Line key="line" /> : section === 'guards' ? <Guards /> : section === 'notifications' ? <NotificationSettings /> : section === 'engines' ? <Engines /> : section === 'connections' ? <Connections /> : section === 'computer' && desktop() ? <ThisComputer /> : <About />}</div>
       </div>

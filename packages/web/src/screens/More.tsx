@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { liveAgents, waitingCount } from '../derive.js';
-import { useProject, useWarsha } from '../hooks.js';
+import { useProject, useScope, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Icon } from '../ui.js';
 
@@ -11,6 +11,7 @@ export function More() {
   const { id, state } = useProject();
   const projects = (useWarsha((s) => s.node?.projects) ?? []).filter((p) => p.status !== 'archived');
   const waiting = waitingCount(state, false);
+  const { isOwner } = useScope();
   return (
     <Page title={t('nav.more')}>
       <div className="pn">
@@ -24,10 +25,12 @@ export function More() {
           <span className="grow">{t('nav.agents')}</span>
           <span className="num">{liveAgents(state).length}</span>
         </Link>
-        <Link className="li" to="/p/$projectId/previews" params={{ projectId: id }}>
-          <Icon name="globe" />
-          <span className="grow">{t('nav.previews')}</span>
-        </Link>
+        {isOwner ? (
+          <Link className="li" to="/p/$projectId/previews" params={{ projectId: id }}>
+            <Icon name="globe" />
+            <span className="grow">{t('nav.previews')}</span>
+          </Link>
+        ) : null}
         <Link className="li" to="/p/$projectId/files" params={{ projectId: id }}>
           <Icon name="file" />
           <span className="grow">{t('nav.files')}</span>

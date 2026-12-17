@@ -313,6 +313,7 @@ export class NodeClient {
         return;
       }
       case 'paired':
+      case 'invite':
         return;
       default:
         message satisfies never;
@@ -405,6 +406,57 @@ export async function pairWithNode(options: PairOptions): Promise<Identity & { s
       }
     };
     ws.onclose = () => finish(() => reject(new Error('The node closed the connection before pairing finished.')));
+    ws.onerror = () => finish(() => reject(new Error('The node cannot be reached.')));
+  });
+}
+
+export interface InviteInfo {
+  /** The name the owner gave this person. */
+  person: string;
+  role: ClientScope;
+  /** Names of the projects they will see. */
+  projects: string[];
+  /** The computer's name. */
+  node: string;
+}
+
+/**
+ * What an invite offers, asked before joining so the page can say who joins and to what.
+ * Null for a plain pairing code. A wrong code counts against the node's pairing limit.
+ */
+export async function peekInvite(options: { url: NodeAddress; code: string; timeoutMs?: number }): Promise<InviteInfo | null> {
+  return new Promise((resolve, reject) => {
+    const ws = openSocket(options.url);
+    let settled = false;
+    const finish = (action: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ws.close();
+      action();
+    };
+    const timer = setTimeout(() => finish(() => reject(new Error('The node did not answer in time.'))), options.timeoutMs ?? 15_000);
+    ws.onmessage = (event: { data: unknown }) => {
+      let message: ServerMessage;
+      try {
+        message = ServerMessage.parse(JSON.parse(String(event.data)));
+      } catch {
+        finish(() => reject(new Error('The node sent a message this client cannot read.')));
+        return;
+      }
+      if (message.t === 'hello') {
+        if (message.protocol !== PROTOCOL_VERSION) {
+          finish(() => reject(new Error(`The node speaks protocol ${message.protocol}.`)));
+          return;
+        }
+        ws.send(JSON.stringify({ t: 'peek', code: options.code } satisfies ClientMessage));
+      } else if (message.t === 'invite') {
+        finish(() => resolve(message.invite));
+      } else if (message.t === 'error') {
+        finish(() => reject(new Error(message.message)));
+      }
+    };
+    ws.onclose = () => finish(() => reject(new Error('The node closed the connection.')));
     ws.onerror = () => finish(() => reject(new Error('The node cannot be reached.')));
   });
 }

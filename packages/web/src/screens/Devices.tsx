@@ -13,7 +13,7 @@ type Network = QueryResult<'node.network'>;
 type RelayStatus = QueryResult<'relay.status'>;
 
 /** The relay link of the open computer, asked again while it connects. */
-function useRelay(url: string | null): RelayStatus | null {
+export function useRelay(url: string | null): RelayStatus | null {
   const { client } = useSession();
   const [status, setStatus] = useState<RelayStatus | null>(null);
   useEffect(() => {
@@ -190,7 +190,7 @@ function RelayRow({ status, canOperate }: { status: RelayStatus | null; canOpera
 }
 
 /** How phones on the network reach the node, asked again while it changes. */
-function useNetwork(lan: boolean): Network | null {
+export function useNetwork(lan: boolean): Network | null {
   const { client } = useSession();
   const [network, setNetwork] = useState<Network | null>(null);
   useEffect(() => {
@@ -215,12 +215,16 @@ export function Devices() {
   const relayUrl = useWarsha((s) => s.node?.relay.url) ?? null;
   const relay = useRelay(relayUrl);
   const [way, setWay] = useState<'anywhere' | 'wifi'>('anywhere');
-  const { canOperate } = useScope();
+  const { canOperate: operate, isOwner } = useScope();
+  // The network, the relay and other people's devices are the owner's; a teammate adds and
+  // ends only their own devices, which get their role.
+  const canOperate = operate && isOwner;
+  const canPair = canOperate || !isOwner;
   const run = useRun();
   const clients = useWarsha((s) => s.node?.clients) ?? [];
   const projects = useWarsha((s) => s.node?.projects) ?? [];
   const lan = useWarsha((s) => s.node?.network.lan) ?? false;
-  const network = useNetwork(lan);
+  const network = useNetwork(lan && isOwner);
   const [scope, setScope] = useState<ClientScope>('answer');
   const [code, setCode] = useState<{ code: string; expiresAt: string; scope: ClientScope } | null>(null);
   const [step, setStep] = useState<'trust' | 'pair'>('trust');
@@ -305,7 +309,7 @@ export function Devices() {
                     </span>
                   ))}
                 </span>
-                {canOperate && client.id !== identity.clientId && client.kind !== 'local' ? (
+                {canPair && client.id !== identity.clientId && client.kind !== 'local' ? (
                   <button
                     className="btn sm danger"
                     onClick={() => {
@@ -375,17 +379,23 @@ export function Devices() {
               ) : (
                 <div className="note">{viaRelay ? t('devices.pair_note_relay') : lanHost ? t('devices.pair_note_phone') : t('devices.pair_note')}</div>
               )}
-              <span className="scope" role="radiogroup" aria-label={t('devices.scope')}>
-                {SCOPES.map((key) => (
-                  <button key={key} role="radio" aria-checked={scope === key} className={scope === key ? 'on' : ''} onClick={() => setScope(key)}>
-                    {t(`scope.${key}`)}
-                  </button>
-                ))}
-              </span>
-              <div className="note">{t(`scope_note.${scope}`)}</div>
+              {isOwner ? (
+                <>
+                  <span className="scope" role="radiogroup" aria-label={t('devices.scope')}>
+                    {SCOPES.map((key) => (
+                      <button key={key} role="radio" aria-checked={scope === key} className={scope === key ? 'on' : ''} onClick={() => setScope(key)}>
+                        {t(`scope.${key}`)}
+                      </button>
+                    ))}
+                  </span>
+                  <div className="note">{t(`scope_note.${scope}`)}</div>
+                </>
+              ) : (
+                <div className="note">{t('people.own_device_note')}</div>
+              )}
               <button
                 className="btn primary"
-                disabled={!canOperate}
+                disabled={!canPair}
                 onClick={() => void run({ type: 'pairing.createCode', payload: { scope } }).then((result) => result && setCode(result))}
               >
                 {code ? t('devices.new_code') : t('devices.make_code')}

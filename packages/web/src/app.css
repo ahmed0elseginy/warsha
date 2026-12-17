@@ -76,6 +76,8 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .empty b { color: var(--text); font-weight: 500; }
 
 .av { width: 24px; height: 24px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); display: grid; place-items: center; font: 500 11px/1 var(--f-mono); color: #1A1320; flex: none; }
+.pav { width: 24px; height: 24px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--text); font: 500 12px/1 var(--f-ui); }
+.pav.lg { width: 32px; height: 32px; font-size: 14px; }
 .mini { width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--line-strong); flex: none; }
 .bot { width: 48px; height: 48px; border-radius: var(--r); background: var(--f-sky); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
 .bot svg { width: 44px; height: 44px; }

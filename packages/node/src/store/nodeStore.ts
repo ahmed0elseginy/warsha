@@ -4,6 +4,7 @@ import type {
   ClientScope,
   ClientSummary,
   NodeEventType,
+  PersonSummary,
   ServiceSummary,
   ServiceTemplate,
   SkillGrant,
@@ -130,8 +131,20 @@ const spec: StoreSpec<NodeEventType> = {
       PRIMARY KEY (server_id, project_id, agent_id)
     ) STRICT;
     `,
+    `
+    CREATE TABLE people (
+      id            TEXT PRIMARY KEY,
+      owner_id      TEXT NOT NULL,
+      name          TEXT NOT NULL,
+      role          TEXT NOT NULL,
+      projects_json TEXT NOT NULL,
+      added_at      TEXT NOT NULL
+    ) STRICT;
+    ALTER TABLE clients ADD COLUMN person_id TEXT;
+    ALTER TABLE pairing_codes ADD COLUMN person_id TEXT;
+    `,
   ],
-  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants', 'skills', 'skill_grants', 'tool_servers', 'tool_server_grants'],
+  projectionTables: ['projects', 'clients', 'pairing_codes', 'settings', 'push_subscriptions', 'services', 'service_grants', 'skills', 'skill_grants', 'tool_servers', 'tool_server_grants', 'people'],
   // Projectors read time from the event, never from the clock, so a replay gives the same rows.
   projectors: {
     'project.registered': (db, e) => {
@@ -155,8 +168,8 @@ const spec: StoreSpec<NodeEventType> = {
     },
     'pairing.code_created': (db, e) => {
       db.prepare(
-        'INSERT INTO pairing_codes (id, owner_id, code_hash, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-      ).run(e.payload.codeId, e.ownerId, e.payload.codeHash, e.payload.scope, e.at, e.payload.expiresAt);
+        'INSERT INTO pairing_codes (id, owner_id, code_hash, scope, created_at, expires_at, person_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(e.payload.codeId, e.ownerId, e.payload.codeHash, e.payload.scope, e.at, e.payload.expiresAt, e.payload.personId ?? null);
     },
     'pairing.failed': (db, e) => {
       db.prepare(
@@ -166,8 +179,8 @@ const spec: StoreSpec<NodeEventType> = {
     'client.paired': (db, e) => {
       const p = e.payload;
       db.prepare(
-        'INSERT INTO clients (id, owner_id, name, public_key, scope, kind, paired_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(p.clientId, e.ownerId, p.name, p.publicKey, p.scope, p.kind, e.at);
+        'INSERT INTO clients (id, owner_id, name, public_key, scope, kind, paired_at, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(p.clientId, e.ownerId, p.name, p.publicKey, p.scope, p.kind, e.at, p.personId ?? null);
       if (p.codeId !== null) {
         db.prepare('UPDATE pairing_codes SET used_at = ? WHERE id = ?').run(e.at, p.codeId);
       }
@@ -182,6 +195,21 @@ const spec: StoreSpec<NodeEventType> = {
       );
       db.prepare('DELETE FROM push_subscriptions WHERE client_id = ?').run(e.payload.clientId);
     },
+    'person.added': (db, e) => {
+      const p = e.payload;
+      db.prepare('INSERT INTO people (id, owner_id, name, role, projects_json, added_at) VALUES (?, ?, ?, ?, ?, ?)').run(p.personId, e.ownerId, p.name, p.role, JSON.stringify(p.projects), e.at);
+    },
+    'person.changed': (db, e) => {
+      const p = e.payload;
+      db.prepare('UPDATE people SET role = ?, projects_json = ? WHERE id = ?').run(p.role, JSON.stringify(p.projects), p.personId);
+    },
+    'person.removed': (db, e) => {
+      db.prepare('DELETE FROM people WHERE id = ?').run(e.payload.personId);
+      // An open invite ends with them; their devices are revoked by events of their own.
+      db.prepare('UPDATE pairing_codes SET expires_at = ? WHERE person_id = ? AND used_at IS NULL AND expires_at > ?').run(e.at, e.payload.personId, e.at);
+    },
+    // The invite's code row says it all; this event only tells devices when it ends.
+    'person.invited': () => {},
     'network.set': (db, e) => setSetting(db, e.ownerId, 'network', e.payload),
     'relay.set': (db, e) => setSetting(db, e.ownerId, 'relay', e.payload),
     'relay.secret_set': (db, e) => setSetting(db, e.ownerId, 'relay_secret', e.payload),
@@ -284,11 +312,13 @@ export interface ClientRow {
   paired_at: string;
   last_seen_at: string | null;
   revoked_at: string | null;
+  person_id: string | null;
 }
 
 export interface PairingCodeRow {
   id: string;
   scope: ClientScope;
+  person_id: string | null;
 }
 
 export function getProject(db: Db, id: string): ProjectRow | null {
@@ -349,14 +379,26 @@ export interface PushSubscriptionRow {
   auth: string;
 }
 
-/** Subscriptions of devices that may still be told things: paired, not revoked, Answer or Operate. */
-export function pushTargets(db: Db): PushSubscriptionRow[] {
-  return db
+/**
+ * Subscriptions of devices that may still be told about this project: paired, not revoked,
+ * Answer or Operate. A teammate's device counts only while they see the project, with the role
+ * they have now.
+ */
+export function pushTargets(db: Db, projectId: string): PushSubscriptionRow[] {
+  const rows = db
     .prepare(
-      `SELECT s.client_id, s.endpoint, s.p256dh, s.auth FROM push_subscriptions s JOIN clients c ON c.id = s.client_id
-       WHERE c.revoked_at IS NULL AND c.scope IN ('answer', 'operate')`,
+      `SELECT s.client_id, s.endpoint, s.p256dh, s.auth, c.scope, c.person_id, p.role, p.projects_json FROM push_subscriptions s
+       JOIN clients c ON c.id = s.client_id LEFT JOIN people p ON p.id = c.person_id
+       WHERE c.revoked_at IS NULL`,
     )
-    .all() as PushSubscriptionRow[];
+    .all() as (PushSubscriptionRow & { scope: ClientScope; person_id: string | null; role: ClientScope | null; projects_json: string | null })[];
+  return rows
+    .filter((r) => {
+      if (r.person_id === null) return r.scope === 'answer' || r.scope === 'operate';
+      if (r.role === null || r.projects_json === null) return false;
+      return (r.role === 'answer' || r.role === 'operate') && (JSON.parse(r.projects_json) as string[]).includes(projectId);
+    })
+    .map((r) => ({ client_id: r.client_id, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth }));
 }
 
 export function hasPushSubscription(db: Db, clientId: string): boolean {
@@ -364,7 +406,8 @@ export function hasPushSubscription(db: Db, clientId: string): boolean {
 }
 
 export function listClients(db: Db): ClientSummary[] {
-  const rows = db.prepare('SELECT * FROM clients ORDER BY paired_at, id').all() as ClientRow[];
+  // A teammate's devices have the person's role as it is now.
+  const rows = db.prepare('SELECT c.*, COALESCE(p.role, c.scope) AS scope FROM clients c LEFT JOIN people p ON p.id = c.person_id ORDER BY c.paired_at, c.id').all() as ClientRow[];
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -373,7 +416,45 @@ export function listClients(db: Db): ClientSummary[] {
     pairedAt: r.paired_at,
     lastSeenAt: r.last_seen_at,
     revoked: r.revoked_at !== null,
+    personId: r.person_id,
   }));
+}
+
+/** A teammate, as access checks need them. */
+export interface Person {
+  id: string;
+  name: string;
+  role: ClientScope;
+  projects: string[];
+}
+
+interface PersonRow {
+  id: string;
+  name: string;
+  role: ClientScope;
+  projects_json: string;
+  added_at: string;
+}
+
+const toPerson = (r: PersonRow): Person => ({ id: r.id, name: r.name, role: r.role, projects: JSON.parse(r.projects_json) as string[] });
+
+export function getPerson(db: Db, id: string): Person | null {
+  const row = db.prepare('SELECT * FROM people WHERE id = ?').get(id) as PersonRow | undefined;
+  return row ? toPerson(row) : null;
+}
+
+export function listPeople(db: Db, now: string): PersonSummary[] {
+  const rows = db.prepare('SELECT * FROM people ORDER BY added_at, id').all() as PersonRow[];
+  return rows.map((r) => {
+    const invite = db.prepare('SELECT MAX(expires_at) AS at FROM pairing_codes WHERE person_id = ? AND used_at IS NULL AND expires_at > ? AND failed_attempts < ?').get(r.id, now, MAX_PAIRING_FAILURES) as { at: string | null };
+    const devices = db.prepare('SELECT COUNT(*) AS n, MAX(last_seen_at) AS seen FROM clients WHERE person_id = ?').get(r.id) as { n: number; seen: string | null };
+    return { ...toPerson(r), addedAt: r.added_at, inviteExpiresAt: invite.at, joined: devices.n > 0, lastSeenAt: devices.seen };
+  });
+}
+
+/** Live devices of one person. */
+export function personClients(db: Db, personId: string): string[] {
+  return (db.prepare('SELECT id FROM clients WHERE person_id = ? AND revoked_at IS NULL').all(personId) as { id: string }[]).map((r) => r.id);
 }
 
 /** A code that can still be used at `now`: not used, not expired, not voided by wrong guesses. */
@@ -381,7 +462,7 @@ export function findUsableCode(db: Db, codeHash: string, now: string): PairingCo
   return (
     (db
       .prepare(
-        `SELECT id, scope FROM pairing_codes
+        `SELECT id, scope, person_id FROM pairing_codes
          WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? AND failed_attempts < ?`,
       )
       .get(codeHash, now, MAX_PAIRING_FAILURES) as PairingCodeRow | undefined) ?? null
