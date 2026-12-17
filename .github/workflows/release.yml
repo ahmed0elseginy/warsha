@@ -13,7 +13,26 @@ permissions:
   contents: write
 
 jobs:
+  # The draft is made once, before the installers. Three jobs that each found no release made
+  # three drafts in 0.1.2, each with part of the files.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the draft release, unless there is one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          found=$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id")
+          if [ -z "$found" ]; then
+            gh release create "$GITHUB_REF_NAME" --draft --title "${GITHUB_REF_NAME#v}" --notes "" --verify-tag
+          fi
+
   installers:
+    needs: draft
+    # On a manual run there is no draft, and the installers are built all the same.
+    if: ${{ !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:

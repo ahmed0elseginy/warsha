@@ -413,7 +413,19 @@ async function smoke(dir: string): Promise<void> {
   mkdirSync(dir, { recursive: true });
   const report: Record<string, unknown> = { version: app.getVersion(), platform: process.platform, state: state.kind };
   const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const picture = async (win: BrowserWindow, name: string) => writeFileSync(join(dir, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+  // A screenshot under a virtual display can fail once (UnknownVizError) while the app is fine,
+  // as it did for 0.1.2 on Linux; it is tried again before the check fails.
+  const picture = async (win: BrowserWindow, name: string) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        writeFileSync(join(dir, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+        return;
+      } catch (error) {
+        if (attempt >= 3) throw error;
+        await settle(1000);
+      }
+    }
+  };
   const rendered = async (win: BrowserWindow, selector: string) => {
     for (let i = 0; i < 100; i += 1) {
       if ((await win.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(selector)}) !== null`, true)) as boolean) return true;
