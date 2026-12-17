@@ -39,5 +39,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Gradle's downloads are kept between runs; Maven Central turns away runners that
+          # fetch everything each time (HTTP 429).
+          cache: gradle
+          cache-dependency-path: |
+            packages/android/**/*.gradle.kts
+            packages/android/gradle/wrapper/gradle-wrapper.properties
       - run: npm ci
       - run: npm run apk:debug -w @warsha/android
