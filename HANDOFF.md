@@ -36,6 +36,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-14 | Mobile app: Android first, the iPhone waits for a paid Apple account. The APK is given out on GitHub Releases, signed with a key the owner makes; no Play Store for now. Notices while the app is closed come through UnifiedPush, with no Google service. The five app screens were approved from their mock-ups | Owner |
 | 2026-12-14 | The Android app opens the web app from the computer, as the desktop app does, instead of carrying its own copy | Owner left the choice to the designer |
 | 2026-12-17 | Slack is taken out of the plan: the owner does not use it. Stage 11 is done with three pieces | Owner |
+| 2026-12-17 | Stage 14 starts, in pieces. First: more engines, project backup with the command line, and mock-ups for the files view and the skills and tools catalog. Voice, more languages, teams, the session timeline, team templates and running on a server stay in the plan for later | Owner |
 
 ## 3. Rules the owner set
 
@@ -776,3 +777,49 @@ under a folder with braces in its name, which these callers do not pass.
 - Updating from 0.1.0 to 0.1.1 by itself has not been watched happen.
 - The Mac files were built from `0bbab24`, not from the tag's commit.
 - No `.rpm`: on Fedora the AppImage needs FUSE 2.
+
+## 20. Stage 14, pieces 1 and 2 (2026-12-17): OpenCode, backup and the command line
+
+The owner said to build what remains, and chose the first pieces of stage 14: more engines,
+backup with the command line, and mock-ups for Files and for Skills and tools. Slack was
+taken out of the plan the same day.
+
+| Part | What it does | Where |
+|---|---|---|
+| OpenCode | A third engine. `opencode run --format json`, the prompt on stdin, `--session` to continue a thread, tokens and cost added up over every step. The node's rules go in `OPENCODE_CONFIG_CONTENT`, so the person's own `opencode.json` is never edited, and the system prompt goes in as an instructions file. On Linux each agent gets its own OpenCode folders (data, settings, cache, state) with only the person's sign-in (`auth.json`) linked in, as with Claude Code; it can be confined by the node's sandbox | `node/src/engines/opencode.ts` |
+| Modes | `opencode run` cannot ask a person, so the modes take tools away. Every mode but Full access refuses everything (`"*": "deny"`) and names what it allows: Supervised reads, Accept edits also edits, Auto also runs commands and fetches. The node's tools are named one by one | same |
+| Kept out of the agent's reach | OpenCode reads no project config (`OPENCODE_DISABLE_PROJECT_CONFIG`): an `opencode.json` or `.opencode` folder in the task's copy overrode the node's rules in a test, and the agent can write there. The agent's OpenCode settings folder is emptied before every turn | same |
+| Backup | `warsha backup <project> [file]` writes the project's event log (agents, tasks, threads, notes, triggers) to one SQLite file, with SQLite's own backup, so it works while the node runs | `node/src/backup.ts` |
+| Restore | `warsha restore <file> --path <folder>` with the node stopped. The project keeps its id and is given to this node's owner, so a backup from another computer works. Nothing in the file is trusted about this machine: the id must have the node's own form, queued work and receipts are dropped, a log with triggers, views or another project's events is refused, and every task copy is pointed at this node's own folder | same |
+| Command line | `agents`, `tasks`, `task new`, `send`, `backup`, `restore`, and `--json` on the listing commands, for scripts. A project or an agent may be named by id or name | `node/src/cli.ts` |
+| Tests | OpenCode's lines as version 1.18.32 printed them, its modes and command line; backup while running, restore on a node with another owner, refusals and crafted files; the new commands against the built node | `node/test/engines.test.ts`, `backup.test.ts`, `smoke.test.ts` |
+
+Tried on this computer with OpenCode 1.18.32 and its free models: two turns through the
+adapter (a file written with the shell, then the thread continued and remembered it), a turn
+inside the node's sandbox (the person's `~/.ssh` and OpenCode folder were empty, writing to
+the home folder failed), and a turn in Supervised with an `opencode.json`, a `.opencode` folder
+and a planted settings file all allowing everything: only the read tools were offered. A first
+run wrote its file in the repository root, because OpenCode takes its folder from `PWD`; the
+adapter now passes `--dir` and `PWD`.
+
+**Mock-ups waiting for the owner** (`design/screens.html`): Files (the project on main or a
+task's copy, read only, changed lines marked, hidden files listed but never opened), Skills
+and tools (skills and tool servers in one list, every agent off at first), and Add a tool
+server (a command run inside the agent's sandbox, or a remote address with a sealed key;
+tested before it is kept). Files adds a sidebar entry to every screen. None of them is built.
+
+**Limits, said plainly**
+
+- OpenCode has not been run with the node's own tools (the `warsha` MCP server). Their names
+  in the rules (`warsha_<tool>`) follow how OpenCode names a server's tools, which was not
+  seen on this machine.
+- OpenCode keys set in environment variables (such as `OPENAI_API_KEY`) are removed inside
+  the sandbox, as every key-like variable is. Keys saved with `opencode auth login` work.
+- On Linux an agent's OpenCode gets its own settings folder through `XDG_CONFIG_HOME`, and so
+  does every command it runs: Git reads `~/.gitconfig`, but not `~/.config/git/config`.
+- A backup holds the event log only. The code is in the project's folder and Git, and the
+  engines' own session files and the tasks' copies are not in it. After a restore on another
+  computer, a task that was under way has no copy there yet, and its agent's next turn starts
+  a new engine session.
+- A restore needs the node stopped, and a project is restored only once on a node.
+

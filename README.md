@@ -47,7 +47,7 @@ unanswered. Warsha puts them in one workshop:
 
 | | |
 |---|---|
-| **Real engines** | Claude Code and Codex, each agent with its own home and threads that survive restarts. A Demo engine lets you try everything without an AI account |
+| **Real engines** | Claude Code, Codex and OpenCode, each agent with its own home and threads that survive restarts. A Demo engine lets you try everything without an AI account |
 | **A production line** | Planning → Build → Test → Docs → Review → Shipped. The lead hands out work, agents message each other, and you approve before anything ships |
 | **Review with the diff** | Read the change per turn or against the base branch, then merge, mark as shipped or open a pull request |
 | **Questions and approvals** | Agents ask you when they need a decision, and every risky call waits in one place |
@@ -84,7 +84,7 @@ Get Warsha for your system from the [latest release](https://github.com/ahmed0el
 
 Open it, and Warsha starts, pairs its own window and keeps running in the tray. The first-run
 steps ask for a project folder, an engine and a crew. Pick **Demo** to try it without an AI
-account. You need Git, and the engines you want to use (Claude Code or Codex), installed on
+account. You need Git, and the engines you want to use (Claude Code, Codex or OpenCode), installed on
 the computer.
 
 **The first time you open it.** These builds are not signed yet, since signing needs paid Apple and
@@ -154,7 +154,7 @@ signed releases.
 flowchart LR
   subgraph computer["Your computer"]
     node["Warsha node<br/><sub>events in SQLite · Git worktrees · guard rails</sub>"]
-    engines["Claude Code · Codex · Demo"]
+    engines["Claude Code · Codex · OpenCode · Demo"]
     node <--> engines
   end
   web["Web app"] <-->|"WebSocket, signed"| node
@@ -183,7 +183,7 @@ and is tested on Linux, macOS and Windows.
 | 11 | Triggers and integrations | Done |
 | 12 | Desktop app, installers and updates | Done, unsigned for now |
 | 13 | Mobile app | Android released in 0.1.1. iPhone waits |
-| 14 | Extras: files view, skills, more engines, voice, teams | Planned |
+| 14 | Extras: more engines, backup and the command line, files view, skills, voice, teams | In progress: OpenCode, backup and the command line are built; Files and Skills wait for their mock-ups to be approved |
 
 [HANDOFF.md](HANDOFF.md) records every decision and lists what each stage does and its limits.
 [docs/16-rebuild-plan.md](docs/16-rebuild-plan.md) is the full plan.
