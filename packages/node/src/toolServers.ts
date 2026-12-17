@@ -55,34 +55,52 @@ export function splitCommand(line: string): { argv: string[] } | { problem: stri
 }
 
 const MASK = '•••';
-/** Names of flags and variables whose value is a secret. */
-const SECRET_FLAG = /(pass(word|wd)?|secret|token|api[-_]?key|access[-_]?key|auth|credential|private[-_]?key|key)$/i;
+/** Flags that take no value, so the word after them is the server's name. */
+const BARE_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--silent', '--stdio', '-p', '--package']);
 
 /**
- * The command as devices may see it: passwords in addresses (`postgres://user:pw@host`),
- * the values of secret-looking flags (`--token x`, `--api-key=x`) and variables
- * (`API_KEY=x`), and secret-looking query values masked. The real command is sealed.
+ * The command as devices may see it. Looking for the shapes of a secret always misses some, so
+ * the rule is the other way round: only the program, its flags without a value, and the name of
+ * the server package or script right after them are shown; every other argument, and the value
+ * of any `--flag=value`, is masked. The real command is sealed.
  */
 export function maskCommand(argv: string[]): { shown: string[]; secrets: string[] } {
   const secrets: string[] = [];
   const hide = (value: string): string => {
-    if (value.length >= 3) secrets.push(value);
+    if (value.length >= 4) secrets.push(value);
     return MASK;
   };
+  let named = false;
   const shown = argv.map((arg, index) => {
+    if (index === 0) return /^[A-Za-z0-9@._/+-]+$/.test(arg) ? arg : hide(arg);
+    const flag = /^(--?[A-Za-z][\w-]*)(=(.*))?$/.exec(arg);
+    if (flag) return flag[2] === undefined ? arg : `${flag[1] ?? ''}=${hide(flag[3] ?? '')}`;
     const previous = argv[index - 1] ?? '';
-    if (index > 0 && /^--?[A-Za-z][\w-]*$/.test(previous) && SECRET_FLAG.test(previous.replace(/^-+/, '')) && !arg.startsWith('-')) return hide(arg);
-    let out = arg.replace(/^(--?[A-Za-z][\w-]*=|[A-Za-z_][A-Za-z0-9_]*=)(.+)$/, (whole, name: string, value: string) => (SECRET_FLAG.test(name.replace(/^-+|=$/g, '')) ? `${name}${hide(value)}` : whole));
-    out = out.replace(/([a-z][a-z0-9+.-]*:\/\/[^/\s:@]*):([^@\s/]+)@/gi, (_, before: string, password: string) => `${before}:${hide(password)}@`);
-    out = out.replace(/([?&][^=&\s]+)=([^&\s]+)/g, (whole, name: string, value: string) => (SECRET_FLAG.test(name.slice(1)) ? `${name}=${hide(value)}` : whole));
-    return out;
+    const afterProgram = index === 1 || (/^--?[A-Za-z]/.test(previous) && BARE_FLAGS.has(previous));
+    if (!named && afterProgram && /^[@A-Za-z0-9._/-]{1,120}$/.test(arg)) {
+      named = true;
+      return arg;
+    }
+    return hide(arg);
   });
   return { shown, secrets };
 }
 
-/** Removes the given secrets from text a server printed. */
+/** Removes the given secrets, as written and as a URL would carry them, from text a server printed. */
 export function withoutSecrets(text: string, secrets: string[]): string {
-  return secrets.reduce((out, secret) => out.replaceAll(secret, MASK), text);
+  const forms = new Set<string>();
+  for (const secret of secrets) {
+    forms.add(secret);
+    forms.add(encodeURIComponent(secret));
+    try {
+      forms.add(decodeURIComponent(secret));
+    } catch {
+      // Not encoded.
+    }
+    // Each part of an address, such as its password, on its own too.
+    for (const part of secret.split(/[:@/?&=]+/)) if (part.length >= 6) forms.add(part);
+  }
+  return [...forms].filter((f) => f.length >= 4).sort((a, b) => b.length - a.length).reduce((out, form) => out.replaceAll(form, MASK), text);
 }
 
 /** The command as one line again, quoted where needed, for showing it. */
