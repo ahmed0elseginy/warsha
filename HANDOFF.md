@@ -83,7 +83,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   - Not done: trademark registers were not searched. That needs a search in the registers
     of the countries where Warsha will be sold, or a lawyer.
 
-**Before stage 10 of the build**
+**Still open from earlier stages**
 - The owner tries stages 8 and 9 on a real phone and a real relay (sections 10 and 11),
   approves or changes the screens that had no mock-up, and says what to change. The
   screens were approved as built on 2026-12-14; trying them on a real phone and relay is
@@ -92,7 +92,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
   Android app. The tests are the only thing run on macOS and Windows: nobody has used the
   app on either by hand. On Windows no dev servers are listed, so that test is skipped there.
 
-**Before the first Android release**
+**The Android app (released in 0.1.1)**
 - The release key was made on 2026-12-17 (fingerprint in `packages/android/signing.sha256`).
   The owner keeps a copy of `~/.warsha-release/android.jks` and of
   `packages/android/keystore.properties` somewhere safe, off this computer. Section 18 says why.
@@ -714,15 +714,62 @@ The key can sign in two places, and the owner chooses:
 while the app was closed, and tapping it opened Warsha on the page it was about. With a
 throwaway key, `npm run apk` made a signed APK that verified; it stopped with the wrong
 fingerprint and with no key. With the real key (2026-12-17) it made `Warsha-0.1.0.apk`, signed
-with the fingerprint in `signing.sha256`.
+with the fingerprint in `signing.sha256`. CI builds the app on every push, and release 0.1.1
+carries `Warsha-0.1.1.apk`, signed on the owner's computer (section 19).
 
 **Limits, said plainly**
 
-- No Android release is published yet. The first one goes with the next `v*` tag.
 - Not tried on a real phone, where the camera, the Wi-Fi and a real distributor matter.
 - No update notice inside the app: a new version is seen on the releases page. No Play Store
   and no F-Droid.
 - The phone needs a UnifiedPush distributor app for notices while Warsha is closed. Without
   one the app works and shows notices only while it is open.
-- The release and CI workflows for Android have never run.
+- The APK is signed on the owner's computer and added to the draft by hand: the release
+  workflow only builds the app, since the key is not in the repository's secrets.
 - No iPhone app.
+
+## 19. Release 0.1.1 (2026-12-17): the first one for every system
+
+Published on 2026-12-17 as the latest release: installers for Windows, macOS (Apple silicon
+and Intel) and Linux (AppImage and deb), the Android APK, and the updater's `latest*.yml`.
+0.1.0 had only the AppImage: its release workflow never started, because the repository was
+private then and GitHub refused to run the jobs over a billing problem. The repository is
+public now and Actions run.
+
+**How it was made, and what went wrong on the way**
+
+- The `v0.1.1` tag built Windows and Linux, which went on the draft. The Mac build was made
+  but its start check picked the Intel app on an Apple silicon runner and timed out, so
+  nothing was uploaded. The check now starts the build for the runner's own processor
+  (`desktop/scripts/smoke-installed.mjs`). The Mac files on the release come from a manual
+  run of the workflow on `main` at `0bbab24`, which differs from the tag only in that check;
+  they were checked against `latest-mac.yml` and uploaded by hand.
+- The APK was built and signed on the owner's computer and uploaded by hand (section 18).
+- Installed on this computer (Fedora 44) from the release page as a user would, the AppImage
+  did not start: it needs FUSE 2 (`libfuse.so.2`), which Fedora and Ubuntu 22.04 and newer no
+  longer install. The release check runs the unpacked app, so it never saw this. README and
+  the release notes say how to install it, or to start the AppImage with
+  `APPIMAGE_EXTRACT_AND_RUN=1`. Started that way it ran: the node came up and the window
+  opened.
+
+**CI on the way there.** The first CI runs failed on all three systems; the
+commits of 2026-12-17 say why. Two causes were bugs in the node on Windows: a task's worktree
+was never found when its path was written in another form, and a refused database was left
+open. Later failures came from outside the code: Windows runners slow enough that the push
+test (11 to 18 seconds there) ran past its limit, so tests get 60 seconds on Windows, and
+Maven Central turning the Android build away (HTTP 429), so Gradle's downloads are cached.
+
+**Dependencies.** tar, semver and minimatch were raised past their advisories with npm
+overrides that match only the affected versions (root `package.json`), and node-gyp to 13,
+which works with tar 8. Building from source now needs Node.js 22.22.2 or newer (24.15 or
+newer on the 24 line). One Dependabot alert stays open: glob 7, used by rimraf 2 and
+@electron/asar 3, which cannot take glob 14; its advisory needs an absolute ignore pattern
+under a folder with braces in its name, which these callers do not pass.
+
+**Limits, said plainly**
+
+- Nobody has installed the Windows or macOS builds by hand. They only passed the start check
+  on CI.
+- Updating from 0.1.0 to 0.1.1 by itself has not been watched happen.
+- The Mac files were built from `0bbab24`, not from the tag's commit.
+- No `.rpm`: on Fedora the AppImage needs FUSE 2.
