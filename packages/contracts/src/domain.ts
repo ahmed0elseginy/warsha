@@ -252,6 +252,8 @@ export const projectDomainEvents = {
   'thread.created': z.object({ threadId: Id, agentId: Id, taskId: Id.nullable() }),
   'thread.engine_ref_set': z.object({ threadId: Id, ref: z.string() }),
   'thread.item': z.object({ threadId: Id, turnId: Id, item: ThreadItem }),
+  /** A person started the conversation over: the engine forgets it, and older lines are hidden (not deleted). */
+  'thread.cleared': z.object({ threadId: Id }),
 
   'turn.started': z.object({
     turnId: Id,
@@ -379,6 +381,8 @@ export const projectDomainCommands = {
   },
   'trigger.run': { ...operate, payload: ProjectRef.extend({ triggerId: Id }), result: Empty },
   'turn.interrupt': { ...operate, payload: ProjectRef.extend({ agentId: Id }), result: Empty },
+  /** Starts an agent's conversation over. The owner's only, since every teammate shares it. */
+  'thread.clear': { ...operate, payload: ProjectRef.extend({ threadId: Id }), result: Empty },
   'question.answer': { ...answer, payload: ProjectRef.extend({ questionId: Id, answer: Body }), result: Empty },
   'permission.resolve': {
     ...answer,
@@ -459,6 +463,8 @@ export const ThreadView = z.object({
   usage: Usage,
   /** How the last turn of this thread was confined. */
   sandbox: SandboxKind,
+  /** Lines and messages up to this event are from before the conversation was started over. 0 when never. */
+  clearedSeq: z.number().int().nonnegative().default(0),
 });
 export type ThreadView = z.infer<typeof ThreadView>;
 

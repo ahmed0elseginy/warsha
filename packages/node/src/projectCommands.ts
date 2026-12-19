@@ -313,6 +313,15 @@ export const projectHandlers: ProjectHandlers = {
     return {};
   },
 
+  'thread.clear': ({ tx, actor, commandId, personId }, { threadId }) => {
+    const thread = tx.state.threads.find((t) => t.id === threadId);
+    if (!thread) throw new Rejected('thread_not_found', 'There is no such conversation.');
+    if (personId) throw new Rejected('owner_only', 'Only the owner of this computer may start a conversation over: every teammate shares it.');
+    if (thread.runningTurnId) throw new Rejected('still_going', 'The agent is working. Stop it first, then start over.');
+    tx.append('thread.cleared', { threadId }, { actor, commandId });
+    return {};
+  },
+
   'question.answer': ({ tx, actor, commandId, personId }, { questionId, answer }) => {
     const question = tx.state.questions.find((q) => q.id === questionId);
     if (!question) throw new Rejected('question_not_found', 'There is no such question.');

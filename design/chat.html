@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warsha · Chat, proposed</title>
+<link rel="stylesheet" href="system.css">
+<style>
+/* Mock-up of the Chat screen, proposed 2026-12-19. Tokens come from system.css; nothing here adds a colour. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:400 14px/22px var(--f-ui);background:var(--bg);color:var(--text)}
+button{font:inherit;color:inherit}
+.note-bar{display:flex;gap:16px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);background:var(--panel)}
+.note-bar b{color:var(--text);font-weight:500}
+.note-bar button{margin-inline-start:auto;border:1px solid var(--line);background:transparent;border-radius:var(--r-sm);padding:2px 8px;cursor:pointer}
+
+.app{display:grid;grid-template-columns:232px 280px minmax(0,1fr);height:calc(100% - 37px)}
+.side{border-inline-end:1px solid var(--line);padding:16px 12px;display:grid;align-content:start;gap:2px}
+.brand{font:600 16px/24px var(--f-mono);display:flex;gap:8px;align-items:center;padding:0 8px 16px}
+.mark{width:22px;height:22px;border-radius:5px;background:var(--accent);display:grid;place-items:center}
+.mark i{width:10px;height:4px;border-top:2px solid var(--on-accent);border-bottom:2px solid var(--on-accent)}
+.nav{display:flex;gap:10px;align-items:center;height:32px;padding:0 8px;border-radius:var(--r-sm);color:var(--text-2);font-size:13px}
+.nav.on{background:var(--inset);color:var(--text);font-weight:500;box-shadow:inset 2px 0 0 var(--accent)}
+.nav svg,.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* conversations */
+.list{border-inline-end:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.list header{display:flex;align-items:center;gap:8px;padding:16px 16px 12px;font-weight:500}
+.list header .n{font:400 12px var(--f-mono);color:var(--muted)}
+.conv{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);cursor:pointer}
+.conv:hover{background:var(--inset)}
+.conv.on{background:var(--inset)}
+.conv .t{font-weight:500;display:flex;gap:6px;align-items:center}
+.conv .s{font-size:12px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .when{font:400 11px var(--f-mono);color:var(--muted);align-self:start;margin-top:2px}
+.role{font:400 11px/16px var(--f-mono);color:var(--muted);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 5px}
+
+/* the robot face, the product's mark, as each agent's avatar */
+.bot{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;position:relative}
+.bot::before{content:"";width:16px;height:10px;border-radius:3px;background:var(--term)}
+.bot::after{content:"";position:absolute;width:10px;height:2px;top:13px;left:9px;background:linear-gradient(90deg,var(--accent) 0 3px,transparent 3px 7px,var(--accent) 7px)}
+.bot.off::after{background:linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 7px,var(--muted) 7px)}
+.bot.bad::after{background:linear-gradient(90deg,var(--s-failed) 0 3px,transparent 3px 7px,var(--s-failed) 7px)}
+.lead{background:var(--r-lead)}.backend{background:var(--r-backend)}.tests{background:var(--r-tests)}
+
+/* conversation */
+.chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
+.top{display:flex;align-items:center;gap:10px;height:56px;padding:0 24px;border-bottom:1px solid var(--line)}
+.top .name{font-weight:500}
+.top .doing{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--s-working)}
+.top .acts{margin-inline-start:auto;display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:transparent;font-size:12px;cursor:pointer;color:var(--text-2)}
+.btn:hover{background:var(--inset);color:var(--text)}
+
+.scroll{overflow:auto;min-height:0}
+.col{max-width:760px;margin:0 auto;padding:32px 24px 24px;display:grid;gap:28px}
+.day{text-align:center;font:400 11px var(--f-mono);color:var(--muted)}
+
+.me{justify-self:end;max-width:78%;background:var(--inset);border-radius:14px;padding:10px 14px;white-space:pre-wrap}
+.me small{display:block;text-align:end;font:400 11px var(--f-mono);color:var(--muted);margin-top:2px}
+.mate{display:grid;gap:4px}
+.mate .who{font-size:12px;color:var(--muted)}
+
+.reply{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
+.reply .body{display:grid;gap:12px;min-width:0}
+.reply .who{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:baseline;height:20px}
+.reply .who b{color:var(--text);font-weight:500;font-size:13px}
+.reply .who .chip{font:400 11px var(--f-mono);color:var(--accent-text);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 5px}
+
+/* tool activity, folded into one line */
+.steps{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.steps > button{width:100%;display:flex;gap:8px;align-items:center;height:36px;padding:0 12px;background:transparent;border:0;cursor:pointer;color:var(--text-2);font-size:13px;text-align:start}
+.steps > button:hover{background:var(--inset)}
+.steps .chev{margin-inline-start:auto;transition:transform var(--t-move) var(--ease)}
+.steps.open .chev{transform:rotate(90deg)}
+.steps ol{display:none;margin:0;padding:4px 12px 10px;list-style:none;border-top:1px solid var(--line);font:400 12px/20px var(--f-mono);color:var(--muted)}
+.steps.open ol{display:grid}
+.steps li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;padding:3px 0}
+.steps li b{font-weight:400;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok{color:var(--s-done)}
+
+/* the markdown the agents write */
+.md{display:grid;gap:10px;line-height:24px}
+.md p{margin:0}
+.md h3{margin:4px 0 0;font:500 16px/24px var(--f-ui)}
+.md code{font:12px/18px var(--f-mono);background:var(--inset);border-radius:4px;padding:1px 5px}
+.md ul,.md ol{margin:0;padding-inline-start:22px;display:grid;gap:2px}
+.md a{color:var(--accent-text)}
+.md table{border-collapse:collapse;font-size:13px;width:100%}
+.md .tbl{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.md th,.md td{text-align:start;padding:6px 12px;border-bottom:1px solid var(--line)}
+.md th{font-weight:500;background:var(--inset)}
+.md tr:last-child td{border-bottom:0}
+.md td.num{text-align:end;font:400 12px var(--f-mono)}
+.code{border-radius:8px;background:var(--term);border:1px solid var(--line);overflow:hidden}
+.code .bar{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 6px 0 12px;font:400 11px var(--f-mono);color:var(--muted);border-bottom:1px solid var(--line)}
+.code pre{margin:0;padding:10px 12px;font:12px/20px var(--f-mono);overflow:auto;color:var(--text-2)}
+.k{color:var(--accent-text)}
+
+.under{display:flex;gap:2px;opacity:.0;transition:opacity var(--t-move) var(--ease)}
+.reply:hover .under,.reply.focus .under{opacity:1}
+.under button{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px;border:0;background:transparent;border-radius:var(--r-sm);font-size:12px;color:var(--muted);cursor:pointer}
+.under button:hover{background:var(--inset);color:var(--text)}
+.under .meta{margin-inline-start:auto;font:400 11px var(--f-mono);color:var(--muted);align-self:center}
+
+/* an engine problem the owner can fix */
+.problem{border:1px solid var(--s-failed);background:var(--s-failed-soft);border-radius:10px;padding:14px 16px;display:grid;gap:8px;font-size:13px;line-height:20px}
+.problem .hd{display:flex;gap:8px;align-items:center;font-weight:500}
+.problem p{margin:0;color:var(--text-2)}
+.problem ol{margin:0;padding-inline-start:20px;display:grid;gap:2px;color:var(--text-2)}
+.problem code{font:12px var(--f-mono);background:var(--inset);border-radius:4px;padding:1px 5px;color:var(--text)}
+
+.working{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.working .scr{width:14px;height:9px;border-radius:2px;background:var(--term);border:1px solid var(--line-strong);position:relative;overflow:hidden}
+.working .scr::after{content:"";position:absolute;inset:3px 2px auto;height:1px;background:var(--s-working);animation:scan 1.2s var(--ease) infinite}
+@keyframes scan{0%{transform:translateX(-6px)}100%{transform:translateX(8px)}}
+@media (prefers-reduced-motion:reduce){.working .scr::after{animation:none}}
+
+/* composer */
+.dock{padding:0 24px 20px}
+.composer{max-width:760px;margin:0 auto;border:1px solid var(--line-strong);border-radius:14px;background:var(--panel);padding:12px 12px 8px 16px;display:grid;gap:8px;box-shadow:var(--shadow)}
+.composer textarea{border:0;outline:0;background:transparent;resize:none;font:inherit;color:var(--text);min-height:44px}
+.composer textarea::placeholder{color:var(--muted)}
+.composer .row{display:flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:transparent;font-size:12px;color:var(--text-2);cursor:pointer}
+.pill:hover{background:var(--inset)}
+.send{margin-inline-start:auto;width:32px;height:32px;border-radius:8px;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
+.send:active{transform:scale(.96)}
+.hint{max-width:760px;margin:6px auto 0;font-size:11px;color:var(--muted);display:flex;gap:12px}
+kbd{font:400 10px/16px var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;color:var(--text-2)}
+
+.callout{position:fixed;inset-inline-end:16px;bottom:16px;width:300px;background:var(--panel);border:1px solid var(--line-strong);border-radius:10px;padding:12px 14px;font-size:12px;line-height:18px;color:var(--text-2);box-shadow:var(--shadow-lg);display:grid;gap:6px}
+.callout b{color:var(--text);font-weight:500;font-size:13px}
+.callout ol{margin:0;padding-inline-start:18px;display:grid;gap:4px}
+</style>
+</head>
+<body>
+<div class="note-bar"><b>Chat, proposed</b><span>Mock-up for approval · the agent list on the left and the sidebar stay as they are</span><button onclick="const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'">Light / dark</button></div>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><span class="mark"><i></i></span>Warsha</div>
+    <div class="nav"><svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/></svg>Home</div>
+    <div class="nav on"><svg viewBox="0 0 16 16"><path d="M2.5 3h8v5.5H6L4 10.2V8.5H2.5z"/><path d="M12 6h1.5v5.5H12v1.7L10 11.5H7.5"/></svg>Chat</div>
+    <div class="nav"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.2"/><path d="M2 13c.5-2.3 2-3.4 4-3.4s3.5 1.1 4 3.4"/></svg>Agents</div>
+    <div class="nav"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="3.5" height="10"/><rect x="6.3" y="3" width="3.5" height="6"/><rect x="10.5" y="3" width="3.5" height="8"/></svg>Tasks</div>
+    <div class="nav"><svg viewBox="0 0 16 16"><path d="M3 13V6h10v7M2 6h12M5.5 9.5l1.8 1.8 3.2-3.5"/></svg>Review</div>
+  </nav>
+
+  <section class="list">
+    <header>Conversations <span class="n">3</span></header>
+    <div style="overflow:auto">
+      <div class="conv on"><span class="bot lead"></span><div style="min-width:0"><div class="t">Uqab <span class="role">Lead</span></div><div class="s">Working on T-14 · editing src/auth.ts</div></div><span class="when">20:51</span></div>
+      <div class="conv"><span class="bot backend off"></span><div style="min-width:0"><div class="t">Naml <span class="role">Backend</span></div><div class="s">The session table is in place</div></div><span class="when">18:28</span></div>
+      <div class="conv"><span class="bot tests bad"></span><div style="min-width:0"><div class="t">Saluqi <span class="role">Tests</span></div><div class="s">Signed out of Claude Code</div></div><span class="when">18:26</span></div>
+    </div>
+  </section>
+
+  <main class="chat">
+    <div class="top">
+      <span class="bot lead"></span>
+      <div><div class="name">Uqab</div><div class="doing"><span class="dot"></span>Working on T-14</div></div>
+      <div class="acts">
+        <button class="btn"><svg class="ic" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5V5h2.5"/></svg>Start over</button>
+        <button class="btn">Open agent</button>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <div class="col">
+        <div class="day">Today</div>
+
+        <div class="me">Add sign-in with email to the storefront. Keep it small: no social logins yet.<small>20:41</small></div>
+
+        <div class="reply">
+          <span class="bot lead"></span>
+          <div class="body">
+            <div class="who"><b>Uqab</b><span>20:42</span><span class="chip">T-14</span></div>
+            <div class="steps" onclick="this.classList.toggle('open')">
+              <button><svg class="ic" viewBox="0 0 16 16"><path d="m5 4 3 3-3 3M9 11h3"/></svg>Read 4 files, ran 2 commands, made task T-14<svg class="ic chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></button>
+              <ol>
+                <li><span class="ok">✓</span><b>Read src/routes.ts</b><span>0.2s</span></li>
+                <li><span class="ok">✓</span><b>Read src/db/schema.ts</b><span>0.1s</span></li>
+                <li><span class="ok">✓</span><b>npm test -- auth</b><span>6.4s</span></li>
+                <li><span class="ok">✓</span><b>warsha create_task "Email sign-in"</b><span>0.3s</span></li>
+              </ol>
+            </div>
+            <div class="md">
+              <p>I made <b>T-14 · Email sign-in</b> and sent it to planning. The plan, smallest first:</p>
+              <ol><li>A <code>sessions</code> table and a signed cookie</li><li>The sign-in form, with a one-time link by email</li><li>Tests for an expired and a reused link</li></ol>
+              <h3>What changes</h3>
+              <div class="tbl"><table><thead><tr><th>File</th><th>Change</th><th style="text-align:end">Lines</th></tr></thead>
+                <tbody><tr><td><code>src/db/schema.ts</code></td><td>new table</td><td class="num">+24</td></tr><tr><td><code>src/auth.ts</code></td><td>new</td><td class="num">+88</td></tr><tr><td><code>src/routes.ts</code></td><td>two routes</td><td class="num">+11</td></tr></tbody></table></div>
+              <div class="code"><div class="bar"><span>ts</span><button class="btn" style="height:22px;border:0">Copy</button></div><pre><span class="k">export async function</span> signIn(email: string) {
+  <span class="k">const</span> token = await links.create(email, { minutes: 15 });
+  await mail.send(email, linkFor(token));
+}</pre></div>
+              <p>Nothing is merged until you approve it at review.</p>
+            </div>
+            <div class="under">
+              <button><svg class="ic" viewBox="0 0 16 16"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5A.5.5 0 0 1 3.5 3H10"/></svg>Copy</button>
+              <button><svg class="ic" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5V5h2.5"/></svg>Ask again</button>
+              <span class="meta">12,480 tokens · 41s</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mate"><span class="who">Mona · 20:47</span><div class="me" style="justify-self:start;background:transparent;border:1px solid var(--line)">Can the link last 30 minutes? Our users read mail on desktop later.</div></div>
+
+        <div class="reply focus">
+          <span class="bot lead"></span>
+          <div class="body">
+            <div class="who"><b>Uqab</b><span>20:49</span></div>
+            <div class="md"><p>Yes. I told Naml to make it 30 minutes in T-14; it is a one-line change in <code>src/auth.ts</code>.</p></div>
+            <div class="under">
+              <button><svg class="ic" viewBox="0 0 16 16"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5A.5.5 0 0 1 3.5 3H10"/></svg>Copy</button>
+              <button><svg class="ic" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5V5h2.5"/></svg>Ask again</button>
+              <span class="meta">3,102 tokens · 9s</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="me">And make sure the tests cover a reused link.<small>20:51</small></div>
+
+        <div class="reply">
+          <span class="bot lead"></span>
+          <div class="body">
+            <div class="who"><b>Uqab</b></div>
+            <div class="working"><span class="scr"></span>Working · editing src/auth.ts · 12s</div>
+          </div>
+        </div>
+
+        <div class="problem">
+          <div class="hd"><svg class="ic" viewBox="0 0 16 16"><circle cx="5" cy="8" r="2.5"/><path d="M7.5 8H14M11.5 8v2.5M13.5 8v2"/></svg>Shown instead when a turn fails: signed out of Claude Code</div>
+          <p>Claude Code on this computer is signed out, so the agent cannot work. Sign in once and every agent can work again.</p>
+          <ol><li>Open a terminal on this computer (PowerShell on Windows)</li><li>Run <code>claude</code> and inside it type <code>/login</code></li><li>Finish signing in, in the browser that opens</li></ol>
+          <div><button class="btn" style="background:var(--text);color:var(--bg);border-color:var(--text)">Send again</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="composer">
+        <textarea rows="2" placeholder="Message Uqab"></textarea>
+        <div class="row">
+          <button class="pill"><svg class="ic" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></svg>Add a file</button>
+          <button class="pill"><svg class="ic" viewBox="0 0 16 16"><rect x="2" y="3" width="3.5" height="10"/><rect x="6.3" y="3" width="3.5" height="6"/></svg>About T-14</button>
+          <button class="send" aria-label="Send"><svg class="ic" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
+        </div>
+      </div>
+      <div class="hint"><span><kbd>Enter</kbd> send</span><span><kbd>Shift</kbd> <kbd>Enter</kbd> new line</span><span style="margin-inline-start:auto">Everyone on this project sees this conversation</span></div>
+    </div>
+  </main>
+</div>
+
+<div class="callout" onclick="this.remove()" title="Click to hide">
+  <b>What changes from today <span style="float:right;font-weight:400;color:var(--muted)">click to hide</span></b>
+  <ol>
+    <li>Replies are prose in one reading column, not bubbles; your messages sit right in a soft block</li>
+    <li>Tool calls fold into one line per reply, open on click</li>
+    <li>Copy and Ask again under each reply, with tokens and time</li>
+    <li>A larger composer with a send button that is the one accent. "Add a file" and "About T-14" are new features: the node does not take files yet</li>
+    <li>Live "Working" line while the agent runs; fix-it card when it fails</li>
+    <li>Start over in the header; the list shows time and status per agent</li>
+  </ol>
+</div>
+</body>
+</html>

@@ -32,6 +32,8 @@ const ICONS = {
   file: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>',
   folder: '<path d="M2 4h4l1.5 1.5H14V13H2z"/>',
   lock: '<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5v-7a1 1 0 0 1 1-1h6.5"/>',
+  retry: '<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5V5h2.5"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -43,6 +43,12 @@ const en = {
   showLogs: 'Show log files',
   anotherPort: 'Use another port',
   tryAgain: 'Try again',
+  resetTitle: 'Reset all Warsha data on this computer?',
+  resetDetail: (dir: string) =>
+    `This removes every project's history, the agents, paired phones and browsers, and the task folders in ${dir}. Work an agent has not merged is lost. Your project folders are not touched. This cannot be undone.`,
+  resetConfirm: 'Remove everything',
+  resetCancel: 'Cancel',
+  resetAttached: 'This window uses a Warsha started some other way. Stop that one first, then reset from here.',
 };
 
 const ar: typeof en = {
@@ -80,6 +86,12 @@ const ar: typeof en = {
   showLogs: 'اعرض ملفات السجل',
   anotherPort: 'استخدم منفذًا آخر',
   tryAgain: 'حاول من جديد',
+  resetTitle: 'أتمسح كل بيانات ورشة على هذا الحاسوب؟',
+  resetDetail: (dir) =>
+    `يزيل هذا سجل كل مشروع، والوكلاء، والهواتف والمتصفحات المرتبطة، ومجلدات المهام في ${dir}. يضيع العمل الذي لم يُدمج بعد. لا تُمس مجلدات مشاريعك. لا يمكن التراجع عن هذا.`,
+  resetConfirm: 'امسح كل شيء',
+  resetCancel: 'إلغاء',
+  resetAttached: 'هذه النافذة تستخدم ورشة بدأت بطريقة أخرى. أوقفها أولًا، ثم امسح من هنا.',
 };
 
 export type Strings = typeof en;

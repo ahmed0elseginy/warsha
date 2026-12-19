@@ -5,7 +5,7 @@
  * use it as the fake CLI, and the "Demo" engine in the interface runs it so the workshop
  * can be tried without spending tokens.
  *
- * Directives in the prompt change what it does: [demo:fail], [demo:hang], [demo:ask],
+ * Directives in the prompt change what it does: [demo:fail], [demo:signout], [demo:markdown], [demo:hang], [demo:ask],
  * [demo:sendback:<stage>], [demo:message:<agent>], [demo:noreport]. Ending one with
  * @<stage>, as in [demo:ask@planning], limits it to the agent at that stage. [demo:ask] and
  * [demo:sendback] act only on an agent's first turn in a thread, so they cannot loop.
@@ -76,6 +76,29 @@ async function main(): Promise<void> {
   if (has('fail')) {
     say('Starting, but this will not end well.');
     emit({ type: 'result', outcome: 'failed', error: 'The demo engine was told to fail.', usage });
+    return;
+  }
+  if (has('signout')) {
+    // What Claude Code reports when its sign-in has run out, to try the workshop's fix-it card.
+    const text = 'Login expired · Run /login to sign in again';
+    emit({ type: 'item', item: { kind: 'notice', text } });
+    emit({ type: 'result', outcome: 'failed', error: text, usage: null });
+    return;
+  }
+  if (has('markdown')) {
+    // A reply that uses the Markdown agents write, to see how the app shows it.
+    say(
+      [
+        '## Plan for the login page',
+        'Three steps, **smallest first**. See [the guide](https://example.com/guide) and `src/auth.ts`.',
+        '1. Add the form\n2. Check the input\n   - email\n   - password\n3. Send it',
+        '> Nothing is stored until the owner approves.',
+        '| File | Change |\n|---|:-:|\n| `login.tsx` | new |\n| `auth.ts` | ~~old~~ edited |',
+        '- [x] read the issue\n- [ ] write the tests',
+        '```ts\nexport function check(email: string): boolean {\n  return email.includes("@");\n}\n```',
+      ].join('\n\n'),
+    );
+    emit({ type: 'result', outcome: 'completed', error: null, usage });
     return;
   }
   if (has('hang')) {

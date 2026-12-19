@@ -64,6 +64,34 @@ describe('one agent, one engine (stage 2)', () => {
     expect(agent(w, 'Naml').status).toBe('idle');
   });
 
+  it('starts a conversation over: the engine forgets it and older lines are hidden, not deleted', async () => {
+    const w = await openWorkshop();
+    const agentId = w.addAgent('Naml', 'backend', 'build');
+    w.run({ type: 'message.send', payload: { projectId: w.projectId, agentId, body: 'First' } });
+    await w.settled();
+    const thread = w.state().threads[0];
+    expect(thread?.engineRef).not.toBeNull();
+
+    w.run({ type: 'thread.clear', payload: { projectId: w.projectId, threadId: thread?.id ?? '' } });
+    const cleared = w.state().threads[0];
+    expect(cleared).toMatchObject({ engineRef: null, lastError: null });
+    expect(cleared?.clearedSeq).toBeGreaterThan(0);
+    expect(w.runtime.threadItems(thread?.id ?? '', 50).items.length).toBeGreaterThan(0);
+    expect(w.refuse({ type: 'thread.clear', payload: { projectId: w.projectId, threadId: 'nope' } })).toBe('thread_not_found');
+  });
+
+  it('starting over clears the failure that conversation ended in', async () => {
+    const w = await openWorkshop();
+    const agentId = w.addAgent('Naml', 'backend', 'build');
+    w.run({ type: 'message.send', payload: { projectId: w.projectId, agentId, body: '[demo:signout]' } });
+    await w.settled();
+    expect(agent(w, 'Naml')).toMatchObject({ status: 'failed', statusReason: 'Login expired · Run /login to sign in again' });
+    expect(w.runtime.threadItems(w.state().threads[0]?.id ?? '', 5).items.map((i) => i.item.kind)).toEqual(['notice']);
+
+    w.run({ type: 'thread.clear', payload: { projectId: w.projectId, threadId: w.state().threads[0]?.id ?? '' } });
+    expect(agent(w, 'Naml')).toMatchObject({ status: 'idle', statusReason: null });
+  });
+
   it('says so when the engine is not installed, instead of waiting forever', async () => {
     const w = await openWorkshop();
     expect(w.refuse({ type: 'agent.add', payload: { projectId: w.projectId, agent: { name: 'X', role: 'general', engine: 'nope', stageKey: null } } })).toBe('unknown_engine');

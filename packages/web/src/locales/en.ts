@@ -38,6 +38,8 @@ export const en = {
   },
   chat: {
     conversations: 'Conversations', placeholder: 'Message {{name}}', send: 'Send', open_agent: 'Open agent', workshop: 'Workshop',
+    today: 'Today', working: 'Working', ask_again: 'Ask again', key_send: 'send', key_line: 'new line', shared: 'Everyone on this project sees this conversation',
+    steps_read: 'Read {{n}}', steps_run: 'Commands {{n}}', steps_edit: 'Edits {{n}}', steps_tool: 'Tools {{n}}', steps_failed: 'One failed',
     empty: 'Nothing said to {{name}} yet', empty_lead: 'Describe what you want built. The lead turns it into a task for the line.', empty_note: 'Write to it here. Work on tasks shows on the agent’s own page.',
   },
   agents: {
@@ -48,6 +50,18 @@ export const en = {
     general: 'General', no_items: 'Nothing has run in this thread yet', running: 'Running', ok: 'done', failed: 'failed', stop: 'Stop', edit: 'Edit', remove: 'Remove',
     remove_title: 'Remove {{name}}?', remove_note: 'Its threads stay in the record. Tasks it holds go back to waiting for an agent.', gone: 'This agent is no longer in the project',
     checkpoints: 'Checkpoints', checkpoint: 'Turn {{n}}', restore: 'Restore', restore_confirm: 'Put the task’s folder back to this checkpoint? Files changed since are replaced.',
+    clear: 'Start over', clear_title: 'Start the conversation with {{name}} over?', clear_note: '{{name}} forgets what was said here, and older lines are hidden from this view. They stay in the project’s record. Work on tasks is not touched.',
+    cleared: 'Started over. Older lines are in the project’s record.',
+  },
+  md: { code: 'Code', copy: 'Copy', copied: 'Copied' },
+  problem: {
+    signin_title: 'Signed out of {{engine}}', signin_note: '{{engine}} on this computer is signed out, so the agent cannot work. Sign in once and every agent can work again.',
+    signin_step1: 'Open a terminal on this computer (PowerShell on Windows).', signin_step2: 'Run', signin_step2_claude: 'and inside it type', signin_step3: 'Finish signing in, in the browser that opens. Then come back and press Send again.',
+    limit_title: 'Usage limit reached', limit_note: 'The account behind {{engine}} has reached a limit. Wait until it resets, or change the plan or key, then send again.',
+    busy_title: 'The service is busy', busy_note: 'The AI service is overloaded right now. Nothing is wrong on this computer: try again in a minute.',
+    network_title: 'No connection', network_note: 'This computer could not reach the AI service. Check the internet connection, a VPN or a proxy, then send again.',
+    missing_title: 'Engine not found', missing_note: '{{engine}} is not installed on this computer, or is not on its PATH. Install it, restart Warsha, then send again.',
+    details: 'What the engine said', again: 'Send again',
   },
   form: {
     role: 'Role', name: 'Name', engine: 'Engine', model: 'Model', model_default: 'Engine default', station: 'Station', no_station: 'None', permission: 'How much it may do without asking', permission_short: 'Permission',
@@ -372,6 +386,9 @@ export const en = {
     port: 'Port', port_note: 'Browsers on this computer connect here. Changing it restarts Warsha and stops working agents', port_other: 'Set by the Warsha already running on this computer',
     port_confirm: 'Move Warsha to port {{port}}? It restarts, and agents that are working stop; each task keeps its last checkpoint.', use: 'Use',
     logs: 'Log files', logs_note: 'Kept for 14 days', show: 'Show',
+    cache: 'Cached screens', cache_note: 'Clears what the window keeps of older versions and reloads it. Your projects and pairing stay', cache_clear: 'Clear and reload',
+    reset: 'Reset Warsha', reset_note: 'Removes all projects’ history, agents, paired devices and task folders on this computer, and starts fresh. Your project folders are not touched',
+    reset_other: 'Set by the Warsha already running on this computer', reset_button: 'Reset…',
   },
   updates: {
     title: 'Updates', note: 'From the Warsha releases on GitHub. Checked once a day and when you ask.',

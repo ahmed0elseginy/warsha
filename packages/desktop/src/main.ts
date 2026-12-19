@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { createWarshaStore, NodeClient, nodeUrl, type WarshaStore } from '@warsha/client-runtime';
 import { defaultDataDir, DEFAULT_PORT, readLocalIdentity, setConfigPort } from '@warsha/node/local';
 import { configuredPort, findRunningNode, freePort, NodeProcess, type NodeLaunch } from './nodeProcess.js';
@@ -346,7 +346,57 @@ async function restartOnPort(port: number): Promise<void> {
   await startNode();
 }
 
+/**
+ * Drops what the window keeps besides its pairing: the HTTP cache, the service worker and its
+ * caches. A screen from an older version can then never be shown again.
+ */
+async function clearWebCache(): Promise<void> {
+  await session.defaultSession.clearCache();
+  await session.defaultSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage', 'shadercache'] });
+}
+
+/**
+ * Removes everything Warsha keeps on this computer and starts it fresh: projects' history, agents,
+ * paired devices, keys and task folders. The project folders themselves are not touched.
+ */
+async function resetData(event: IpcMainInvokeEvent): Promise<boolean> {
+  if (state.kind === 'ready' && !state.own) throw new Error(t.resetAttached);
+  const parent = BrowserWindow.fromWebContents(event.sender);
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning',
+    title: t.resetTitle,
+    message: t.resetTitle,
+    detail: t.resetDetail(dataDir),
+    buttons: [t.resetConfirm, t.resetCancel],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  };
+  const answer = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+  if (answer.response !== 0) return false;
+  logs.write(`resetting: removing ${dataDir}`);
+  warsha?.dispose();
+  client?.close();
+  warsha = null;
+  client = null;
+  await node.stop();
+  // Windows can hold a file for a moment after the node exits.
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  // The window's pairing belonged to the old data, so its storage goes too.
+  await session.defaultSession.clearStorageData();
+  await clearWebCache();
+  if (window) await window.loadURL('about:blank');
+  await startNode();
+  return true;
+}
+
 function registerCalls(): void {
+  handle('clearCache', 'any', async () => {
+    await clearWebCache();
+    logs.write('cleared the window cache');
+    window?.webContents.reloadIgnoringCache();
+  });
+  handle('resetData', 'any', (event) => resetData(event));
   handle('computer', 'any', () => computer());
   handle('setOpenAtLogin', 'any', (_event, on) => {
     settings = { ...settings, openAtLogin: on === true };
@@ -506,6 +556,8 @@ if (!app.requestSingleInstanceLock()) {
     logs.write(`Warsha desktop ${app.getVersion()} starting; data folder ${dataDir}`);
     settings = loadSettings(app.getPath('userData'));
     if (settings.installed?.version !== app.getVersion()) {
+      // A new version: screens cached by the one before must not be shown.
+      await clearWebCache().catch((error: unknown) => logs.write(`could not clear the cache: ${String(error)}`));
       settings = { ...settings, installed: { version: app.getVersion(), since: new Date().toISOString() } };
       saveSettings(app.getPath('userData'), settings);
     }

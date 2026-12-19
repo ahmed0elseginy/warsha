@@ -34,3 +34,15 @@ export function usageText(usage: Usage): string {
   const total = usage.inputTokens + usage.outputTokens;
   return total > 0 ? tokens(total) : '';
 }
+
+/** The one thing a tool call was about: the command, the file, the question. */
+export function toolSummary(_tool: string, input: string): string {
+  try {
+    const parsed = JSON.parse(input) as Record<string, unknown>;
+    const main = parsed.command ?? parsed.file_path ?? parsed.file ?? parsed.path ?? parsed.question ?? parsed.pattern ?? parsed.url ?? parsed.title ?? parsed.outcome;
+    if (typeof main === 'string') return main;
+  } catch {
+    // Not JSON: the input is shown as the engine gave it.
+  }
+  return input.length > 200 ? `${input.slice(0, 200)}…` : input;
+}

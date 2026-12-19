@@ -31,6 +31,10 @@ export interface WarshaDesktop {
   setOpenAtLogin(on: boolean): Promise<Computer>;
   setPort(port: number): Promise<void>;
   showLogs(): Promise<string>;
+  /** Drops cached screens (not the pairing or any data) and reloads the window. */
+  clearCache(): Promise<void>;
+  /** Asks in a system dialog, then removes all of Warsha's data here and starts fresh. False when cancelled. */
+  resetData(): Promise<boolean>;
   /** The system's folder dialog; null when the owner cancels it. */
   chooseFolder(): Promise<string | null>;
   updates(): Promise<Updates>;

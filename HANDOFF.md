@@ -38,6 +38,8 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-17 | Slack is taken out of the plan: the owner does not use it. Stage 11 is done with three pieces | Owner |
 | 2026-12-17 | Stage 14 starts, in pieces. First: more engines, project backup with the command line, and mock-ups for the files view and the skills and tools catalog. Voice, more languages, teams, the session timeline, team templates and running on a server stay in the plan for later | Owner |
 | 2026-12-17 | The stage 14 mock-ups (Files, Skills and tools, Add a tool server) are approved. Files is built first | Owner |
+| 2026-12-19 | Engine errors the owner can fix (signed out, a limit, no connection) show a card with the steps; Start over, Clear cached screens and Reset Warsha are added; agents' Markdown is rendered in full | Owner asked after trying Warsha on Windows |
+| 2026-12-19 | The Chat screen in the style of Claude's desktop app (`design/chat.html`) is approved and built: one reading column, tool calls folded per reply, Copy and Ask again, a larger message box. Adding a file to a message waits: the node does not take files yet | Owner |
 
 ## 3. Rules the owner set
 

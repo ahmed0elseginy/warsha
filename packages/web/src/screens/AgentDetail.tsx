@@ -4,32 +4,23 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Markdown } from '../markdown.js';
 import { confinement, doingNow, stageName, tokensToday, usageOf } from '../derive.js';
-import { timeOf, usageText } from '../format.js';
+import { timeOf, toolSummary as summary, usageText } from '../format.js';
 import { useProject, useRun, useScope, useSession, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Bot, Dialog, Empty, Icon, Meter, SandboxNote } from '../ui.js';
 import { WaitingList } from '../Waiting.js';
+import { isErrorLine, problemOf, ProblemCard } from '../problems.js';
 import { Composer, useStickToEnd } from './Chat.js';
 
 const NONE: ThreadItemRecord[] = [];
 
-function summary(tool: string, input: string): string {
-  try {
-    const parsed = JSON.parse(input) as Record<string, unknown>;
-    const main = parsed.command ?? parsed.file_path ?? parsed.file ?? parsed.path ?? parsed.question ?? parsed.pattern ?? parsed.url ?? parsed.title ?? parsed.outcome;
-    if (typeof main === 'string') return main;
-  } catch {
-    // Not JSON: the input is shown as the engine gave it.
-  }
-  return input.length > 200 ? `${input.slice(0, 200)}…` : input;
-}
-
 /** What the engine did in a thread, in order. Not a terminal: the record the node keeps. */
-function Transcript({ thread }: { thread: ThreadView }) {
+function Transcript({ agent, thread }: { agent: AgentView; thread: ThreadView }) {
   const { t } = useTranslation();
   const { id } = useProject();
   const { warsha } = useSession();
-  const items = useWarsha((s) => s.items[thread.id]) ?? NONE;
+  const all = useWarsha((s) => s.items[thread.id]) ?? NONE;
+  const items = thread.clearedSeq > 0 ? all.filter((record) => record.seq > thread.clearedSeq) : all;
   useEffect(() => {
     void warsha.loadThread(id, thread.id).catch(() => undefined);
   }, [warsha, id, thread.id]);
@@ -37,6 +28,7 @@ function Transcript({ thread }: { thread: ThreadView }) {
   let turn = '';
   return (
     <div className="term" ref={stick.ref} onScroll={stick.onScroll}>
+      {thread.clearedSeq > 0 ? <div className="dim">{t('agent.cleared')}</div> : null}
       {items.length === 0 ? <div className="dim">{t('agent.no_items')}</div> : null}
       {items.map((record) => {
         const { item } = record;
@@ -45,7 +37,9 @@ function Transcript({ thread }: { thread: ThreadView }) {
         return (
           <div key={record.seq} style={{ display: 'contents' }}>
             {head}
-            {item.kind === 'text' ? (
+            {(item.kind === 'text' || item.kind === 'notice') && isErrorLine(item.text) ? (
+              <div className="bad">✕ {item.text}</div>
+            ) : item.kind === 'text' ? (
               <div className="say">
                 <Markdown text={item.text} />
               </div>
@@ -63,7 +57,13 @@ function Transcript({ thread }: { thread: ThreadView }) {
           </div>
         );
       })}
-      {thread.runningTurnId ? <div className="ask">{t('agent.running')}</div> : thread.lastOutcome === 'failed' ? <div className="bad">{thread.lastError}</div> : null}
+      {thread.runningTurnId ? (
+        <div className="ask">{t('agent.running')}</div>
+      ) : thread.lastOutcome === 'failed' && problemOf(thread.lastError) ? (
+        <ProblemCard agent={agent} thread={thread} />
+      ) : thread.lastOutcome === 'failed' ? (
+        <div className="bad">{thread.lastError}</div>
+      ) : null}
     </div>
   );
 }
@@ -176,7 +176,7 @@ export function AgentDetail() {
   const { t } = useTranslation();
   const { id, state } = useProject();
   const { agentId } = useParams({ strict: false });
-  const { canOperate } = useScope();
+  const { canOperate, isOwner } = useScope();
   const run = useRun();
   const navigate = useNavigate();
   const engines = useWarsha((s) => s.engines?.engines);
@@ -184,6 +184,7 @@ export function AgentDetail() {
   const threads = state.threads.filter((x) => x.agentId === agentId);
   const [picked, setPicked] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [clearing, setClearing] = useState(false);
   if (!agent) {
     return (
       <Page title={t('nav.agents')} back={{ to: 'agents', label: t('nav.agents') }}>
@@ -219,6 +220,11 @@ export function AgentDetail() {
               ) : null}
               {canOperate ? (
                 <>
+                  {isOwner && thread && !thread.runningTurnId ? (
+                    <button className="btn sm" onClick={() => setClearing(true)}>
+                      {t('agent.clear')}
+                    </button>
+                  ) : null}
                   <Link className="btn sm" to="/p/$projectId/agents/$agentId/edit" params={{ projectId: id, agentId: agent.id }}>
                     {t('agent.edit')}
                   </Link>
@@ -238,13 +244,32 @@ export function AgentDetail() {
               </button>
             ))}
           </div>
-          {thread ? <Transcript key={thread.id} thread={thread} /> : <div className="term"><div className="dim">{t('agent.no_items')}</div></div>}
+          {thread ? <Transcript key={thread.id} agent={agent} thread={thread} /> : <div className="term"><div className="dim">{t('agent.no_items')}</div></div>}
           <div className="pn">
             <Composer agent={agent} taskId={thread?.taskId ?? null} />
           </div>
         </div>
         <Side agent={agent} thread={thread} />
       </div>
+      {clearing && thread ? (
+        <Dialog label={t('agent.clear')} onClose={() => setClearing(false)}>
+          <div className="t-heading">{t('agent.clear_title', { name: agent.name })}</div>
+          <div className="note">{t('agent.clear_note', { name: agent.name })}</div>
+          <div className="hd">
+            <button
+              className="btn primary"
+              onClick={() => {
+                void run({ type: 'thread.clear', payload: { projectId: id, threadId: thread.id } }).then(() => setClearing(false));
+              }}
+            >
+              {t('agent.clear')}
+            </button>
+            <button className="btn" onClick={() => setClearing(false)}>
+              {t('form.cancel')}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
       {removing ? (
         <Dialog label={t('agent.remove')} onClose={() => setRemoving(false)}>
           <div className="t-heading">{t('agent.remove_title', { name: agent.name })}</div>

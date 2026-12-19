@@ -109,6 +109,42 @@ export function ThisComputer() {
             {t('computer.show')}
           </button>
         </div>
+        <div className="li static">
+          <span className="grow">
+            {t('computer.cache')}
+            <span className="sub" style={{ whiteSpace: 'normal' }}>
+              {t('computer.cache_note')}
+            </span>
+          </span>
+          <button className="btn sm" disabled={busy} onClick={() => void app.clearCache().catch((error: unknown) => push(String(error)))}>
+            {t('computer.cache_clear')}
+          </button>
+        </div>
+        <div className="li static">
+          <span className="grow">
+            {t('computer.reset')}
+            <span className="sub" style={{ whiteSpace: 'normal' }}>
+              {computer.ownNode ? t('computer.reset_note') : t('computer.reset_other')}
+            </span>
+          </span>
+          <button
+            className="btn sm danger"
+            disabled={busy || !computer.ownNode}
+            onClick={() => {
+              setBusy(true);
+              // The desktop app asks in its own dialog; when it goes ahead, this page is replaced.
+              app.resetData().then(
+                () => setBusy(false),
+                (error: unknown) => {
+                  push(String(error));
+                  setBusy(false);
+                },
+              );
+            }}
+          >
+            {t('computer.reset_button')}
+          </button>
+        </div>
       </div>
     </div>
   );

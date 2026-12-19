@@ -47,8 +47,11 @@ export function readClaudeLine(raw: unknown, emit: (event: EngineEvent) => void)
     return;
   }
   if (line.type === 'assistant') {
+    // Claude Code writes its own errors (signed out, a limit reached) as a made-up reply. That is
+    // the workshop speaking, not the agent, so it is kept as a notice and never shown as a reply.
+    const synthetic = line.isApiErrorMessage === true || (line.message as { model?: unknown } | undefined)?.model === '<synthetic>';
     for (const block of blocksOf(line)) {
-      if (block.type === 'text' && block.text) emit({ type: 'item', item: { kind: 'text', text: block.text } });
+      if (block.type === 'text' && block.text) emit({ type: 'item', item: { kind: synthetic ? 'notice' : 'text', text: block.text } });
       else if (block.type === 'thinking' && block.thinking) {
         emit({ type: 'item', item: { kind: 'thinking', text: clip(block.thinking, 4000) } });
       } else if (block.type === 'tool_use') {

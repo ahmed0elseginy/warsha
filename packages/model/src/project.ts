@@ -256,6 +256,7 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
         lastError: null,
         usage: { inputTokens: 0, outputTokens: 0, costUsd: null },
         sandbox: 'none',
+        clearedSeq: 0,
       };
       return { ...state, threads: [...state.threads, thread] };
     }
@@ -266,6 +267,16 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
       };
     case 'thread.item':
       return state;
+    case 'thread.cleared': {
+      const cleared = state.threads.find((t) => t.id === event.payload.threadId);
+      // A failure of this conversation's last turn goes with it.
+      const failedHere = (a: AgentView): boolean => cleared?.agentId === a.id && cleared.lastOutcome === 'failed' && a.status === 'failed' && a.statusReason === cleared.lastError;
+      return {
+        ...state,
+        threads: update(state.threads, event.payload.threadId, (t) => ({ ...t, engineRef: null, lastOutcome: null, lastError: null, clearedSeq: event.seq })),
+        agents: state.agents.map((a) => (failedHere(a) ? { ...a, status: 'idle', statusReason: null } : a)),
+      };
+    }
 
     case 'turn.started': {
       const p = event.payload;

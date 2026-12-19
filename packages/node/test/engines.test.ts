@@ -58,6 +58,15 @@ describe('Claude Code adapter', () => {
     expect(result).toMatchObject({ outcome: 'failed', error: 'Claude Code reported "error_max_turns"' });
   });
 
+  it('keeps Claude Code’s own error replies (signed out) as notices, not as the agent speaking', () => {
+    const { events, result } = read(readClaudeLine, [
+      { type: 'assistant', isApiErrorMessage: true, message: { model: '<synthetic>', content: [{ type: 'text', text: 'Login expired · Run /login' }] } },
+      { type: 'result', subtype: 'success', is_error: true, result: 'Login expired · Run /login' },
+    ]);
+    expect(events).toEqual([{ type: 'item', item: { kind: 'notice', text: 'Login expired · Run /login' } }]);
+    expect(result).toMatchObject({ outcome: 'failed', error: 'Login expired · Run /login' });
+  });
+
   it('builds a command line that keeps the user’s own settings out and routes approvals to the node', () => {
     const args = claudeArgs(options, '/data/agents/a1/mcp.json');
     const value = (flag: string) => args[args.indexOf(flag) + 1];
