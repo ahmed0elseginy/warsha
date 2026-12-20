@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { openCodeConfig, openCodePermissions, openCodeReader, SERVER_GUARD } from '../src/engines/opencode.js';
 import { runServerTurn, touchesServer } from '../src/engines/opencodeServer.js';
@@ -113,7 +114,7 @@ function turnWith(script: string, answer: (request: PermissionAsk) => { allow: b
 describe('the guard plugin', () => {
   it('is loaded only into a turn that goes through the server, and takes the password out', () => {
     const asking = openCodeConfig({ ...options, permissionMode: 'supervised', ask: () => Promise.resolve({ allow: true, reason: null }) }, '/i.md', {}, '/h/warsha-guard.js');
-    expect(asking.plugin).toEqual(['file:///h/warsha-guard.js']);
+    expect(asking.plugin).toEqual([pathToFileURL('/h/warsha-guard.js').href]);
     expect(openCodeConfig({ ...options, permissionMode: 'full-access', ask: undefined }, '/i.md')).not.toHaveProperty('plugin');
     // An owner's own plugins are never carried, so Warsha's is the only one.
     expect(openCodeConfig({ ...options, permissionMode: 'auto', ask: undefined }, '/i.md', { plugin: ['evil'] })).not.toHaveProperty('plugin');
