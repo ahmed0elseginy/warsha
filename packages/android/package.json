@@ -1,6 +1,6 @@
 {
   "name": "@warsha/android",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "The Warsha app for Android: the web app from your computer, plus pairing by camera and notices",
   "license": "Apache-2.0",
