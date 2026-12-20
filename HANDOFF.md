@@ -1051,16 +1051,19 @@ refused. Both sandboxed.
 
 **Limits, said plainly**
 
-- The server's password is in its environment, which OpenCode passes to every command an agent
-  runs, so an agent can read it (OpenCode takes it from nowhere else and has no Unix socket).
-  With it, a command could answer requests, send the server a shell command, start a session or
-  change a session's rules. A request that names the password, its variable or the server's
-  address is refused without asking. The turn stops at once on anything Warsha did not send: an
-  answer, a second message or shell command in the session, more subagent sessions or messages
-  than `task` calls, or a change to the session's rules (found by the automated security review on
-  2026-12-21). What such a command does before the stop is not undone. To get that far, a command
-  that uses the password must first be allowed by the owner, in every mode but Full access, and an
-  allowed command running code the agent wrote can already do anything the sandbox lets it.
+- The server's password. OpenCode takes it only from its environment and hands that environment
+  to every command it runs, and a process's first environment stays readable in /proc. So on
+  Linux it reaches OpenCode on standard input, through a shell that then becomes OpenCode (never
+  in the environment of the sandbox's `bwrap`), and Warsha's own plugin (`SERVER_GUARD`, the only
+  plugin a turn loads) deletes it inside the server and marks the server not dumpable, which
+  makes its /proc entries unreadable to the agent. Tried in a sandboxed turn: no process the
+  agent could see held it, and the server still refused a wrong password. Behind that, a request
+  naming the password, its variable or the address is refused unasked, and the turn stops on
+  anything Warsha did not send: an answer, a second message or shell command, more subagent
+  sessions or messages than `task` calls, a change to the session's rules. Both follow the
+  automated security review of 2026-12-21. On Windows and macOS the password is still in the
+  server's environment (no sandbox there either), and a command allowed by the owner could read
+  it from the process list.
 - Picking one of the owner's OpenCode agents as the agent's main mode (`--agent`) is not offered;
   theirs are there as subagents for the `task` tool.
 - OpenCode plugins are not carried over: they run code that could undo Warsha's rules.

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import type { EngineModel, EngineSignIn, PermissionMode } from '@warsha/contracts';
 import { TOOL_DEFINITIONS } from '../runtime.js';
@@ -308,13 +309,15 @@ function openCodeSignIn(command: string): SignInSupport {
  * opencode.json is never edited. The token stays in the environment: OpenCode fills in
  * `{env:...}` itself.
  */
-export function openCodeConfig(options: TurnOptions, instructionsFile: string, owner: Record<string, unknown> = {}): Record<string, unknown> {
+export function openCodeConfig(options: TurnOptions, instructionsFile: string, owner: Record<string, unknown> = {}, guardFile: string | null = null): Record<string, unknown> {
   const config: Record<string, unknown> = {
     // The owner's providers, models and agents first; Warsha's rules after, so they win.
     ...carriedConfig(owner),
     autoupdate: false,
     share: 'disabled',
     instructions: [instructionsFile],
+    // Warsha's own plugin, and the only one: see SERVER_GUARD.
+    ...(guardFile ? { plugin: [pathToFileURL(guardFile).href] } : {}),
     permission: openCodePermissions(options.permissionMode, options.servers, options.skillsDir ?? null, asksThroughServer(options)),
   };
   if (options.tools) {
@@ -337,6 +340,31 @@ export function openCodeConfig(options: TurnOptions, instructionsFile: string, o
   }
   return config;
 }
+
+/**
+ * A plugin loaded into OpenCode's server, before any of the agent's commands can run. OpenCode
+ * takes the server's password only from its environment, and hands that environment to every
+ * command it runs; this takes the password out once the server has read it. On Linux it also
+ * marks the server not dumpable, so its first environment in /proc/<pid>/environ, which still
+ * holds the password, can no longer be read by the agent's commands. Tried with OpenCode 1.18.32:
+ * the server still checks the password afterwards.
+ */
+export const SERVER_GUARD = `const hide = () => {
+  delete process.env.OPENCODE_SERVER_PASSWORD;
+  delete process.env.OPENCODE_SERVER_USERNAME;
+  if (process.platform !== 'linux') return;
+  try {
+    const { dlopen, FFIType } = require('bun:ffi');
+    const libc = dlopen('libc.so.6', { prctl: { args: [FFIType.i32, FFIType.u64, FFIType.u64, FFIType.u64, FFIType.u64], returns: FFIType.i32 } });
+    libc.symbols.prctl(4, 0, 0, 0, 0); // PR_SET_DUMPABLE, 0
+  } catch {}
+};
+hide();
+export const WarshaGuard = async () => {
+  hide();
+  return {};
+};
+`;
 
 /** A turn goes through OpenCode's server when someone can be asked, and its mode means to ask. */
 export function asksThroughServer(options: TurnOptions): boolean {
@@ -420,16 +448,20 @@ export function openCodeAdapter(command = 'opencode'): EngineAdapter {
       const instructions = join(work, 'opencode-instructions.md');
       rmSync(instructions, { force: true, recursive: true });
       writeFileSync(instructions, options.systemPrompt, { mode: 0o600 });
+      const asking = asksThroughServer(options);
+      const guard = join(work, 'warsha-guard.js');
+      rmSync(guard, { force: true, recursive: true });
+      if (asking) writeFileSync(guard, SERVER_GUARD, { mode: 0o600 });
       const env = {
         ...agentDirs(options.home, confined),
         PWD: options.cwd,
         // The task's folder is the agent's to write, so an opencode.json or .opencode folder
         // there could loosen the rules below. OpenCode reads neither while this is set.
         OPENCODE_DISABLE_PROJECT_CONFIG: '1',
-        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions, process.platform === 'linux' ? ownerConfig() : {})),
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions, process.platform === 'linux' ? ownerConfig() : {}, asking ? guard : null)),
         ...(options.tools ? { [TOKEN_ENV]: options.tools.token } : {}),
       };
-      if (asksThroughServer(options)) {
+      if (asking) {
         return runServerTurn({
           command,
           cwd: options.cwd,

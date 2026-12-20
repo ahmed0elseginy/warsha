@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openCodePermissions, openCodeReader } from '../src/engines/opencode.js';
+import { openCodeConfig, openCodePermissions, openCodeReader, SERVER_GUARD } from '../src/engines/opencode.js';
 import { runServerTurn, touchesServer } from '../src/engines/opencodeServer.js';
 import type { EngineEvent, PermissionAsk } from '../src/engines/types.js';
-import { tempDir } from './helpers.js';
+import { options, tempDir } from './helpers.js';
 
 const FAKE = join(import.meta.dirname, 'fakeOpencode.mjs');
 
@@ -109,3 +109,15 @@ function turnWith(script: string, answer: (request: PermissionAsk) => { allow: b
   running.onEvent((event) => events.push(event));
   return { running, asked, events };
 }
+
+describe('the guard plugin', () => {
+  it('is loaded only into a turn that goes through the server, and takes the password out', () => {
+    const asking = openCodeConfig({ ...options, permissionMode: 'supervised', ask: () => Promise.resolve({ allow: true, reason: null }) }, '/i.md', {}, '/h/warsha-guard.js');
+    expect(asking.plugin).toEqual(['file:///h/warsha-guard.js']);
+    expect(openCodeConfig({ ...options, permissionMode: 'full-access', ask: undefined }, '/i.md')).not.toHaveProperty('plugin');
+    // An owner's own plugins are never carried, so Warsha's is the only one.
+    expect(openCodeConfig({ ...options, permissionMode: 'auto', ask: undefined }, '/i.md', { plugin: ['evil'] })).not.toHaveProperty('plugin');
+    expect(SERVER_GUARD).toContain('delete process.env.OPENCODE_SERVER_PASSWORD');
+    expect(SERVER_GUARD).toContain('prctl(4, 0');
+  });
+});

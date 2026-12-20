@@ -56,15 +56,26 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
   };
   const password = randomBytes(24).toString('base64url');
   const auth = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`;
-  const args = ['serve', '--port', '0', '--hostname', '127.0.0.1'];
-  const target = spec.sandbox ? confine(spec.command, args, spec.cwd, spec.sandbox) : { command: spec.command, args };
+  const serve = ['serve', '--port', '0', '--hostname', '127.0.0.1'];
+  // The password reaches OpenCode on its standard input, through a shell that then becomes
+  // OpenCode: never in the environment of the sandbox's first process, which the agent's
+  // commands can read in /proc. Inside OpenCode, Warsha's plugin takes it out again (see
+  // SERVER_GUARD in opencode.ts). Windows has no such shell, so there it stays in the environment.
+  const piped = process.platform !== 'win32';
+  const command = piped ? '/bin/sh' : spec.command;
+  const args = piped ? ['-c', 'IFS= read -r OPENCODE_SERVER_PASSWORD && export OPENCODE_SERVER_PASSWORD && exec "$@"', 'opencode', spec.command, ...serve] : serve;
+  const target = spec.sandbox ? confine(command, args, spec.cwd, spec.sandbox) : { command, args };
   const child = spawn(target.command, target.args, {
     cwd: spec.cwd,
-    env: { ...(spec.sandbox ? confinedEnv(process.env) : process.env), ...spec.env, OPENCODE_SERVER_PASSWORD: password },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...(spec.sandbox ? confinedEnv(process.env) : process.env), ...spec.env, ...(piped ? {} : { OPENCODE_SERVER_PASSWORD: password }) },
+    stdio: [piped ? 'pipe' : 'ignore', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     detached: GROUP,
   });
+  if (piped) {
+    child.stdin?.on('error', () => undefined);
+    child.stdin?.end(`${password}\n`);
+  }
   const signal = (name: NodeJS.Signals): void => {
     if (GROUP && child.pid !== undefined) {
       try {

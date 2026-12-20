@@ -2,21 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { claudeArgs } from '../src/engines/claude.js';
 import { codexArgs } from '../src/engines/codex.js';
 import { carriedConfig, openCodeArgs, openCodeConfig, parseJsonc, readOpenCodeModels, readOpenCodeProviders, withoutAgentRules } from '../src/engines/opencode.js';
-import type { TurnOptions } from '../src/engines/types.js';
+import { options } from './helpers.js';
 import { openWorkshop } from './workshop.js';
 
-const options: TurnOptions = {
-  cwd: '/work/T-1',
-  prompt: 'hi',
-  systemPrompt: 'You are Naml.',
-  resumeRef: null,
-  model: null,
-  permissionMode: 'supervised',
-  home: '/data/agents/p/a',
-  context: { agentName: 'Naml', role: 'backend', taskKey: null, stageKey: null },
-  tools: null,
-  sandbox: null,
-};
 
 /** As `opencode models --verbose` 1.18.32 printed it, cut short. */
 const VERBOSE = `opencode/big-pickle

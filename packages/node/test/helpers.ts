@@ -2,6 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach } from 'vitest';
+import type { TurnOptions } from '../src/engines/types.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -43,3 +44,17 @@ export async function waitFor(check: () => boolean, what: string, timeoutMs = 50
 
 export const MINUTE = 60_000;
 export const DAY = 24 * 60 * MINUTE;
+
+/** A plain turn, for tests that only read what an adapter would send. */
+export const options: TurnOptions = {
+  cwd: '/work/T-1',
+  prompt: 'hi',
+  systemPrompt: 'You are Naml.',
+  resumeRef: null,
+  model: null,
+  permissionMode: 'supervised',
+  home: '/data/agents/p/a',
+  context: { agentName: 'Naml', role: 'backend', taskKey: null, stageKey: null },
+  tools: null,
+  sandbox: null,
+};
