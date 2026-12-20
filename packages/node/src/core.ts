@@ -2,6 +2,7 @@ import { handleHook, secretRef } from './webhooks.js';
 import { normalizeBaseUrl, resolvePath, sendRequest, testKey } from './services.js';
 import { maskCommand, probeLocal, probeRemote, splitCommand, withoutSecrets, type ProbeResult } from './toolServers.js';
 import { SealedStore } from './sealed.js';
+import { openTerminal } from './engines/terminal.js';
 import { Scheduler } from './scheduler.js';
 import { hostname } from 'node:os';
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, type JsonWebKey } from 'node:crypto';
@@ -182,6 +183,11 @@ const serviceRef = (serviceId: string): string => `service:${serviceId}`;
 const toolServerRef = (serverId: string): string => `toolserver:${serverId}`;
 /** A local server's real command, sealed: the log and devices get a copy with its secrets masked. */
 const toolCommandRef = (serverId: string): string => `toolserver-command:${serverId}`;
+/** A key or token an engine signs in with. Sealed for that engine as its use. */
+const engineSignInRef = (engineId: string): string => `engine-signin:${engineId}`;
+/** After a sign-in window opens, how long and how often the node looks for the new sign-in. */
+const SIGN_IN_WATCH_MS = 10 * 60_000;
+const SIGN_IN_STEP_MS = 3000;
 
 /**
  * The headless core (plan 3.1). It owns the databases and decides everything; the API
@@ -315,6 +321,10 @@ export class NodeCore {
     this.engines.onChange((state) => {
       for (const sink of this.sinks.get('engines') ?? []) sink.snapshot('engines', 0, state);
     });
+    this.engines.savedSignIn = (engineId) => {
+      const ref = engineSignInRef(engineId);
+      return this.sealed.state.state === 'ok' && this.sealed.has(ref) ? this.sealed.open(ref, engineId) : null;
+    };
     // Work goes on with no client connected, so every project is opened at start.
     for (const project of listProjects(this.nodeStore.db)) {
       if (project.status === 'ready') this.runtime(project.id);
@@ -779,6 +789,38 @@ export class NodeCore {
         }
         const has = grantedSkills(tx.db, payload.projectId, payload.agentId).includes(payload.skill);
         if (has !== payload.allowed) tx.append('skill.granted', payload, { actor, commandId });
+        return {};
+      },
+
+      'engine.signin_set': (_ctx, payload) => {
+        const adapter = this.engines.get(payload.engine);
+        if (!adapter?.signIn) throw new CommandRejected('engine_not_found', 'Warsha cannot keep a sign-in for that engine.');
+        if (payload.value === null) {
+          this.sealed.remove(engineSignInRef(adapter.id));
+        } else {
+          if (!adapter.signIn.kindOf(payload.value)) {
+            throw new CommandRejected('bad_key', `That is not an API key or a sign-in token for ${adapter.name}. A key starts with sk-ant-api, a token from "claude setup-token" with sk-ant-oat.`);
+          }
+          const state = this.sealed.state;
+          if (state.state === 'lost') throw new CommandRejected('store_lost', state.reason);
+          this.sealed.set(engineSignInRef(adapter.id), adapter.id, payload.value.trim());
+        }
+        void this.engines.checkSignIn(adapter.id);
+        return {};
+      },
+
+      'engine.signin_open': (_ctx, payload) => {
+        const adapter = this.engines.get(payload.engine);
+        if (!adapter?.signIn) throw new CommandRejected('engine_not_found', 'Warsha cannot open a sign-in for that engine.');
+        if (!this.engines.infoOf(adapter.id)?.installed) throw new CommandRejected('engine_missing', `${adapter.name} is not installed on this computer.`);
+        const problem = openTerminal(adapter.signIn.login, (failed) => this.log(`The sign-in window for ${adapter.name} failed: ${failed}`));
+        if (problem) throw new CommandRejected('no_terminal', `${problem} Run "${adapter.signIn.login.join(' ')}" in a terminal yourself.`);
+        this.watchSignIn(adapter.id);
+        return {};
+      },
+
+      'engine.check': () => {
+        void this.engines.detect();
         return {};
       },
 
@@ -1434,7 +1476,34 @@ export class NodeCore {
     return this.outbox.idle();
   }
 
+  private readonly signInWatches = new Map<string, NodeJS.Timeout>();
+
+  /** Looks at an engine's sign-in every few seconds for a while, so a finished sign-in shows by itself. */
+  private watchSignIn(engineId: string): void {
+    clearInterval(this.signInWatches.get(engineId));
+    const before = JSON.stringify(this.engines.infoOf(engineId)?.signIn);
+    const until = Date.now() + SIGN_IN_WATCH_MS;
+    let looking = false;
+    const timer = setInterval(() => {
+      if (looking) return;
+      if (Date.now() > until) return this.stopWatch(engineId);
+      looking = true;
+      void this.engines.checkSignIn(engineId).then((signIn) => {
+        looking = false;
+        if (JSON.stringify(signIn) !== before && signIn?.state === 'signed-in') this.stopWatch(engineId);
+      });
+    }, SIGN_IN_STEP_MS);
+    timer.unref();
+    this.signInWatches.set(engineId, timer);
+  }
+
+  private stopWatch(engineId: string): void {
+    clearInterval(this.signInWatches.get(engineId));
+    this.signInWatches.delete(engineId);
+  }
+
   async close(): Promise<void> {
+    for (const id of [...this.signInWatches.keys()]) this.stopWatch(id);
     if (this.closed) return;
     this.closed = true;
     this.scheduler.stop();

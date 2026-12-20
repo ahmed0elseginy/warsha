@@ -804,6 +804,8 @@ export class ProjectRuntime {
       servers: servers.map((s) => s.server),
       skillsDir: skills.length > 0 ? join(realDir(home), 'skills') : null,
       sandbox,
+      // Read from the sealed store for this turn only; the adapter hands it to the engine alone.
+      signIn: adapter.signIn ? this.deps.engines.savedSignIn(agent.engine) : null,
     });
     const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };
     this.running.set(thread.id, running);

@@ -57,16 +57,46 @@ export class EngineRegistry {
     return this.sandboxInfo;
   }
 
+  /** The key or token the owner saved for an engine. The node sets this to read its sealed store. */
+  savedSignIn: (engineId: string) => string | null = () => null;
+
   /** Looks for every engine and for a sandbox. Called at start; safe to call again. */
   async detect(): Promise<void> {
     this.sandboxInfo = await this.findSandbox();
     this.info = await Promise.all(
       [...this.adapters.values()].map(async (a) => {
         const found = await a.detect();
-        return { id: a.id, name: a.name, capabilities: a.capabilities, ...found };
+        const info: EngineInfo = { id: a.id, name: a.name, capabilities: a.capabilities, ...found };
+        return found.installed ? { ...info, ...(await this.signInOf(a)) } : info;
       }),
     );
     this.detected = true;
+    this.changed();
+  }
+
+  /** Looks again at one engine's sign-in only. Resolves with the new state. */
+  async checkSignIn(id: string): Promise<EngineInfo['signIn']> {
+    const adapter = this.adapters.get(id);
+    const index = this.info.findIndex((e) => e.id === id);
+    if (!adapter || index === -1 || !this.info[index]!.installed) return undefined;
+    const { signIn } = await this.signInOf(adapter);
+    const current = this.info.findIndex((e) => e.id === id);
+    if (current !== -1 && JSON.stringify(this.info[current]!.signIn) !== JSON.stringify(signIn)) {
+      this.info = this.info.map((e, i) => (i === current ? { ...e, signIn } : e));
+      this.changed();
+    }
+    return signIn;
+  }
+
+  private async signInOf(adapter: EngineAdapter): Promise<Pick<EngineInfo, 'signIn'>> {
+    if (!adapter.signIn) return {};
+    const saved = this.savedSignIn(adapter.id);
+    const kind = saved ? adapter.signIn.kindOf(saved) : null;
+    const status = await adapter.signIn.status(kind ? saved : null);
+    return { signIn: { ...status, saved: kind } };
+  }
+
+  private changed(): void {
     for (const listener of this.listeners) listener(this.snapshot());
   }
 }

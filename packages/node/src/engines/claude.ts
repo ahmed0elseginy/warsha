@@ -1,9 +1,10 @@
+import { execFile } from 'node:child_process';
 import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { PermissionMode } from '@warsha/contracts';
+import type { EngineSignIn, PermissionMode } from '@warsha/contracts';
 import { runLineProcess, versionOf } from './process.js';
-import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type TurnOptions, type TurnResult } from './types.js';
+import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type SignInSupport, type TurnOptions, type TurnResult } from './types.js';
 
 /** The versions this adapter was written and run against. */
 const TESTED_MAJOR_MINOR = '2.1';
@@ -155,11 +156,62 @@ function agentConfig(home: string, confined: boolean): string | null {
   return dir;
 }
 
+/** An Anthropic API key, or a long-lived sign-in token from `claude setup-token`. */
+export function claudeKindOf(value: string): 'api-key' | 'token' | null {
+  const v = value.trim();
+  if (!/^sk-ant-[A-Za-z0-9_-]{16,}$/.test(v)) return null;
+  if (v.startsWith('sk-ant-oat')) return 'token';
+  if (v.startsWith('sk-ant-api')) return 'api-key';
+  return null;
+}
+
+/**
+ * The environment that makes Claude Code use a saved value. The other variable is emptied, which
+ * Claude Code reads as unset: a token would win over a key the owner chose instead.
+ */
+export function claudeSignInEnv(saved: string | null | undefined): Record<string, string> {
+  const kind = saved ? claudeKindOf(saved) : null;
+  if (!saved || !kind) return {};
+  return kind === 'token' ? { CLAUDE_CODE_OAUTH_TOKEN: saved.trim(), ANTHROPIC_API_KEY: '' } : { ANTHROPIC_API_KEY: saved.trim(), CLAUDE_CODE_OAUTH_TOKEN: '' };
+}
+
+const METHODS: Record<string, EngineSignIn['method']> = { 'claude.ai': 'subscription', api_key: 'api-key', oauth_token: 'token', console: 'console' };
+
+/** Reads what `claude auth status --json` printed. Exported for tests. */
+export function readClaudeStatus(out: string): Omit<EngineSignIn, 'saved'> {
+  let json: { loggedIn?: unknown; authMethod?: unknown; loginExpiresAt?: unknown };
+  try {
+    json = JSON.parse(out) as typeof json;
+  } catch {
+    return { state: 'unknown', method: null, expiresAt: null };
+  }
+  if (typeof json.loggedIn !== 'boolean') return { state: 'unknown', method: null, expiresAt: null };
+  const method = typeof json.authMethod === 'string' && json.authMethod !== 'none' ? (METHODS[json.authMethod] ?? 'other') : null;
+  const expires = typeof json.loginExpiresAt === 'string' && !Number.isNaN(Date.parse(json.loginExpiresAt)) ? new Date(json.loginExpiresAt).toISOString() : null;
+  return { state: json.loggedIn ? 'signed-in' : 'signed-out', method: json.loggedIn ? method : null, expiresAt: json.loggedIn ? expires : null };
+}
+
+function claudeSignIn(command: string): SignInSupport {
+  return {
+    kindOf: claudeKindOf,
+    login: [command, 'auth', 'login'],
+    status: (saved) =>
+      new Promise((resolve) => {
+        // Reads Claude Code's own files and the environment only: nothing is sent anywhere.
+        execFile(command, ['auth', 'status', '--json'], { timeout: 15_000, windowsHide: true, env: { ...process.env, ...claudeSignInEnv(saved) } }, (_error, stdout) => {
+          // Signed out, it may exit non-zero but still print its answer.
+          resolve(stdout ? readClaudeStatus(stdout) : { state: 'unknown', method: null, expiresAt: null });
+        });
+      }),
+  };
+}
+
 export function claudeAdapter(command = 'claude'): EngineAdapter {
   return {
     id: 'claude-code',
     name: 'Claude Code',
     capabilities: { resume: true, usage: true, permissionRequests: true, sandbox: true, tools: true },
+    signIn: claudeSignIn(command),
     // The agent's own settings folder sits in its home, which is writable already. The sign-in
     // file is shared with the person, so a token refreshed in a turn stays good outside it.
     statePaths: () => (existsSync(credentialsOf()) ? [credentialsOf()] : []),
@@ -202,7 +254,7 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
         args: claudeArgs(options, mcpConfigFile),
         cwd: options.cwd,
         // An approval can wait on a person for a long time.
-        env: { MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000), ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}) },
+        env: { MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000), ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}), ...claudeSignInEnv(options.signIn) },
         stdin: options.prompt,
         sandbox: options.sandbox,
         onLine: readClaudeLine,

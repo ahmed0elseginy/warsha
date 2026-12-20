@@ -566,6 +566,21 @@ export type PermissionView = z.infer<typeof PermissionView>;
 
 // ---- Engines and queries --------------------------------------------------------------
 
+/**
+ * How an engine is signed in on this computer, as the engine itself reports it. It is read from
+ * the engine's own files, so "signed in" means a sign-in is there, not that it still works.
+ */
+export const EngineSignIn = z.object({
+  state: z.enum(['signed-in', 'signed-out', 'unknown']),
+  /** How: the person's subscription, a Console account, an API key or a long-lived token. */
+  method: z.enum(['subscription', 'console', 'api-key', 'token', 'other']).nullable(),
+  /** What Warsha keeps sealed for it, if anything. The value itself never leaves the node. */
+  saved: z.enum(['api-key', 'token']).nullable(),
+  /** When the engine's own sign-in runs out, when it says. */
+  expiresAt: Timestamp.nullable(),
+});
+export type EngineSignIn = z.infer<typeof EngineSignIn>;
+
 export const EngineInfo = z.object({
   id: Id,
   name: z.string(),
@@ -573,6 +588,8 @@ export const EngineInfo = z.object({
   version: z.string().nullable(),
   /** Shown to the person as is, for example why it is not usable. */
   note: z.string().nullable(),
+  /** Absent for an engine Warsha cannot ask, or cannot sign in for the person. */
+  signIn: EngineSignIn.optional(),
   capabilities: z.object({
     resume: z.boolean(),
     usage: z.boolean(),

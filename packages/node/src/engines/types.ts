@@ -1,4 +1,4 @@
-import type { EngineInfo, PermissionMode, ThreadItem, TurnOutcome, Usage } from '@warsha/contracts';
+import type { EngineInfo, EngineSignIn, PermissionMode, ThreadItem, TurnOutcome, Usage } from '@warsha/contracts';
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SandboxPolicy } from '../sandbox.js';
@@ -67,6 +67,8 @@ export interface TurnOptions {
   skillsDir?: string | null;
   /** Set when the node confines this turn. The adapter must start its process through it. */
   sandbox: SandboxPolicy | null;
+  /** The key or token the owner saved for this engine, when there is one. Only for this turn. */
+  signIn?: string | null;
 }
 
 /** `tools` are the names it offered at its last test, for engines that must name each tool they allow. */
@@ -103,6 +105,17 @@ export interface EngineAdapter {
   /** The engine's own places a confined turn must not read, on top of the node's list. */
   hiddenPaths?(): string[];
   startTurn(options: TurnOptions): EngineTurn;
+  /** For an engine whose sign-in Warsha can read, keep a key for, and open. */
+  signIn?: SignInSupport;
+}
+
+export interface SignInSupport {
+  /** What a value the owner pastes is, by its look; null when it is neither. */
+  kindOf(value: string): 'api-key' | 'token' | null;
+  /** How the engine is signed in now, with the saved value when there is one. Never throws. */
+  status(saved: string | null): Promise<Omit<EngineSignIn, 'saved'>>;
+  /** What a person runs to sign in, as an argument array. */
+  login: string[];
 }
 
 export function clip(text: string, max: number): string {

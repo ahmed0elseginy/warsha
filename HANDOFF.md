@@ -998,3 +998,33 @@ The workflow made one draft, as `7635d61` meant it to; every job passed the firs
 - A moderate Dependabot alert stays open: `glob` 7 inside `electron-builder`, used only to make
   the installers. The fixed `glob` (14) changes its interface, and the case it fixes (an absolute
   ignore pattern under a path with braces) does not occur in the build.
+
+## 26. Signing Claude Code in from Warsha (2026-12-20)
+
+The owner asked for this after meeting "Login expired" on Windows. Warsha cannot use the Claude
+desktop app's sign-in (that is another app's private store), so it now helps with Claude Code's
+own, two ways.
+
+| Piece | What it does | Where |
+|---|---|---|
+| State | Settings, Engines shows how Claude Code is signed in: the person's subscription (and until when), a Console account, an API key or a token, or signed out. Read with `claude auth status --json`, which reads local files only. It says a sign-in is there, not that it still works. Looked at on start, after a change, and with Check again | `engines/claude.ts`, `registry.ts`, `EngineSignIn` in contracts |
+| Sign in | A button (Settings, and the signed-out card in Chat) that opens a terminal window on the computer running `claude auth login`, then looks every 3 seconds for up to 10 minutes, so the new sign-in shows by itself. Shown only in the desktop app or a browser at the node's own address; elsewhere the card says to do it on the computer. Linux tries `$TERMINAL`, then x-terminal-emulator, Ptyxis, GNOME Terminal, Konsole and others; macOS uses Terminal; Windows a new console | `engines/terminal.ts`, `engine.signin_open` |
+| Saved key | Paste an API key (`sk-ant-api…`, paid by use) or a token from `claude setup-token` (`sk-ant-oat…`, the subscription, a year). Sealed like service keys, never sent to devices, given to Claude Code as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` only when a turn starts; the other variable is emptied so the owner's choice wins. Forget it goes back to Claude Code's own sign-in. Owner only: teammates are refused, as for every node command | `engine.signin_set`, `core.ts`, `runtime.ts` |
+| The card | When a turn fails for sign-in and a key is saved, the card says the saved key was refused and offers Change the saved key, instead of telling the owner to sign in again | `web/src/problems.tsx`, `signIn.tsx` |
+| Tests | Key and token told apart, the environment a turn gets, `auth status` as 2.1 prints it, terminal choice and quoting per system, and on a node: sealed, never in a read model, given to the turn, forgotten | `node/test/signin.test.ts` |
+
+Tried on this computer (Fedora, Claude Code 2.1.345): Settings showed the real subscription
+sign-in and its date; a made-up key was saved, shown as "Uses the API key saved in Warsha", and
+forgotten; a wrong value was refused with a message; a Claude Code turn with the made-up key
+failed with "Invalid API key" and showed the saved-key card. The terminal code opened a Ptyxis
+window (with a harmless `echo`, not the real sign-in).
+
+**Limits, said plainly**
+
+- The Sign in button was not pressed for a real `claude auth login`, and the Windows and macOS
+  windows were not tried at all. The Windows one matters most: it is where the owner met the error.
+- A saved key sits in the Claude Code process's environment for the turn, so a command the agent
+  runs can read it. That is the same reach it has to the sign-in file it already shares, but a key
+  saved here should be one the owner is willing to have an agent see.
+- Codex and OpenCode keep the written steps on the card; only Claude Code has the button and the
+  saved key.

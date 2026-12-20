@@ -13,6 +13,7 @@ import { NotificationSettings } from './Notify.js';
 import { Connections } from './Services.js';
 import { DesktopUpdates, ThisComputer } from './Computer.js';
 import { desktop } from '../desktop.js';
+import { SignInPanel } from '../signIn.js';
 
 type SectionKey = 'general' | 'line' | 'guards' | 'notifications' | 'engines' | 'connections' | 'computer' | 'about';
 const SECTIONS: SectionKey[] = ['general', 'line', 'guards', 'notifications', 'engines', 'connections', 'computer', 'about'];
@@ -380,6 +381,7 @@ function Engines() {
               <Scr status={engine.capabilities.sandbox && machine?.available ? 'done' : 'failed'} />
               {engine.capabilities.sandbox && machine?.available ? t('engines.sandboxed') : t('sandbox.none')}
             </span>
+            <SignInPanel engine={engine} />
           </div>
         ))}
       </div>

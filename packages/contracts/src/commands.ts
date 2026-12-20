@@ -131,6 +131,20 @@ export const commandDefs = {
     payload: z.object({ serviceId: Id, projectId: Id, agentId: Id, allowed: z.boolean() }),
     result: Empty,
   },
+  /**
+   * A key or token an engine signs in with, sealed on the node and given to the engine only when
+   * a turn starts. `value: null` forgets it, and the engine uses its own sign-in again.
+   */
+  'engine.signin_set': {
+    target: 'node',
+    scope: 'operate',
+    payload: z.object({ engine: Id, value: z.string().trim().min(20).max(4096).nullable() }),
+    result: Empty,
+  },
+  /** Opens a terminal window on the computer that runs the engine's own sign-in. */
+  'engine.signin_open': { target: 'node', scope: 'operate', payload: z.object({ engine: Id }), result: Empty },
+  /** Looks again at whether each engine is installed and signed in. */
+  'engine.check': { target: 'node', scope: 'operate', payload: Empty, result: Empty },
   /** A local server gives its command as one line, split the way a shell would, but never run by one. */
   'toolserver.add': {
     target: 'node',
