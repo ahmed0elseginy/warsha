@@ -40,7 +40,21 @@ describe.skipIf(process.platform === 'win32')('OpenCode through its server', () 
     const { running } = turnWith('forged', () => new Promise(() => undefined) as never);
     const result = await running.done;
     expect(result.outcome).toBe('failed');
-    expect(result.error).toContain('answered by something other than Warsha');
+    expect(result.error).toContain('An answer to a permission request did not come from Warsha');
+  }, 20_000);
+
+  it('stops the turn when the server is sent a message or a session that Warsha did not send', async () => {
+    for (const [script, what] of [['shell', 'A second message or shell command'], ['session', 'A new session']] as const) {
+      const { running } = turnWith(script, () => ({ allow: true, reason: null }));
+      const result = await running.done;
+      expect(result.outcome).toBe('failed');
+      expect(result.error).toContain(what);
+    }
+  }, 30_000);
+
+  it('lets a subagent start its own session and message', async () => {
+    const { running } = turnWith('subagent', () => ({ allow: true, reason: null }));
+    expect((await running.done).outcome).toBe('completed');
   }, 20_000);
 
   it('can be stopped while the model is thinking', async () => {

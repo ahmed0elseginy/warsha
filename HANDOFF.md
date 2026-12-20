@@ -1052,11 +1052,15 @@ refused. Both sandboxed.
 **Limits, said plainly**
 
 - The server's password is in its environment, which OpenCode passes to every command an agent
-  runs, so an agent can read it. With it, a command could answer its own requests. A request that
-  names the password, its variable or the server's address is refused without asking, and an
-  answer that did not come from Warsha stops the turn at once; one forged answer could still let
-  one command through first. A command needs the owner's yes before it can read anything, in every
-  mode but Full access.
+  runs, so an agent can read it (OpenCode takes it from nowhere else and has no Unix socket).
+  With it, a command could answer requests, send the server a shell command, start a session or
+  change a session's rules. A request that names the password, its variable or the server's
+  address is refused without asking. The turn stops at once on anything Warsha did not send: an
+  answer, a second message or shell command in the session, more subagent sessions or messages
+  than `task` calls, or a change to the session's rules (found by the automated security review on
+  2026-12-21). What such a command does before the stop is not undone. To get that far, a command
+  that uses the password must first be allowed by the owner, in every mode but Full access, and an
+  allowed command running code the agent wrote can already do anything the sandbox lets it.
 - Picking one of the owner's OpenCode agents as the agent's main mode (`--agent`) is not offered;
   theirs are there as subagents for the `task` tool.
 - OpenCode plugins are not carried over: they run code that could undo Warsha's rules.

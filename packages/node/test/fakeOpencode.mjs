@@ -17,12 +17,30 @@ const part = (p) => send('message.part.updated', { sessionID: session, part: { s
 const idle = () => send('session.idle', { sessionID: session });
 
 async function play(prompt) {
-  send('message.updated', { sessionID: session, info: { id: 'msg_u', role: 'user' } });
+  const user = (id, sid) => send('message.updated', { sessionID: sid, info: { id, sessionID: sid, role: 'user', time: { created: Date.now() } } });
+  user('msg_u', session);
+  user('msg_u', session); // The same message, updated: not a second one.
   send('message.part.updated', { sessionID: session, part: { id: 'prt_u', sessionID: session, messageID: 'msg_u', type: 'text', text: prompt } });
   send('message.updated', { sessionID: session, info: { id: 'msg_a', role: 'assistant' } });
   part({ id: 'prt_r', type: 'reasoning', text: 'Think' });
   part({ id: 'prt_r', type: 'reasoning', text: 'Thinking it over' });
   if (script === 'hang') return;
+  if (script === 'shell') {
+    // A shell command sent straight to the server: a second message in the session.
+    setTimeout(() => user('msg_shell', session), 20);
+    return;
+  }
+  if (script === 'session') {
+    setTimeout(() => send('session.created', { sessionID: 'ses_other', info: { id: 'ses_other' } }), 20);
+    return;
+  }
+  if (script === 'subagent') {
+    // A real subagent: a task call, then its session and its one message.
+    part({ id: 'prt_task', type: 'tool', tool: 'task', callID: 'c0', state: { status: 'running', input: {} } });
+    send('session.created', { sessionID: 'ses_child', info: { id: 'ses_child', parentID: session } });
+    user('msg_child', 'ses_child');
+    part({ id: 'prt_task', type: 'tool', tool: 'task', callID: 'c0', state: { status: 'completed', input: {}, output: 'done' } });
+  }
   const command = script === 'secret' ? 'echo $OPENCODE_SERVER_PASSWORD' : 'echo hi';
   part({ id: 'prt_t', type: 'tool', tool: 'bash', callID: 'c1', state: { status: 'running', input: { command } } });
   send('permission.asked', { id: 'per_1', sessionID: session, permission: 'bash', patterns: [command], metadata: { command }, always: [] });

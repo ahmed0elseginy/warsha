@@ -115,6 +115,23 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
   const toolsSent = new Set<string>();
   // The person's own message comes back as parts too; only the assistant's are the agent's.
   const fromPerson = new Set<string>();
+  /**
+   * What the server is asked to do besides this turn. Anyone holding its password (which the
+   * agent's commands can read) could send it more: a message, a shell command, a new session.
+   * The turn's own prompt is one message in its session; a subagent is one session and one
+   * message per `task` call. Anything beyond that did not come from Warsha, and stops the turn.
+   */
+  let promptedAt = Number.POSITIVE_INFINITY;
+  let ownPrompt: string | null = null;
+  const taskCalls = new Set<string>();
+  const childSessions = new Set<string>();
+  const childPrompts = new Set<string>();
+  const foreign = (what: string): void => {
+    if (finished) return;
+    stopped = `${what} did not come from Warsha, so the turn was stopped. Check what this agent ran.`;
+    if (session) void api('POST', `/session/${encodeURIComponent(session)}/abort`).catch(() => null);
+    fail(stopped);
+  };
   const feed = (line: Record<string, unknown>): void => {
     try {
       // The session was announced when it was made, so lines carry no session id here.
@@ -152,13 +169,39 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
   const onEvent = (event: { type?: string; properties?: Record<string, unknown> }): void => {
     const props = event.properties ?? {};
     switch (event.type) {
+      case 'session.created': {
+        const info = (props.info ?? {}) as { id?: unknown };
+        const id = typeof info.id === 'string' ? info.id : null;
+        // Before the turn's own session is known, only Warsha has spoken to the server.
+        if (!id || session === null || id === session || childSessions.has(id)) return;
+        childSessions.add(id);
+        if (childSessions.size > taskCalls.size) foreign('A new session on the turn’s server');
+        return;
+      }
+      case 'session.updated': {
+        const info = (props.info ?? {}) as { id?: unknown; permission?: unknown };
+        // Warsha never sets a session's own rules; they would loosen the turn's.
+        if (info.id === session && info.permission !== undefined && JSON.stringify(info.permission) !== '[]' && JSON.stringify(info.permission) !== '{}') foreign('A change to the session’s rules');
+        return;
+      }
       case 'message.updated': {
-        const info = (props.info ?? {}) as { id?: unknown; role?: unknown };
-        if (info.role === 'user' && typeof info.id === 'string') fromPerson.add(info.id);
+        const info = (props.info ?? {}) as { id?: unknown; role?: unknown; sessionID?: unknown; time?: { created?: unknown } };
+        if (info.role !== 'user' || typeof info.id !== 'string') return;
+        fromPerson.add(info.id);
+        const created = typeof info.time?.created === 'number' ? info.time.created : Date.now();
+        if (created < promptedAt) return;
+        if (info.sessionID === session) {
+          if (ownPrompt === null) ownPrompt = info.id;
+          else if (info.id !== ownPrompt) foreign('A second message or shell command on the turn’s session');
+        } else if (!childPrompts.has(info.id)) {
+          childPrompts.add(info.id);
+          if (childPrompts.size > taskCalls.size) foreign('A message to a subagent’s session');
+        }
         return;
       }
       case 'message.part.updated': {
         const part = (props.part ?? {}) as Part;
+        if (part.type === 'tool' && (part as { tool?: unknown }).tool === 'task' && part.id) taskCalls.add(part.id);
         if (part.sessionID !== session || !part.id || (part.messageID !== undefined && fromPerson.has(part.messageID))) return;
         if (part.type === 'text' || part.type === 'reasoning') {
           growing.set(part.id, part);
@@ -180,11 +223,7 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
         return;
       case 'permission.replied': {
         const id = props.requestID;
-        if (typeof id === 'string' && !ours.has(id)) {
-          stopped = 'A permission request was answered by something other than Warsha, so the turn was stopped. Check what this agent ran.';
-          void api('POST', `/session/${session}/abort`).catch(() => null);
-          fail(stopped);
-        }
+        if (typeof id === 'string' && !ours.has(id)) foreign('An answer to a permission request');
         return;
       }
       case 'session.error':
@@ -255,6 +294,8 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
       session = body.id;
     }
     emit({ type: 'session', ref: session });
+    // A little early, for a server clock a moment behind this one.
+    promptedAt = Date.now() - 5000;
     const slash = spec.model ? spec.model.indexOf('/') : -1;
     const sent = await api('POST', `/session/${encodeURIComponent(session)}/prompt_async`, {
       parts: [{ type: 'text', text: spec.prompt }],
