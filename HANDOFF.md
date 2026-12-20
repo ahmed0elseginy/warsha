@@ -1056,8 +1056,12 @@ refused. Both sandboxed.
   Linux it reaches OpenCode on standard input, through a shell that then becomes OpenCode (never
   in the environment of the sandbox's `bwrap`), and Warsha's own plugin (`SERVER_GUARD`, the only
   plugin a turn loads) deletes it inside the server and marks the server not dumpable, which
-  makes its /proc entries unreadable to the agent. Tried in a sandboxed turn: no process the
-  agent could see held it, and the server still refused a wrong password. Behind that, a request
+  makes its /proc entries unreadable to the agent. The plugin is written to a fresh folder in
+  the host's /tmp, mounted read-only in the sandbox and removed after the turn. Before the prompt
+  is sent, the node itself tries to read OpenCode's /proc/<pid>/environ and does not start the
+  turn if it can (fails closed). Tried in sandboxed turns: no process the agent could see held
+  the password, writing the plugin failed (read-only), the server still refused a wrong
+  password, and with the plugin's prctl taken out the turn was refused. Behind that, a request
   naming the password, its variable or the address is refused unasked, and the turn stops on
   anything Warsha did not send: an answer, a second message or shell command, more subagent
   sessions or messages than `task` calls, a change to the session's rules. Both follow the

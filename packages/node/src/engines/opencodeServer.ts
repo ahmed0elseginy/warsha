@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { confine, confinedEnv, type SandboxPolicy } from '../sandbox.js';
 import type { EngineEvent, EngineTurn, PermissionAsk, TurnResult } from './types.js';
 
@@ -22,6 +23,12 @@ export interface ServerTurn {
   ask: (request: PermissionAsk) => Promise<{ allow: boolean; reason: string | null }>;
   /** Reads lines in `opencode run --format json`'s shape: the server's parts are fed to it as such. */
   reader: (raw: unknown, emit: (event: EngineEvent) => void) => TurnResult | void;
+  /**
+   * The folder holding Warsha's guard plugin, when the turn loads it: mounted read-only in the
+   * sandbox, removed when the turn ends. With it, the turn does not start until the server's
+   * /proc entries are seen to be hidden.
+   */
+  guardDir?: string | null;
 }
 
 interface Part {
@@ -104,6 +111,7 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
       if (finished) return;
       finished = true;
       events.abort();
+      if (spec.guardDir) rmSync(spec.guardDir, { recursive: true, force: true });
       signal('SIGTERM');
       setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS).unref();
       resolve(outcome);
@@ -304,6 +312,11 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
       if (!created.ok || typeof body.id !== 'string') throw new Error(`OpenCode would not start a session (${created.status}).`);
       session = body.id;
     }
+    // Nothing of the agent's runs before the prompt: the last moment to check the guard worked.
+    if (spec.guardDir && process.platform === 'linux' && child.pid !== undefined) {
+      const hidden = await serverHidden(child.pid);
+      if (hidden !== true) throw new Error(hidden === null ? 'Warsha could not find OpenCode’s server to check it, so the turn was not started.' : 'OpenCode’s server could not hide its password from the agent’s commands, so the turn was not started.');
+    }
     emit({ type: 'session', ref: session });
     // A little early, for a server clock a moment behind this one.
     promptedAt = Date.now() - 5000;
@@ -350,4 +363,61 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
     },
     done,
   };
+}
+
+/**
+ * Whether the OpenCode server under `root` keeps its first environment, which holds its
+ * password, from other processes: read from outside the sandbox, as an agent's command would try
+ * from inside. True once its /proc/<pid>/environ cannot be read; null when no server is found.
+ * Waits up to two seconds for the guard plugin to load.
+ */
+export async function serverHidden(root: number): Promise<boolean | null> {
+  for (let attempt = 0; ; attempt++) {
+    const servers = descendants(root).filter((pid) => {
+      try {
+        // OpenCode itself, not the sandbox or the shell whose own arguments name it.
+        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[1] === 'serve';
+      } catch {
+        return false;
+      }
+    });
+    const readable = servers.filter((pid) => {
+      try {
+        readFileSync(`/proc/${pid}/environ`);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (servers.length > 0 && readable.length === 0) return true;
+    if (attempt >= 20) return servers.length === 0 ? null : false;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Every process under `root`, read from the parents /proc gives. */
+function descendants(root: number): number[] {
+  const parents = new Map<number, number>();
+  for (const name of readdirSync('/proc')) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      // The parent is the second field after the command, which may itself hold spaces.
+      const stat = readFileSync(`/proc/${name}/stat`, 'utf8');
+      parents.set(Number(name), Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]));
+    } catch {
+      // Gone already.
+    }
+  }
+  const found: number[] = [];
+  const queue = [root];
+  while (queue.length > 0) {
+    const pid = queue.shift()!;
+    for (const [child, parent] of parents) {
+      if (parent === pid && !found.includes(child)) {
+        found.push(child);
+        queue.push(child);
+      }
+    }
+  }
+  return found;
 }

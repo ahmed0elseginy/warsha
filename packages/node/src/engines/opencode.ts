@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -449,16 +449,18 @@ export function openCodeAdapter(command = 'opencode'): EngineAdapter {
       rmSync(instructions, { force: true, recursive: true });
       writeFileSync(instructions, options.systemPrompt, { mode: 0o600 });
       const asking = asksThroughServer(options);
-      const guard = join(work, 'warsha-guard.js');
-      rmSync(guard, { force: true, recursive: true });
-      if (asking) writeFileSync(guard, SERVER_GUARD, { mode: 0o600 });
+      // Outside every folder the agent can write, and read-only inside its sandbox, so the agent
+      // cannot change the code its server loads. Removed when the turn ends.
+      const guardDir = asking ? mkdtempSync(join(tmpdir(), 'warsha-guard-')) : null;
+      const guard = guardDir ? join(guardDir, 'warsha-guard.js') : null;
+      if (guard) writeFileSync(guard, SERVER_GUARD, { mode: 0o400 });
       const env = {
         ...agentDirs(options.home, confined),
         PWD: options.cwd,
         // The task's folder is the agent's to write, so an opencode.json or .opencode folder
         // there could loosen the rules below. OpenCode reads neither while this is set.
         OPENCODE_DISABLE_PROJECT_CONFIG: '1',
-        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions, process.platform === 'linux' ? ownerConfig() : {}, asking ? guard : null)),
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions, process.platform === 'linux' ? ownerConfig() : {}, guard)),
         ...(options.tools ? { [TOKEN_ENV]: options.tools.token } : {}),
       };
       if (asking) {
@@ -466,7 +468,8 @@ export function openCodeAdapter(command = 'opencode'): EngineAdapter {
           command,
           cwd: options.cwd,
           env,
-          sandbox: options.sandbox,
+          sandbox: options.sandbox && guardDir ? { ...options.sandbox, shown: [...(options.sandbox.shown ?? []), guardDir] } : options.sandbox,
+          guardDir,
           prompt: options.prompt,
           resumeRef: options.resumeRef,
           model: options.model,
