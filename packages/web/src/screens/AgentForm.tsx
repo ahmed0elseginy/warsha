@@ -1,4 +1,4 @@
-import { AgentRole, PermissionMode, type AgentView } from '@warsha/contracts';
+import { AgentRole, PermissionMode, type AgentView, type EngineModel } from '@warsha/contracts';
 import { gateStage } from '@warsha/model';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -32,11 +32,21 @@ export function AgentForm() {
   const [nameTouched, setNameTouched] = useState(Boolean(existing));
   const [engine, setEngine] = useState(existing?.engine ?? engines.find((e) => e.installed && e.id !== 'demo')?.id ?? engines.find((e) => e.installed)?.id ?? '');
   const [model, setModel] = useState(existing?.model ?? '');
+  const [effort, setEffort] = useState(existing?.effort ?? '');
   const [stageKey, setStageKey] = useState(existing ? (existing.stageKey ?? '') : defaultStage(firstRole));
   const [mode, setMode] = useState<PermissionMode>(existing?.permissionMode ?? 'supervised');
   const [instructions, setInstructions] = useState(existing?.instructions ?? '');
   const [busy, setBusy] = useState(false);
   const info = engines.find((e) => e.id === engine);
+  const picked = info?.models?.find((m) => m.id === model);
+  // A model's own levels win; an engine-wide list holds for any model, the default included.
+  const efforts = picked && picked.efforts.length > 0 ? picked.efforts : (info?.efforts ?? []);
+  const pickModel = (next: string) => {
+    setModel(next);
+    const found = info?.models?.find((m) => m.id === next);
+    const levels = found && found.efforts.length > 0 ? found.efforts : (info?.efforts ?? []);
+    if (!levels.includes(effort)) setEffort('');
+  };
 
   const pickRole = (next: AgentRole) => {
     setRole(next);
@@ -46,7 +56,7 @@ export function AgentForm() {
 
   const save = async () => {
     setBusy(true);
-    const fields = { name: name.trim(), role, engine, model: model.trim() || null, permissionMode: mode, instructions, stageKey: role === 'lead' ? null : stageKey || null };
+    const fields = { name: name.trim(), role, engine, model: model.trim() || null, effort: efforts.includes(effort) ? effort : null, permissionMode: mode, instructions, stageKey: role === 'lead' ? null : stageKey || null };
     const done = existing
       ? await run({ type: 'agent.update', payload: { projectId: id, agentId: existing.id, patch: fields } })
       : await run({ type: 'agent.add', payload: { projectId: id, agent: fields } });
@@ -66,7 +76,7 @@ export function AgentForm() {
           void save();
         }}
       >
-        <div className="g one" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div className="g one" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
           <label className="lab">
             {t('form.role')}
             <select className="inp" value={role} onChange={(event) => pickRole(event.target.value as AgentRole)}>
@@ -90,24 +100,6 @@ export function AgentForm() {
               }}
             />
           </label>
-        </div>
-        <div className="note">{t(`role_note.${role}`)}</div>
-        <div className="g one" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
-          <label className="lab">
-            {t('form.engine')}
-            <select className="inp" value={engine} onChange={(event) => setEngine(event.target.value)} required>
-              {engines.map((e) => (
-                <option key={e.id} value={e.id} disabled={!e.installed}>
-                  {e.name}
-                  {e.installed ? '' : ` (${t('engines.missing')})`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="lab">
-            {t('form.model')}
-            <input className="inp ltr" value={model} onChange={(event) => setModel(event.target.value)} placeholder={t('form.model_default')} maxLength={80} />
-          </label>
           <label className="lab">
             {t('form.station')}
             <select className="inp" value={role === 'lead' ? '' : stageKey} disabled={role === 'lead'} onChange={(event) => setStageKey(event.target.value)}>
@@ -120,7 +112,44 @@ export function AgentForm() {
             </select>
           </label>
         </div>
+        <div className="note">{t(`role_note.${role}`)}</div>
+        <div className="g one" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+          <label className="lab">
+            {t('form.engine')}
+            <select
+              className="inp"
+              value={engine}
+              onChange={(event) => {
+                setEngine(event.target.value);
+                // Another engine has other models.
+                setModel('');
+                setEffort('');
+              }}
+              required
+            >
+              {engines.map((e) => (
+                <option key={e.id} value={e.id} disabled={!e.installed}>
+                  {e.name}
+                  {e.installed ? '' : ` (${t('engines.missing')})`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ModelField models={info?.models} value={model} onChange={pickModel} />
+          <label className="lab">
+            {t('form.effort')}
+            <select className="inp" value={efforts.includes(effort) ? effort : ''} disabled={efforts.length === 0} onChange={(event) => setEffort(event.target.value)}>
+              <option value="">{efforts.length === 0 ? t('form.effort_none') : t('form.model_default')}</option>
+              {efforts.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         {info?.note ? <div className="note">{info.note}</div> : null}
+        {picked && !picked.tools ? <div className="note">{t('form.model_no_tools')}</div> : null}
 
         <div>
           <div style={{ font: '500 16px/24px var(--f-ui)' }}>{t('form.permission')}</div>
@@ -156,5 +185,58 @@ export function AgentForm() {
         </div>
       </form>
     </Page>
+  );
+}
+
+/** A list of the engine's models when it gives one, with a way to type any other; a text box otherwise. */
+function ModelField({ models, value, onChange }: { models: EngineModel[] | undefined; value: string; onChange: (model: string) => void }) {
+  const { t } = useTranslation();
+  const listed = models !== undefined && models.length > 0;
+  const [typing, setTyping] = useState(!listed || (value !== '' && !models?.some((m) => m.id === value)));
+  if (!listed || typing) {
+    return (
+      <label className="lab">
+        {t('form.model')}
+        <input className="inp ltr" value={value} onChange={(event) => onChange(event.target.value)} placeholder={listed ? 'provider/model' : t('form.model_default')} maxLength={200} spellCheck={false} />
+        {listed ? (
+          <button type="button" className="btn sm" style={{ justifySelf: 'start' }} onClick={() => setTyping(false)}>
+            {t('form.model_list')}
+          </button>
+        ) : null}
+      </label>
+    );
+  }
+  const groups = new Map<string, EngineModel[]>();
+  for (const m of models) groups.set(m.provider ?? '', [...(groups.get(m.provider ?? '') ?? []), m]);
+  const label = (m: EngineModel) =>
+    [m.name, m.free ? t('form.model_free') : null, m.context ? t('form.model_context', { size: m.context >= 1_000_000 ? `${Number((m.context / 1_000_000).toFixed(1))}M` : `${Math.round(m.context / 1000)}k` }) : null, m.tools ? null : t('form.model_no_tools_short')].filter(Boolean).join(' · ');
+  const options = (list: EngineModel[]) =>
+    list.map((m) => (
+      <option key={m.id} value={m.id}>
+        {label(m)}
+      </option>
+    ));
+  return (
+    <label className="lab">
+      {t('form.model')}
+      <select
+        className="inp"
+        value={value}
+        onChange={(event) => {
+          if (event.target.value === '\u0000other') setTyping(true);
+          else onChange(event.target.value);
+        }}
+      >
+        <option value="">{t('form.model_default')}</option>
+        {groups.size === 1 && groups.has('')
+          ? options(models)
+          : [...groups].map(([provider, list]) => (
+              <optgroup key={provider} label={provider}>
+                {options(list)}
+              </optgroup>
+            ))}
+        <option value={'\u0000other'}>{t('form.model_other')}</option>
+      </select>
+    </label>
   );
 }

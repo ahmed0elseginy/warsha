@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'design/**', 'docs/**', 'packages/web/public/**', 'packages/desktop/app/**', 'packages/desktop/release/**', 'packages/android/app/build/**', 'packages/android/app/src/main/assets/app/generated/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'design/**', 'docs/**', 'packages/web/public/**', 'packages/desktop/app/**', 'packages/desktop/release/**', 'packages/android/app/build/**', 'packages/android/app/src/main/assets/app/generated/**', 'packages/node/test/fakeOpencode.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

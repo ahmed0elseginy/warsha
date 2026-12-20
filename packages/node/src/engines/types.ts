@@ -1,4 +1,4 @@
-import type { EngineInfo, EngineSignIn, PermissionMode, ThreadItem, TurnOutcome, Usage } from '@warsha/contracts';
+import type { EngineInfo, EngineModel, EngineSignIn, PermissionMode, ThreadItem, TurnOutcome, Usage } from '@warsha/contracts';
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SandboxPolicy } from '../sandbox.js';
@@ -47,6 +47,8 @@ export interface TurnOptions {
   /** The engine's own id for this thread, to continue it. Null on the first turn. */
   resumeRef: string | null;
   model: string | null;
+  /** The engine's own effort word, or null for its default. */
+  effort?: string | null;
   permissionMode: PermissionMode;
   /** A folder owned by the node for this agent's generated config. Never the user's own. */
   home: string;
@@ -69,6 +71,18 @@ export interface TurnOptions {
   sandbox: SandboxPolicy | null;
   /** The key or token the owner saved for this engine, when there is one. Only for this turn. */
   signIn?: string | null;
+  /**
+   * Puts an engine's request to use a tool before the owner, as the agent's mode says, and
+   * resolves with the answer. For engines that ask through their adapter rather than a tool.
+   */
+  ask?: (request: PermissionAsk) => Promise<{ allow: boolean; reason: string | null }>;
+}
+
+/** A request from the engine to use one tool, with what it would do. */
+export interface PermissionAsk {
+  /** The engine's own name for the tool, such as `bash` or `edit`. */
+  tool: string;
+  input: Record<string, unknown>;
 }
 
 /** `tools` are the names it offered at its last test, for engines that must name each tool they allow. */
@@ -107,13 +121,20 @@ export interface EngineAdapter {
   startTurn(options: TurnOptions): EngineTurn;
   /** For an engine whose sign-in Warsha can read, keep a key for, and open. */
   signIn?: SignInSupport;
+  /** The models an agent may pick, as the engine lists them now. Never throws. */
+  models?(): Promise<EngineModel[]>;
+  /** Effort levels for every model of this engine. */
+  efforts?: string[];
 }
 
 export interface SignInSupport {
-  /** What a value the owner pastes is, by its look; null when it is neither. */
-  kindOf(value: string): 'api-key' | 'token' | null;
+  /**
+   * What a value the owner pastes is, by its look; null when it is neither. Absent for an
+   * engine whose keys Warsha does not keep.
+   */
+  kindOf?(value: string): 'api-key' | 'token' | null;
   /** How the engine is signed in now, with the saved value when there is one. Never throws. */
-  status(saved: string | null): Promise<Omit<EngineSignIn, 'saved'>>;
+  status(saved: string | null): Promise<Omit<EngineSignIn, 'saved' | 'command' | 'keys'>>;
   /** What a person runs to sign in, as an argument array. */
   login: string[];
 }

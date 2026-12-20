@@ -66,8 +66,8 @@ export class EngineRegistry {
     this.info = await Promise.all(
       [...this.adapters.values()].map(async (a) => {
         const found = await a.detect();
-        const info: EngineInfo = { id: a.id, name: a.name, capabilities: a.capabilities, ...found };
-        return found.installed ? { ...info, ...(await this.signInOf(a)) } : info;
+        const info: EngineInfo = { id: a.id, name: a.name, capabilities: a.capabilities, ...found, ...(a.efforts ? { efforts: a.efforts } : {}) };
+        return found.installed ? { ...info, ...(await this.signInOf(a)), ...(await this.modelsOf(a)) } : info;
       }),
     );
     this.detected = true;
@@ -82,18 +82,27 @@ export class EngineRegistry {
     const { signIn } = await this.signInOf(adapter);
     const current = this.info.findIndex((e) => e.id === id);
     if (current !== -1 && JSON.stringify(this.info[current]!.signIn) !== JSON.stringify(signIn)) {
-      this.info = this.info.map((e, i) => (i === current ? { ...e, signIn } : e));
-      this.changed();
+      // A new sign-in can bring a provider's models with it.
+      const models = await this.modelsOf(adapter);
+      const now = this.info.findIndex((e) => e.id === id);
+      if (now !== -1) {
+        this.info = this.info.map((e, i) => (i === now ? { ...e, signIn, ...models } : e));
+        this.changed();
+      }
     }
     return signIn;
   }
 
+  private async modelsOf(adapter: EngineAdapter): Promise<Pick<EngineInfo, 'models'>> {
+    return adapter.models ? { models: await adapter.models() } : {};
+  }
+
   private async signInOf(adapter: EngineAdapter): Promise<Pick<EngineInfo, 'signIn'>> {
     if (!adapter.signIn) return {};
-    const saved = this.savedSignIn(adapter.id);
-    const kind = saved ? adapter.signIn.kindOf(saved) : null;
+    const saved = adapter.signIn.kindOf ? this.savedSignIn(adapter.id) : null;
+    const kind = saved ? (adapter.signIn.kindOf?.(saved) ?? null) : null;
     const status = await adapter.signIn.status(kind ? saved : null);
-    return { signIn: { ...status, saved: kind } };
+    return { signIn: { ...status, saved: kind, command: adapter.signIn.login.join(' '), keys: adapter.signIn.kindOf !== undefined } };
   }
 
   private changed(): void {

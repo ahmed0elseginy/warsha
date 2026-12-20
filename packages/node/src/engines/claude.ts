@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { EngineSignIn, PermissionMode } from '@warsha/contracts';
+import type { EngineModel, EngineSignIn, PermissionMode } from '@warsha/contracts';
 import { runLineProcess, versionOf } from './process.js';
 import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type SignInSupport, type TurnOptions, type TurnResult } from './types.js';
 
@@ -116,6 +116,7 @@ export function claudeArgs(options: TurnOptions, mcpConfigFile: string | null): 
   // Its skills are read without asking: a `//` rule is an absolute path to Claude Code.
   if (options.skillsDir && options.permissionMode !== 'full-access') args.push('--allowedTools', `Read(/${options.skillsDir}/**)`);
   if (options.model) args.push('--model', options.model);
+  if (options.effort) args.push('--effort', options.effort);
   if (options.resumeRef) args.push('--resume', options.resumeRef);
   return args;
 }
@@ -156,6 +157,14 @@ function agentConfig(home: string, confined: boolean): string | null {
   return dir;
 }
 
+/** What `--effort` takes, as Claude Code 2.1 lists them. */
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const CLAUDE_MODELS: EngineModel[] = [
+  ['opus', 'Opus'],
+  ['sonnet', 'Sonnet'],
+  ['haiku', 'Haiku'],
+].map(([id, name]) => ({ id: id!, name: name!, provider: null, free: false, context: null, tools: true, efforts: CLAUDE_EFFORTS }));
+
 /** An Anthropic API key, or a long-lived sign-in token from `claude setup-token`. */
 export function claudeKindOf(value: string): 'api-key' | 'token' | null {
   const v = value.trim();
@@ -178,7 +187,7 @@ export function claudeSignInEnv(saved: string | null | undefined): Record<string
 const METHODS: Record<string, EngineSignIn['method']> = { 'claude.ai': 'subscription', api_key: 'api-key', oauth_token: 'token', console: 'console' };
 
 /** Reads what `claude auth status --json` printed. Exported for tests. */
-export function readClaudeStatus(out: string): Omit<EngineSignIn, 'saved'> {
+export function readClaudeStatus(out: string): Omit<EngineSignIn, 'saved' | 'command' | 'keys'> {
   let json: { loggedIn?: unknown; authMethod?: unknown; loginExpiresAt?: unknown };
   try {
     json = JSON.parse(out) as typeof json;
@@ -212,6 +221,9 @@ export function claudeAdapter(command = 'claude'): EngineAdapter {
     name: 'Claude Code',
     capabilities: { resume: true, usage: true, permissionRequests: true, sandbox: true, tools: true },
     signIn: claudeSignIn(command),
+    efforts: CLAUDE_EFFORTS,
+    // Claude Code's own names, which always point at the newest model of each kind.
+    models: () => Promise.resolve(CLAUDE_MODELS),
     // The agent's own settings folder sits in its home, which is writable already. The sign-in
     // file is shared with the person, so a token refreshed in a turn stays good outside it.
     statePaths: () => (existsSync(credentialsOf()) ? [credentialsOf()] : []),

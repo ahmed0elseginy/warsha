@@ -85,6 +85,7 @@ export function readCodexLine(raw: unknown, emit: (event: EngineEvent) => void):
 export function codexArgs(options: TurnOptions): string[] {
   const args = ['exec', '--json', '--skip-git-repo-check', '--cd', options.cwd, '--sandbox', SANDBOX[options.permissionMode]];
   if (options.model) args.push('--model', options.model);
+  if (options.effort) args.push('-c', `model_reasoning_effort=${JSON.stringify(options.effort)}`);
   if (options.tools) {
     // Config is passed per run, so the user's own ~/.codex/config.toml is never edited.
     args.push('-c', `mcp_servers.warsha.url=${JSON.stringify(options.tools.url)}`);
@@ -112,6 +113,7 @@ export function codexAdapter(command = 'codex'): EngineAdapter {
     // Codex confines itself with its own --sandbox flag. The node does not wrap it a second
     // time, and since that was never run here, it is not counted as sandboxed.
     capabilities: { resume: true, usage: true, permissionRequests: false, sandbox: false, tools: true },
+    efforts: ['minimal', 'low', 'medium', 'high'],
     async detect() {
       const version = await versionOf(command);
       if (version === null) return { installed: false, version: null, note: 'Codex was not found on this machine.' };

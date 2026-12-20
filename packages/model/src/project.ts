@@ -94,6 +94,8 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
     case 'agent.added': {
       const agent: AgentView = {
         ...event.payload.agent,
+        // Agents added before efforts existed have none.
+        effort: event.payload.agent.effort ?? null,
         status: 'idle',
         statusReason: null,
         currentThreadId: null,

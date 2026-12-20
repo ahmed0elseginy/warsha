@@ -192,6 +192,9 @@ export function describeRequest(input: unknown, folder: string): string {
     const where = shown.startsWith('..') || isAbsolute(shown) ? file : shown;
     const content = text(fields.content);
     if (content !== null) return `${where}\n\n${preview(content)}`;
+    // OpenCode sends an edit as a unified diff.
+    const diff = text(fields.diff);
+    if (diff !== null) return `${where}\n\n${preview(diff, 20)}`;
     const before = text(fields.old_string);
     const after = text(fields.new_string);
     if (before !== null && after !== null) return `${where}\n\n- ${preview(before, 6).replace(/\n/g, '\n- ')}\n+ ${preview(after, 6).replace(/\n/g, '\n+ ')}`;
@@ -795,6 +798,7 @@ export class ProjectRuntime {
       systemPrompt: this.systemPrompt(agent, skills, servers),
       resumeRef: thread.engineRef,
       model: agent.model,
+      effort: agent.effort ?? null,
       permissionMode: agent.permissionMode,
       home,
       // The stage is the agent's only while it holds the task there. Asked about a task that
@@ -806,6 +810,12 @@ export class ProjectRuntime {
       sandbox,
       // Read from the sealed store for this turn only; the adapter hands it to the engine alone.
       signIn: adapter.signIn ? this.deps.engines.savedSignIn(agent.engine) : null,
+      // For an engine that asks through its adapter: the same path as Claude Code's approve tool.
+      ask: async (request) => {
+        const current = this.state.agents.find((a) => a.id === agentId) ?? agent;
+        const answer = await this.approve({ agentId, threadId: thread.id, turnId, taskId: thread.taskId }, current, request.tool, request.input);
+        return answer.behavior === 'allow' ? { allow: true, reason: null } : { allow: false, reason: answer.message ?? null };
+      },
     });
     const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };
     this.running.set(thread.id, running);
@@ -1214,7 +1224,8 @@ export class ProjectRuntime {
     const command = typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : null;
     // The workshop's own tools carry their own checks; asking a person for each would only add noise.
     if (/^mcp__warsha__/.test(tool)) return { behavior: 'allow', updatedInput: input };
-    if (agent.permissionMode === 'auto' && tool === 'Bash' && command !== null && autoAllowed(command)) {
+    // Claude Code calls it Bash, OpenCode bash.
+    if (agent.permissionMode === 'auto' && /^bash$/i.test(tool) && command !== null && autoAllowed(command)) {
       return { behavior: 'allow', updatedInput: input };
     }
     const task = context.taskId ? this.state.tasks.find((t) => t.id === context.taskId) : undefined;

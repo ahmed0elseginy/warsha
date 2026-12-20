@@ -794,7 +794,7 @@ export class NodeCore {
 
       'engine.signin_set': (_ctx, payload) => {
         const adapter = this.engines.get(payload.engine);
-        if (!adapter?.signIn) throw new CommandRejected('engine_not_found', 'Warsha cannot keep a sign-in for that engine.');
+        if (!adapter?.signIn?.kindOf) throw new CommandRejected('engine_not_found', 'Warsha cannot keep a sign-in for that engine.');
         if (payload.value === null) {
           this.sealed.remove(engineSignInRef(adapter.id));
         } else {

@@ -18,6 +18,17 @@ export function SignInState({ engine }: { engine: EngineInfo }) {
   const { t, i18n } = useTranslation();
   const signIn = engine.signIn;
   if (!signIn) return null;
+  if (signIn.providers) {
+    // An engine of many providers: which it holds a sign-in for. None is not an error, since
+    // some models need no sign-in at all.
+    const some = signIn.providers.length > 0;
+    return (
+      <span className="chip" style={{ cursor: 'default', whiteSpace: 'normal' }}>
+        <Scr status={some ? 'done' : null} />
+        {some ? t('signin.providers', { list: signIn.providers.join(', ') }) : t('signin.no_providers')}
+      </span>
+    );
+  }
   const ok = signIn.state === 'signed-in';
   const how = signIn.saved ? t(`signin.saved_${signIn.saved}`) : ok && signIn.method ? t(`signin.method_${signIn.method}`) : null;
   const until = ok && signIn.expiresAt && !signIn.saved ? new Date(signIn.expiresAt).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
@@ -34,7 +45,7 @@ export function SignInState({ engine }: { engine: EngineInfo }) {
 /** The Sign in button: opens the engine's own sign-in in a terminal window on the computer. */
 export function SignInButton({ engine, small }: { engine: EngineInfo; small?: boolean }) {
   // The main action only while it is needed.
-  const main = engine.signIn?.state !== 'signed-in';
+  const main = engine.signIn?.state !== 'signed-in' && !engine.signIn?.providers;
   const { t } = useTranslation();
   const run = useRun();
   const { canOperate } = useScope();
@@ -81,8 +92,8 @@ export function SignInPanel({ engine }: { engine: EngineInfo }) {
           </button>
         ) : null}
       </div>
-      {!onThisComputer() ? <div className="note">{t('signin.elsewhere', { command: 'claude auth login' })}</div> : null}
-      {canOperate ? (
+      {!onThisComputer() ? <div className="note">{t('signin.elsewhere', { command: signIn.command })}</div> : null}
+      {canOperate && signIn.keys ? (
         <form
           className="g"
           style={{ gap: 8 }}

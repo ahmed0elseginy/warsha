@@ -10,13 +10,20 @@ export type PermissionMode = z.infer<typeof PermissionMode>;
 export const AgentRole = z.enum(['lead', 'planner', 'backend', 'frontend', 'tests', 'docs', 'general']);
 export type AgentRole = z.infer<typeof AgentRole>;
 
+export const Effort = z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,23}$/, 'An effort is one short word, such as high.');
+
 export const Agent = z.object({
   id: Id,
   name: z.string().trim().min(1).max(40),
   role: AgentRole,
   /** An engine id from the `engines` topic, for example `claude-code`. */
   engine: Id,
-  model: z.string().trim().min(1).max(80).nullable(),
+  model: z.string().trim().min(1).max(200).nullable(),
+  /**
+   * How hard the model thinks, in the engine's own words (Claude Code's `--effort`, OpenCode's
+   * `--variant`). Null is the engine's default. Older agents have none.
+   */
+  effort: Effort.nullable().default(null),
   permissionMode: PermissionMode,
   instructions: z.string().max(8000),
   /** The stage this agent staffs. Null for the lead, who works on no crate. */
@@ -29,7 +36,8 @@ export const AgentInput = Agent.omit({ id: true }).extend({
   model: Agent.shape.model.default(null),
   instructions: Agent.shape.instructions.default(''),
 });
-export const AgentPatch = Agent.omit({ id: true }).partial();
+// Without the default: a patch that leaves out the effort must not clear it.
+export const AgentPatch = Agent.omit({ id: true }).extend({ effort: Effort.nullable() }).partial();
 
 /** One writer: the reducer in `@warsha/model`, fed by turn, question and permission events. */
 export const AgentStatus = z.enum(['idle', 'working', 'waiting', 'failed', 'done']);
@@ -578,8 +586,31 @@ export const EngineSignIn = z.object({
   saved: z.enum(['api-key', 'token']).nullable(),
   /** When the engine's own sign-in runs out, when it says. */
   expiresAt: Timestamp.nullable(),
+  /** The command a person runs to sign in, shown where Warsha cannot open it. */
+  command: z.string(),
+  /** Whether Warsha can keep a key or token for this engine. */
+  keys: z.boolean(),
+  /** For an engine with many providers: those it holds a sign-in for, by name. */
+  providers: z.array(z.string()).optional(),
 });
 export type EngineSignIn = z.infer<typeof EngineSignIn>;
+
+export const EngineModel = z.object({
+  /** What the engine is given, for example `opencode/big-pickle` or `opus`. */
+  id: z.string(),
+  name: z.string(),
+  /** The provider's name, to group by. Null for an engine with one provider. */
+  provider: z.string().nullable(),
+  /** No cost per token, as the engine reports it. */
+  free: z.boolean(),
+  /** Tokens it can read at once. Null when not reported. */
+  context: z.number().int().nullable(),
+  /** False when the engine says it cannot call tools, so an agent could not work with it. */
+  tools: z.boolean(),
+  /** Effort levels this model takes. Empty when it takes none. */
+  efforts: z.array(z.string()),
+});
+export type EngineModel = z.infer<typeof EngineModel>;
 
 export const EngineInfo = z.object({
   id: Id,
@@ -590,6 +621,10 @@ export const EngineInfo = z.object({
   note: z.string().nullable(),
   /** Absent for an engine Warsha cannot ask, or cannot sign in for the person. */
   signIn: EngineSignIn.optional(),
+  /** Models an agent may pick, as the engine lists them. Absent when it does not say. */
+  models: z.array(EngineModel).optional(),
+  /** Effort levels that hold for every model of this engine. A model's own list wins. */
+  efforts: z.array(z.string()).optional(),
   capabilities: z.object({
     resume: z.boolean(),
     usage: z.boolean(),

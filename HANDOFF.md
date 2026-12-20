@@ -827,7 +827,7 @@ tested before it is kept). Files adds a sidebar entry to every screen. None of t
 
 - OpenCode has not been run with the node's own tools (the `warsha` MCP server). Their names
   in the rules (`warsha_<tool>`) follow how OpenCode names a server's tools, which was not
-  seen on this machine.
+  seen on this machine. *(Done on 2026-12-21: section 27.)*
 - OpenCode keys set in environment variables (such as `OPENAI_API_KEY`) are removed inside
   the sandbox, as every key-like variable is. Keys saved with `opencode auth login` work.
 - On Linux an agent's OpenCode gets its own settings folder through `XDG_CONFIG_HOME`, and so
@@ -1028,3 +1028,40 @@ window (with a harmless `echo`, not the real sign-in).
   saved here should be one the owner is willing to have an agent see.
 - Codex and OpenCode keep the written steps on the card; only Claude Code has the button and the
   saved key.
+
+## 27. OpenCode made a first-class engine (2026-12-21)
+
+The owner asked to support OpenCode more than the others: its models, their own setup, and
+real power. Four pieces, all built.
+
+| Piece | What it does | Where |
+|---|---|---|
+| Warsha's tools, for real | OpenCode with a free model called `list_agents`, `create_task`, `remember`, `send_message`, `list_tasks` and `ask_human` through the node, in Auto and in Supervised, sandboxed. Each did its work (a task, a note, a message, a question). The old limit is gone | tried by hand, see below |
+| Models | Settings and the agent form get each engine's models: OpenCode's from `opencode models --verbose --pure` (provider, name, free or not, context, whether it can call tools, its variants), Claude Code's names (Opus, Sonnet, Haiku). The Model box is a list grouped by provider, with Another model… to type any id. A model that cannot call tools is said so | `EngineModel` in contracts, `readOpenCodeModels`, `AgentForm.tsx` |
+| Effort | A new agent field. Claude Code gets `--effort` (low, medium, high, xhigh, max), OpenCode `--variant` (the model's own list), Codex `model_reasoning_effort`. One short word or nothing; a change that leaves it out keeps it | `Agent.effort`, the three adapters |
+| OpenCode sign-in | Settings shows the providers OpenCode is signed in to (names read from its `auth.json`, never the keys), or "free models only". Sign in opens `opencode auth login` in a terminal, as for Claude Code. Warsha keeps no OpenCode keys itself: `opencode auth login` already stores them where every agent gets them | `openCodeSignIn` |
+| The owner's setup | On Linux each agent's OpenCode settings folder is still emptied every turn, then given from the owner's `opencode.json(c)`: providers (local servers such as Ollama, OpenRouter, their own models), the default and small models, which providers are on, and their OpenCode agents, from the config and from `agent/*.md`. Never permissions, tool servers, plugins or instructions, and an agent's own `permission:` and `tools:` are taken out: Warsha's rules still decide. Tried: two of the owner's subagents ran through the `task` tool in a sandboxed turn; Supervised still refused an edit with an owner config allowing everything | `carriedConfig`, `withoutAgentRules`, `parseJsonc` |
+| Asking first | `opencode run` refuses whatever it would have to ask about, even attached to a server (tried). So a turn in Supervised, Accept edits or Auto now runs through `opencode serve`: a server of its own for the turn, inside its sandbox, on 127.0.0.1 with a fresh password. Warsha makes or resumes the session, sends the prompt, reads the events (fed to the same reader as before) and answers each `permission.asked` through the owner, as Claude Code's approvals go: Questions, Auto's harmless commands, the turn clock paused while waiting. Full access still uses `opencode run`. Supervised now reads and asks for edits, commands and fetches; Accept edits also edits; Auto also edits and asks for the rest. Subagents and Warsha's own tools need no asking | `opencodeServer.ts`, `openCodePermissions(…, asking)` |
+| Tests | Model and provider reading, effort per engine and kept by patches, JSONC, what is carried and what is not, Markdown agents; a stand-in OpenCode server: allowed, refused with the reason, a request touching the server refused unasked, a foreign answer stopping the turn, stopping mid-thought | `test/models.test.ts`, `opencodeServer.test.ts`, `fakeOpencode.mjs` |
+
+Tried on this computer with OpenCode 1.18.32 and its free models: a Supervised turn asked for
+`echo first-command` (allowed, ran) and the edit of `notes.txt` (refused, not written, the
+reason reached the model); an Accept edits turn asked for two commands, one allowed and one
+refused. Both sandboxed.
+
+**Limits, said plainly**
+
+- The server's password is in its environment, which OpenCode passes to every command an agent
+  runs, so an agent can read it. With it, a command could answer its own requests. A request that
+  names the password, its variable or the server's address is refused without asking, and an
+  answer that did not come from Warsha stops the turn at once; one forged answer could still let
+  one command through first. A command needs the owner's yes before it can read anything, in every
+  mode but Full access.
+- Picking one of the owner's OpenCode agents as the agent's main mode (`--agent`) is not offered;
+  theirs are there as subagents for the `task` tool.
+- OpenCode plugins are not carried over: they run code that could undo Warsha's rules.
+- Provider keys set as environment variables are still removed inside the sandbox; keys stored
+  with `opencode auth login` work. A provider in the owner's config that reads `{env:…}` gets
+  nothing there.
+- The server route was tried on Linux only. On Windows and macOS OpenCode runs with the owner's own
+  folders, as before, and the stand-in server tests are skipped on Windows.

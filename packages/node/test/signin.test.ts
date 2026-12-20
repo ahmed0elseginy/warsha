@@ -89,14 +89,14 @@ describe('a saved sign-in on the node', () => {
     const seen: TurnOptions[] = [];
     const w = await openWorkshop({ engines: [keyedEngine(seen)] });
     const signIn = () => w.node.core.engines.infoOf('keyed')?.signIn;
-    expect(signIn()).toEqual({ state: 'signed-out', method: null, saved: null, expiresAt: null });
+    expect(signIn()).toEqual({ state: 'signed-out', method: null, saved: null, expiresAt: null, command: 'keyed login', keys: true });
 
     expect(w.refuse({ type: 'engine.signin_set', payload: { engine: 'keyed', value: 'sk-proj-abcdefghijklmnopqrstuvwxyz' } })).toBe('bad_key');
     expect(w.refuse({ type: 'engine.signin_set', payload: { engine: 'demo', value: KEY } })).toBe('engine_not_found');
 
     w.run({ type: 'engine.signin_set', payload: { engine: 'keyed', value: ` ${TOKEN} ` } });
     await waitFor(() => signIn()?.saved === 'token', 'the saved token to show');
-    expect(signIn()).toEqual({ state: 'signed-in', method: 'token', saved: 'token', expiresAt: null });
+    expect(signIn()).toMatchObject({ state: 'signed-in', method: 'token', saved: 'token', expiresAt: null });
     // The value is in the sealed store, and in nothing a device can read.
     expect(JSON.stringify(w.node.core.engines.snapshot())).not.toContain(TOKEN);
     expect(JSON.stringify(w.node.core.nodeState())).not.toContain(TOKEN);
