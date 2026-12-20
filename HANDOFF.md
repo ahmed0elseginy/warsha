@@ -976,3 +976,25 @@ updater's `latest*.yml`. It carries stage 14 pieces 1 to 5 and the Teams review 
 
 - As for 0.1.1, nobody has installed the Windows or macOS builds by hand.
 - Updating from 0.1.1 to 0.1.2 by itself has not been watched happen.
+
+## 25. Release 0.1.3 (2026-12-20)
+
+Published on 2026-12-20 as the latest release, from the tag `v0.1.3` at `c21736c`: installers
+for Windows, macOS (Apple silicon and Intel) and Linux (AppImage and deb), the Android APK
+(version code 103, signed on the owner's computer with the same key as 0.1.1 and 0.1.2), and
+the updater's `latest*.yml`. It carries `3d9bf6e`: the Chat screen approved in
+`design/chat.html`, the fix-it card for engine errors (Claude Code signed out above all, which
+the owner met on Windows), Start over, Clear and reload, Reset Warsha, the uninstaller's
+question about data, and Markdown in full.
+
+The workflow made one draft, as `7635d61` meant it to; every job passed the first time.
+
+**Limits, said plainly**
+
+- Clear and reload, Reset Warsha and the uninstaller's question run only in the desktop app and
+  were not tried by hand before the release. The Windows uninstaller script was not run at all.
+- The folded line of tool calls in Chat was checked by tests, not seen on screen: the demo
+  engine uses no tools in a chat.
+- A moderate Dependabot alert stays open: `glob` 7 inside `electron-builder`, used only to make
+  the installers. The fixed `glob` (14) changes its interface, and the case it fixes (an absolute
+  ignore pattern under a path with braces) does not occur in the build.
