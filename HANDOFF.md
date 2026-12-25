@@ -782,9 +782,9 @@ Maven Central turning the Android build away (HTTP 429), so Gradle's downloads a
 **Dependencies.** tar, semver and minimatch were raised past their advisories with npm
 overrides that match only the affected versions (root `package.json`), and node-gyp to 13,
 which works with tar 8. Building from source now needs Node.js 22.22.2 or newer (24.15 or
-newer on the 24 line). One Dependabot alert stays open: glob 7, used by rimraf 2 and
-@electron/asar 3, which cannot take glob 14; its advisory needs an absolute ignore pattern
-under a folder with braces in its name, which these callers do not pass.
+newer on the 24 line). The alert on glob 7, used by rimraf 2 and @electron/asar 3, needed no
+change: its advisory was narrowed to glob 14.0.0 to 14.0.5 and GitHub withdrew the alert
+(checked 2026-12-25, no alerts open).
 
 **Limits, said plainly**
 
@@ -996,9 +996,8 @@ The workflow made one draft, as `7635d61` meant it to; every job passed the firs
   were not tried by hand before the release. The Windows uninstaller script was not run at all.
 - The folded line of tool calls in Chat was checked by tests, not seen on screen: the demo
   engine uses no tools in a chat.
-- A moderate Dependabot alert stays open: `glob` 7 inside `electron-builder`, used only to make
-  the installers. The fixed `glob` (14) changes its interface, and the case it fixes (an absolute
-  ignore pattern under a path with braces) does not occur in the build.
+- The moderate Dependabot alert on `glob` 7 inside `electron-builder`, open at this release, is
+  closed: the advisory no longer covers version 7, and GitHub withdrew it (checked 2026-12-25).
 
 ## 26. Signing Claude Code in from Warsha (2026-12-20)
 
