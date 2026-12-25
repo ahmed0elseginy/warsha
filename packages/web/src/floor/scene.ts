@@ -100,7 +100,7 @@ export function buildScene(state: ProjectState, name: string, labels: SceneLabel
       head: lead ? 5 : headOf(agent.id),
       eyes: hash % 3,
       seed: (hash * 7.3) % 100,
-      scale: lead ? 1.3 : 1,
+      scale: lead ? 1.5 : 1.25,
       lead,
       aisle: lead ? place.hy : aisle,
       ...place,
@@ -113,18 +113,18 @@ export function buildScene(state: ProjectState, name: string, labels: SceneLabel
     bot(lead, { hx: 1.3, hy, wx: 1.3, wy: hy, sx: null }, true);
   }
 
-  let x = 3.4;
+  let x = 3.2;
   const bench = agents.filter((a) => a !== lead && (a.stageKey === null || !lineStages.some((s) => s.key === a.stageKey)));
   if (bench.length > 0) {
     const cols = Math.ceil(bench.length / 2);
     const x0 = x - 1.05;
     bench.forEach((agent, i) => {
-      const bx = x0 + 0.3 + Math.floor(i / 2) * 0.9;
+      const bx = x0 + 0.3 + Math.floor(i / 2) * 1.1;
       const byy = LY + 0.6 + (i % 2) * 1.1;
       bot(agent, { hx: bx, hy: byy, wx: bx, wy: byy, sx: null });
     });
-    zones.push({ label: labels.bench, x0, x1: x0 + cols * 0.9 + 0.3, kind: 'bench' });
-    x += cols * 0.9 + 0.75;
+    zones.push({ label: labels.bench, x0, x1: x0 + cols * 1.1 + 0.3, kind: 'bench' });
+    x += cols * 1.1 + 0.75;
   }
 
   lineStages.forEach((stage, index) => {
@@ -133,22 +133,22 @@ export function buildScene(state: ProjectState, name: string, labels: SceneLabel
     entrance.set(stage.key, x0 + 0.35);
     if (staff.length === 0) {
       vacant.push({ x: x0 + 0.2, label: labels.vacant });
-      x += 1.95;
+      x += 1.7;
     }
     staff.forEach((agent, k) => {
       const station: Station = { agentId: agent.id, sx: x, style: index % 4, variant: k % 2, status: agent.status };
       stations.push(station);
       stationOf.set(agent.id, station);
-      bot(agent, { hx: x + 0.95, hy: aisle, wx: x - 0.27, wy: LY + 2.25, sx: x });
-      x += 1.95;
+      bot(agent, { hx: x - 0.1, hy: aisle, wx: x - 0.34, wy: LY + 1.75, sx: x });
+      x += 1.7;
     });
     zones.push({ label: stage.name, x0, x1: x - 0.8, kind: 'stage' });
-    x += 0.45;
+    x += 0.3;
   });
 
   const gateX = x;
-  const shipX = x + 1.5;
-  const GX = shipX + 2.4;
+  const shipX = x + 1.4;
+  const GX = shipX + 1.5;
   const gateName = state.stages.find((stage) => stage.key === gate)?.name ?? labels.review;
   zones.push({ label: gateName, x0: gateX - 0.7, x1: gateX + 0.8, kind: 'gate' }, { label: labels.shipped, x0: gateX + 0.9, x1: GX - 0.25, kind: 'shipped' });
 

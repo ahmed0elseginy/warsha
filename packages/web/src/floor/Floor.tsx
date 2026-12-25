@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { liveAgents } from '../derive.js';
 import { useProject } from '../hooks.js';
 import { usePrefs } from '../prefs.js';
-import { FloorView } from './render.js';
+import { floorAspect, FloorView } from './render.js';
 import { buildScene } from './scene.js';
 
 /** The factory floor. Everything on it comes from the project's state as the node reports it. */
-export function Floor({ className }: { className?: string }) {
+export function Floor({ className, fitted = false }: { className?: string; fitted?: boolean }) {
   const { t } = useTranslation();
   const { id, name, state } = useProject();
   const navigate = useNavigate();
@@ -62,7 +62,7 @@ export function Floor({ className }: { className?: string }) {
 
   const agents = liveAgents(state);
   return (
-    <div className={`floor ${className ?? ''}`}>
+    <div className={`floor ${className ?? ''}`} style={fitted ? { aspectRatio: floorAspect(scene) } : undefined}>
       <canvas ref={canvas} role="img" aria-label={t('floor.aria', { count: agents.length })} />
       <div className="zoom">
         <button className="btn icon" aria-label={t('floor.zoom_in')} onClick={() => view.current?.zoomBy(1.25)}>

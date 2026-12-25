@@ -7,7 +7,19 @@ const INK = '#1A1320';
 const SC: Record<AgentStatus, string> = { working: '#DCAB3C', waiting: '#6D87D6', failed: '#D96A62', idle: '#A199AB', done: '#5CA97A' };
 const EYE: Record<AgentStatus, string> = { working: '#FFE7A0', waiting: '#B9C8FF', failed: '#FF7466', idle: '#8A90A2', done: '#A4E8B8' };
 
-const P = (x: number, y: number, z = 0): Pt => [(x - y) * 32, (x + y) * 16 - z * 30];
+/** Pixels per tile across the floor, and per unit of height. Depth is the view's own: see `fit`. */
+const ACROSS = 56;
+const UP = 44;
+/** How far a tile of depth leans to the side, so that boxes show their right side. */
+const LEAN = 13;
+const WALL = 2.3;
+const [DEPTH_MIN, DEPTH_MAX] = [28, 46];
+/** Kept clear under the line for the zoom buttons, in screen pixels. */
+const FOOT = 44;
+const STEEL = '#7E8AA8';
+
+/** The shape of a panel that the whole line fills, wall to walkway: width over height. */
+export const floorAspect = (scene: Scene): number => (scene.GX * ACROSS + scene.GY * LEAN) / (WALL * UP + scene.GY * 34 + 40);
 const mixCache = new Map<string, string>();
 function mix(hex: string, to: number, t: number): string {
   const key = `${hex}${to}${t}`;
@@ -19,10 +31,6 @@ function mix(hex: string, to: number, t: number): string {
   }
   return value;
 }
-const faceL = (x: number, y: number, z: number, w: number, d: number, h: number, u0: number, u1: number, v0: number, v1: number): Pt[] =>
-  ([[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as const).map(([u, v]) => P(x + u * w, y + d, z + h - v * h));
-const rect = (x0: number, y0: number, x1: number, y1: number, z = 0): Pt[] => [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)];
-
 interface Live {
   x: number;
   y: number;
@@ -44,7 +52,8 @@ export interface FloorCallbacks {
 /**
  * Draws a scene on a canvas and moves things between the positions the scene gives. It
  * decides nothing: a robot works because its agent is working, a crate moves because its
- * task moved. Ported from design/factory.html.
+ * task moved. The floor is seen straight on: the line runs across the panel, the back wall
+ * stands behind it, and both reach the panel's edges whatever its shape.
  */
 export class FloorView {
   private readonly g: CanvasRenderingContext2D;
@@ -56,6 +65,10 @@ export class FloorView {
   private comms: Comm[] = [];
   private smoke: { x: number; y: number; t: number }[] = [];
   private gateOpen = 0;
+  /** Pixels per tile from the back wall to the front. */
+  private depth = 34;
+  /** How much of the back wall shows, in units of height: its windows grow with it. */
+  private wall = WALL;
   private t = 0;
   private last = 0;
   private frame = 0;
@@ -144,10 +157,15 @@ export class FloorView {
   fit(now = false): void {
     if (!this.scene) return;
     this.free = false;
-    const b = { x0: -this.scene.GY * 32, x1: this.scene.GX * 32, y0: -80, y1: (this.scene.GX + this.scene.GY) * 16 };
+    const { GX, GY } = this.scene;
     const pad = this.W < 700 ? 12 : 20;
-    const z = Math.max(0.22, Math.min(1.5, (this.W - pad * 2) / (b.x1 - b.x0), (this.H - pad * 2) / (b.y1 - b.y0)));
-    Object.assign(this.goal, { on: !now && !this.still, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z });
+    const wide = (this.W - pad * 2) / (GX * ACROSS + GY * LEAN);
+    const H = this.H - FOOT;
+    // The line fills the width; a taller panel gets a deeper floor, and wall and floor cover the rest.
+    this.depth = Math.max(DEPTH_MIN, Math.min(DEPTH_MAX, (H / wide - WALL * UP) / GY));
+    const z = Math.max(0.22, Math.min(2, wide, H / (WALL * UP + GY * this.depth)));
+    this.wall = Math.max(WALL, Math.min(4.4, WALL + ((H / z - WALL * UP - GY * this.depth) * 0.5) / UP));
+    Object.assign(this.goal, { on: !now && !this.still, x: (GX * ACROSS - GY * LEAN) / 2, y: this.H / z / 2 - this.wall * UP, z });
     if (now || this.still) Object.assign(this.cam, { x: this.goal.x, y: this.goal.y, z });
   }
 
@@ -241,6 +259,20 @@ export class FloorView {
 
   // ---- drawing primitives ----
 
+  /** Where a point of the floor is drawn: `x` along the line, `y` towards the viewer, `z` up. */
+  private at(x: number, y: number, z = 0): Pt {
+    return [x * ACROSS - y * LEAN, y * this.depth - z * UP];
+  }
+
+  /** A part of a box's front, in fractions of its width and height. */
+  private front(x: number, y: number, z: number, w: number, d: number, h: number, u0: number, u1: number, v0: number, v1: number): Pt[] {
+    return ([[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as const).map(([u, v]) => this.at(x + u * w, y + d, z + h - v * h));
+  }
+
+  private rect(x0: number, y0: number, x1: number, y1: number): Pt[] {
+    return [this.at(x0, y0), this.at(x1, y0), this.at(x1, y1), this.at(x0, y1)];
+  }
+
   private poly(p: Pt[], fill: string | null, stroke = true): void {
     const g = this.g;
     g.beginPath();
@@ -255,9 +287,9 @@ export class FloorView {
   }
 
   private box(x: number, y: number, z: number, w: number, d: number, h: number, c: string): void {
-    this.poly([P(x + w, y, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x + w, y, z)], mix(c, 0, 0.24));
-    this.poly([P(x, y + d, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x, y + d, z)], c);
-    this.poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], mix(c, 255, 0.22));
+    this.poly([this.at(x + w, y, z + h), this.at(x + w, y + d, z + h), this.at(x + w, y + d, z), this.at(x + w, y, z)], mix(c, 0, 0.28));
+    this.poly([this.at(x, y + d, z + h), this.at(x + w, y + d, z + h), this.at(x + w, y + d, z), this.at(x, y + d, z)], c);
+    this.poly([this.at(x, y, z + h), this.at(x + w, y, z + h), this.at(x + w, y + d, z + h), this.at(x, y + d, z + h)], mix(c, 255, 0.22));
   }
 
   private line(a: Pt, b: Pt, color: string, width = 1): void {
@@ -274,9 +306,9 @@ export class FloorView {
 
   private floorText(text: string, x: number, y: number, size: number, alpha: number): void {
     const g = this.g;
-    const p = P(x, y);
+    const p = this.at(x, y);
     g.save();
-    g.transform(0.894, 0.447, -0.894, 0.447, p[0], p[1]);
+    g.translate(p[0], p[1]);
     g.font = `600 ${size}px "IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif`;
     g.fillStyle = this.colors.dark ? '#DEDBD6' : INK;
     g.globalAlpha = alpha;
@@ -298,7 +330,7 @@ export class FloorView {
     const work = st === 'working' && !live.moving && !a.lead && a.sx !== null && atWork;
     const z = live.moving ? Math.abs(Math.sin(t * 11 + a.seed)) * 0.06 : st === 'idle' || st === 'done' ? Math.sin(t * 2 + a.seed) * 0.02 : 0;
     if (st === 'failed') x += Math.sin(t * 38) * 0.012;
-    const s = P(x + 0.33 * k, y + 0.33 * k, 0);
+    const s = this.at(x + 0.27 * k, y + 0.42 * k, 0);
     g.save();
     g.fillStyle = 'rgba(26,19,32,.2)';
     g.beginPath();
@@ -308,8 +340,8 @@ export class FloorView {
     this.box(x + 0.09 * k, y + 0.09 * k, z, 0.36 * k, 0.36 * k, 0.14 * k, '#4A4F60');
     const bz = z + 0.14 * k;
     this.box(x, y, bz, 0.54 * k, 0.54 * k, 0.58 * k, c);
-    this.poly(faceL(x, y, bz, 0.54 * k, 0.54 * k, 0.58 * k, 0.3, 0.7, 0.3, 0.55), '#1A1320');
-    this.poly(faceL(x, y, bz, 0.54 * k, 0.54 * k, 0.58 * k, 0.36, 0.48, 0.36, 0.49), EYE[st], false);
+    this.poly(this.front(x, y, bz, 0.54 * k, 0.54 * k, 0.58 * k, 0.3, 0.7, 0.3, 0.55), '#1A1320');
+    this.poly(this.front(x, y, bz, 0.54 * k, 0.54 * k, 0.58 * k, 0.36, 0.48, 0.36, 0.49), EYE[st], false);
     if (work) {
       const w = 0.14 + Math.abs(Math.sin(t * 9 + a.seed)) * 0.16;
       this.box(x + 0.03 * k, y + 0.54 * k, z + 0.26 + w, 0.13, 0.34, 0.12, '#8E94A8');
@@ -322,20 +354,20 @@ export class FloorView {
     const hw = 0.64 * k;
     const hh = 0.48 * k;
     this.box(hx, hy, hz, hw, hw, hh, c);
-    this.poly(faceL(hx, hy, hz, hw, hw, hh, 0.1, 0.9, 0.16, 0.84), '#151821');
+    this.poly(this.front(hx, hy, hz, hw, hw, hh, 0.1, 0.9, 0.16, 0.84), '#151821');
     const blink = (t + a.seed) % 4.3 < 0.12 && st !== 'working' && !this.still;
     const eye = st === 'failed' && t % 0.7 < 0.35 ? '#5A2420' : EYE[st];
     if (blink || a.eyes === 1) {
-      this.poly(faceL(hx, hy, hz, hw, hw, hh, 0.22, 0.78, blink ? 0.48 : 0.38, blink ? 0.56 : 0.62), eye, false);
+      this.poly(this.front(hx, hy, hz, hw, hw, hh, 0.22, 0.78, blink ? 0.48 : 0.38, blink ? 0.56 : 0.62), eye, false);
     } else {
       const e = a.eyes === 2 ? [0.4, 0.62] : [0.34, 0.68];
-      this.poly(faceL(hx, hy, hz, hw, hw, hh, 0.24, 0.42, e[0]!, e[1]!), eye, false);
-      this.poly(faceL(hx, hy, hz, hw, hw, hh, 0.58, 0.76, e[0]!, e[1]!), eye, false);
+      this.poly(this.front(hx, hy, hz, hw, hw, hh, 0.24, 0.42, e[0]!, e[1]!), eye, false);
+      this.poly(this.front(hx, hy, hz, hw, hw, hh, 0.58, 0.76, e[0]!, e[1]!), eye, false);
     }
     const top = hz + hh;
     const lit = st === 'working' ? '#FFE7A0' : c;
     const ant = (u: number, v: number, len: number): void => {
-      const p = P(hx + u * hw, hy + v * hw, top);
+      const p = this.at(hx + u * hw, hy + v * hw, top);
       this.line(p, [p[0], p[1] - len], INK, 1.5);
       g.beginPath();
       g.arc(p[0], p[1] - len - 2, 3 * k, 0, 7);
@@ -353,7 +385,45 @@ export class FloorView {
       ant(0.75, 0.5, 7);
     } else if (a.head === 4) this.box(hx - 0.04, hy - 0.04, top, hw + 0.08, hw + 0.08, 0.07, mix(c, 0, 0.3));
     else for (const u of [0.12, 0.42, 0.72]) this.box(hx + u * hw, hy + 0.3 * k, top, hw * 0.16, hw * 0.16, 0.2 * k, '#FFE7A0');
-    return P(x + 0.27 * k, y + 0.27 * k, top + 0.2);
+    return this.at(x + 0.27 * k, y - 0.05 * k, top + 0.34);
+  }
+
+  /** A painted edge along the walkway in front of the line. */
+  private walkway(x0: number, x1: number, y: number): void {
+    const g = this.g;
+    const amber = this.colors.dark ? 'rgba(220,171,60,.5)' : 'rgba(220,171,60,.85)';
+    g.save();
+    this.poly(this.rect(x0, y, x1, y + 0.16), amber, false);
+    g.fillStyle = 'rgba(26,19,32,.55)';
+    for (let x = Math.floor(x0 / 0.6) * 0.6; x < x1; x += 0.6) this.poly([this.at(x, y + 0.16), this.at(x + 0.2, y), this.at(x + 0.45, y), this.at(x + 0.25, y + 0.16)], 'rgba(26,19,32,.5)', false);
+    g.restore();
+  }
+
+  /** The loading door in the wall behind Shipped. It rolls up when a task leaves the gate. */
+  private dock(x: number): void {
+    const [w, h] = [1.25, 1.55];
+    const shut = this.gateOpen > 0 ? 0.35 : 1;
+    this.poly([this.at(x - 0.1, 0), this.at(x + w + 0.1, 0), this.at(x + w + 0.1, 0, h + 0.1), this.at(x - 0.1, 0, h + 0.1)], '#4A5062');
+    this.poly([this.at(x, 0), this.at(x + w, 0), this.at(x + w, 0, h), this.at(x, 0, h)], this.colors.sky);
+    const foot = h * (1 - shut);
+    this.poly([this.at(x, 0, foot), this.at(x + w, 0, foot), this.at(x + w, 0, h), this.at(x, 0, h)], '#5F8F78');
+    for (let z = foot + 0.2; z < h - 0.05; z += 0.2) this.line(this.at(x, 0, z), this.at(x + w, 0, z), 'rgba(26,19,32,.35)', 1);
+  }
+
+  /** A lamp on the wall's pipe, straight above the robot that works at `sx`, and its light on the floor at `y`. */
+  private lamp(sx: number, top: number, lit: boolean, y: number): void {
+    const g = this.g;
+    const x = sx - (y * LEAN) / ACROSS;
+    const z = top - 0.3;
+    if (lit) {
+      g.save();
+      g.globalAlpha = this.colors.dark ? 0.1 : 0.28;
+      this.poly([this.at(x - 0.2, 0, z), this.at(x + 0.2, 0, z), this.at(sx + 0.85, y), this.at(sx - 0.75, y)], '#FFE7A0', false);
+      g.restore();
+    }
+    this.line(this.at(x, 0, top), this.at(x, 0, z + 0.16), INK, 1.5);
+    this.poly([this.at(x - 0.08, 0, z + 0.18), this.at(x + 0.08, 0, z + 0.18), this.at(x + 0.24, 0, z), this.at(x - 0.24, 0, z)], '#4A5062');
+    this.poly([this.at(x - 0.15, 0, z), this.at(x + 0.15, 0, z), this.at(x + 0.1, 0, z - 0.07), this.at(x - 0.1, 0, z - 0.07)], lit ? '#FFE7A0' : mix('#4A5062', 255, 0.25));
   }
 
   private machine(a: Station, ly: number): void {
@@ -363,30 +433,30 @@ export class FloorView {
     if (a.style === 0) {
       this.box(x, y + 0.3, 0, 1.3, 0.75, 0.5, '#C9A97A');
       this.box(x + 0.15, y + 0.32, 0.5, 1, 0.12, 0.82, '#2B2F3D');
-      this.poly(faceL(x + 0.15, y + 0.32, 0.5, 1, 0.12, 0.82, 0.07, 0.93, 0.1, 0.9), '#9FD8E3');
-      [0.25, 0.42, 0.59, 0.76].forEach((v, i) => this.poly(faceL(x + 0.15, y + 0.32, 0.5, 1, 0.12, 0.82, 0.14, [0.8, 0.6, 0.72, 0.5][i]!, v - 0.04, v + 0.04), '#2B2F3D', false));
+      this.poly(this.front(x + 0.15, y + 0.32, 0.5, 1, 0.12, 0.82, 0.07, 0.93, 0.1, 0.9), '#9FD8E3');
+      [0.25, 0.42, 0.59, 0.76].forEach((v, i) => this.poly(this.front(x + 0.15, y + 0.32, 0.5, 1, 0.12, 0.82, 0.14, [0.8, 0.6, 0.72, 0.5][i]!, v - 0.04, v + 0.04), '#2B2F3D', false));
     } else if (a.style === 1 && !a.variant) {
       this.box(x, y, 0, 1.25, 1.05, 1.05, '#7E8AA8');
       this.box(x + 0.15, y + 0.15, 1.05, 0.32, 0.32, 0.7, '#5D6680');
       this.box(x + 0.7, y + 0.2, 1.05, 0.4, 0.6, 0.22, '#5D6680');
-      this.poly(faceL(x, y, 0, 1.25, 1.05, 1.05, 0.12, 0.55, 0.2, 0.5), '#20232E');
-      this.poly(faceL(x, y, 0, 1.25, 1.05, 1.05, 0.66, 0.88, 0.62, 0.8), '#C9423F');
+      this.poly(this.front(x, y, 0, 1.25, 1.05, 1.05, 0.12, 0.55, 0.2, 0.5), '#20232E');
+      this.poly(this.front(x, y, 0, 1.25, 1.05, 1.05, 0.66, 0.88, 0.62, 0.8), '#C9423F');
     } else if (a.style === 1) {
       this.box(x, y + 0.05, 0, 1.25, 1, 0.85, '#B98FA8');
       this.box(x + 0.1, y + 0.15, 0.85, 0.5, 0.5, 0.5, '#96708A');
       this.box(x + 0.8, y + 0.25, 0.85, 0.3, 0.55, 0.18, '#96708A');
-      this.poly(faceL(x, y + 0.05, 0, 1.25, 1, 0.85, 0.5, 0.85, 0.2, 0.65), '#F4EFE0');
+      this.poly(this.front(x, y + 0.05, 0, 1.25, 1, 0.85, 0.5, 0.85, 0.2, 0.65), '#F4EFE0');
     } else if (a.style === 2) {
       this.box(x, y + 0.25, 0, 1.25, 0.8, 0.75, '#7FAE92');
-      this.poly(faceL(x, y + 0.25, 0, 1.25, 0.8, 0.75, 0.1, 0.6, 0.18, 0.6), '#20232E');
+      this.poly(this.front(x, y + 0.25, 0, 1.25, 0.8, 0.75, 0.1, 0.6, 0.18, 0.6), '#20232E');
       if (a.status === 'working') {
         const u = (Math.sin(t * 5) + 1) / 2;
-        this.poly(faceL(x, y + 0.25, 0, 1.25, 0.8, 0.75, 0.12 + u * 0.4, 0.18 + u * 0.4, 0.2, 0.58), '#5CC98A', false);
+        this.poly(this.front(x, y + 0.25, 0, 1.25, 0.8, 0.75, 0.12 + u * 0.4, 0.18 + u * 0.4, 0.2, 0.58), '#5CC98A', false);
       }
     } else {
       this.box(x, y + 0.2, 0, 1.25, 0.9, 0.65, '#A99AD6');
       this.box(x + 0.2, y + 0.35, 0.65, 0.85, 0.55, 0.14, '#F8F5EA');
-      this.poly(faceL(x, y + 0.2, 0, 1.25, 0.9, 0.65, 0.12, 0.88, 0.25, 0.45), '#20232E');
+      this.poly(this.front(x, y + 0.2, 0, 1.25, 0.9, 0.65, 0.12, 0.88, 0.25, 0.45), '#20232E');
     }
     // The stack light is the station's own status lamp.
     const top = a.style === 1 && !a.variant ? 1.05 : 0.9;
@@ -397,22 +467,22 @@ export class FloorView {
 
   private crate(c: SceneCrate, x0: number, by: number, label: boolean): void {
     const g = this.g;
-    const x = x0 - 0.28;
+    const x = x0 - 0.33;
     const y = by + 0.12;
     const colour = c.kind === 'failed' ? '#E07A70' : c.kind === 'gate' ? '#E9B43C' : '#D2A86A';
-    const [z, w, d, h] = [0.34, 0.56, 0.56, 0.44];
+    const [z, w, d, h] = [0.34, 0.66, 0.56, 0.5];
     this.box(x, y, z, w, d, h, colour);
-    // Packing tape over the lid and down the side, so it reads as a parcel, not a block.
+    // Packing tape over the lid and a little way down the front, so it reads as a parcel, not a block.
     const tape = mix(colour, 0, 0.16);
-    const [t0, t1] = [y + d * 0.42, y + d * 0.58];
-    this.poly([P(x, t0, z + h), P(x + w, t0, z + h), P(x + w, t1, z + h), P(x, t1, z + h)], mix(tape, 255, 0.22), false);
-    this.poly([P(x + w, t0, z + h), P(x + w, t1, z + h), P(x + w, t1, z), P(x + w, t0, z)], mix(tape, 0, 0.24), false);
+    const [t0, t1] = [x + w * 0.42, x + w * 0.58];
+    this.poly([this.at(t0, y, z + h), this.at(t1, y, z + h), this.at(t1, y + d, z + h), this.at(t0, y + d, z + h)], mix(tape, 255, 0.22), false);
+    this.poly(this.front(x, y, z, w, d, h, 0.42, 0.58, 0, 0.3), tape, false);
     if (label) {
-      const p = P(x + 0.28, y + 0.56, 0.34 + 0.17);
+      const p = this.at(x + 0.33, y + 0.56, 0.34 + 0.17);
       g.save();
-      g.transform(1, 0.5, 0, 1, p[0], p[1]);
+      g.translate(p[0], p[1]);
       g.fillStyle = INK;
-      g.font = '500 7.5px "JetBrains Mono",monospace';
+      g.font = '500 9px "JetBrains Mono",monospace';
       g.textAlign = 'center';
       g.fillText(c.key, 0, 2);
       g.restore();
@@ -421,7 +491,7 @@ export class FloorView {
       const f = (this.t * 6) % 1;
       ([[0.1, 0.3], [0.45, 0.1], [0.3, 0.5]] as const).forEach(([u], j) => {
         const q = (f + j * 0.33) % 1;
-        const p = P(x + u, y + 0.58, 0.78 + q * 0.35);
+        const p = this.at(x + u, y + 0.58, 0.78 + q * 0.35);
         g.fillStyle = '#FFE7A0';
         g.beginPath();
         g.arc(p[0], p[1], 1.6 * (1 - q) + 0.6, 0, 7);
@@ -527,7 +597,7 @@ export class FloorView {
     const T = this.colors;
     const { dpr, W, H, cam } = this;
     const z = cam.z;
-    const hi = z >= 0.62;
+    const hi = z >= 0.55;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = T.sky;
     g.fillRect(0, 0, W, H);
@@ -537,23 +607,24 @@ export class FloorView {
     g.lineJoin = 'round';
     g.lineWidth = 1;
     g.strokeStyle = INK;
-    const { GX, GY, ly, by } = F;
-    this.poly(rect(0, 0, GX, GY), T.floor);
+    const { GY, ly, by } = F;
+    // What the panel shows, in floor tiles: the wall and the floor run to its edges.
+    const [left, right] = [(cam.x - W / 2 / z) / ACROSS, (cam.x + W / 2 / z) / ACROSS];
+    const [above, below] = [cam.y - H / 2 / z, (cam.y + H / 2 / z) / this.depth];
+    const front = Math.max(GY, below);
+    const lean = ((front + 1) * LEAN) / ACROSS;
+    this.poly(this.rect(left - 1, 0, right + 1 + lean, front + 1), T.floor);
     if (hi) {
       g.save();
       g.strokeStyle = 'rgba(26,19,32,.07)';
       g.beginPath();
-      for (let x = 1; x < GX; x += 1) {
-        const a = P(x, 0);
-        const b = P(x, GY);
-        g.moveTo(a[0], a[1]);
-        g.lineTo(b[0], b[1]);
+      for (let x = Math.ceil(left); x < right + lean; x += 1) {
+        g.moveTo(...this.at(x, 0));
+        g.lineTo(...this.at(x, front));
       }
-      for (let y = 1; y < GY; y += 1) {
-        const a = P(0, y);
-        const b = P(GX, y);
-        g.moveTo(a[0], a[1]);
-        g.lineTo(b[0], b[1]);
+      for (let y = 1; y < front; y += 1) {
+        g.moveTo(left * ACROSS, y * this.depth);
+        g.lineTo(right * ACROSS, y * this.depth);
       }
       g.stroke();
       g.restore();
@@ -562,62 +633,78 @@ export class FloorView {
       g.save();
       g.setLineDash([4, 4]);
       g.strokeStyle = 'rgba(26,19,32,.3)';
-      this.poly(rect(zone.x0, 0.7, zone.x1, GY - 0.25), zone.kind === 'shipped' ? 'rgba(92,169,122,.2)' : i % 2 ? 'rgba(26,19,32,.04)' : 'rgba(255,255,255,.14)');
+      this.poly(this.rect(zone.x0, 0.7, zone.x1, GY), zone.kind === 'shipped' ? 'rgba(92,169,122,.2)' : i % 2 ? 'rgba(26,19,32,.04)' : 'rgba(255,255,255,.14)');
       g.restore();
-      this.floorText(zone.label, zone.x0 + 0.15, GY - 0.45, hi ? 13 : 20, 0.55);
+      this.floorText(zone.label, zone.x0 + 0.15, GY - 0.14, z >= 0.8 ? 13 : 20, 0.55);
     });
+    this.walkway(left - 1, right + 1 + lean, GY + 0.35);
     // Where the station would stand, against the back wall, clear of the aisle and the next zone.
-    for (const spot of F.vacant) this.floorText(spot.label, spot.x, ly + 0.25, 10, 0.45);
-    this.poly([P(0, 0), P(GX, 0), P(GX, 0, 2.4), P(0, 0, 2.4)], T.wall);
-    this.poly([P(0, 0), P(0, GY), P(0, GY, 2.4), P(0, 0, 2.4)], T.wall2);
-    for (let x = 5; x < GX - 1.5; x += 2.4) this.poly([P(x, 0, 0.95), P(x + 1.3, 0, 0.95), P(x + 1.3, 0, 1.95), P(x, 0, 1.95)], T.sky);
-    for (let y = 1.3; y < GY - 1.6; y += 2.6) this.poly([P(0, y, 0.95), P(0, y + 1.4, 0.95), P(0, y + 1.4, 1.95), P(0, y, 1.95)], T.sky);
-    {
-      const p = P(0.5, 0, 1.25);
-      g.save();
-      g.transform(0.894, 0.447, 0, 1, p[0], p[1]);
-      g.font = '600 20px "IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif';
-      g.fillStyle = T.dark ? '#DEDBD6' : INK;
-      g.globalAlpha = 0.8;
-      g.textAlign = 'left';
-      g.direction = 'ltr';
-      g.fillText(F.name, 0, 0);
-      g.restore();
+    for (const spot of F.vacant) this.floorText(spot.label, spot.x, ly + 0.9, 10, 0.45);
+    const top = Math.max(WALL, -above / UP) + 1;
+    this.poly([this.at(left - 1, 0), this.at(right + 1, 0), this.at(right + 1, 0, top), this.at(left - 1, 0, top)], T.wall);
+    this.poly([this.at(left - 1, 0), this.at(right + 1, 0), this.at(right + 1, 0, 0.75), this.at(left - 1, 0, 0.75)], T.wall2);
+    // The project's name is on the wall, and the windows leave room for it.
+    g.save();
+    g.font = '600 20px "IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif';
+    g.fillStyle = T.dark ? '#DEDBD6' : INK;
+    g.globalAlpha = 0.8;
+    g.textAlign = 'left';
+    g.direction = 'ltr';
+    const paneTop = this.wall - 0.5;
+    const signX = 0.3 - (GY * LEAN) / ACROSS;
+    const sign = this.at(signX, 0, (1 + paneTop) / 2 - 0.15);
+    g.fillText(F.name, sign[0], sign[1]);
+    const signEnd = signX + g.measureText(F.name).width / ACROSS;
+    g.restore();
+    for (let x = 0.2 + Math.floor(left / 2.4) * 2.4; x < right; x += 2.4) {
+      if (x + 1.3 > signX - 0.3 && x < signEnd + 0.3) continue;
+      if (x + 1.3 > F.shipX - 0.2 && x < F.shipX + 1.5) continue;
+      this.poly([this.at(x, 0, 1), this.at(x + 1.3, 0, 1), this.at(x + 1.3, 0, paneTop), this.at(x, 0, paneTop)], T.sky);
+      this.line(this.at(x + 0.65, 0, 1), this.at(x + 0.65, 0, paneTop), T.wall2, 3);
+      this.line(this.at(x, 0, (1 + paneTop) / 2), this.at(x + 1.3, 0, (1 + paneTop) / 2), T.wall2, 3);
+      this.box(x - 0.08, 0, 0.92, 1.46, 0.12, 0.08, T.wall);
     }
+    this.dock(F.shipX + 0.05);
+    // A pipe along the top of the wall, and a lamp for each station, lit while its agent works.
+    const pipe = this.wall - 0.22;
+    this.poly([this.at(left - 1, 0, pipe), this.at(right + 1, 0, pipe), this.at(right + 1, 0, pipe - 0.13), this.at(left - 1, 0, pipe - 0.13)], STEEL);
+    for (let x = Math.floor(left / 3) * 3 + 1.8; x < right; x += 3) this.poly([this.at(x, 0, pipe + 0.05), this.at(x + 0.14, 0, pipe + 0.05), this.at(x + 0.14, 0, pipe - 0.18), this.at(x, 0, pipe - 0.18)], mix(STEEL, 0, 0.24));
+    for (const station of F.stations) this.lamp(station.sx, pipe - 0.13, station.status === 'working', ly + 2.6);
 
+    // Seen straight on, what stands nearer the viewer covers what is behind it: things are
+    // drawn in the order of their front edge.
     const items: [number, () => void][] = [];
     const add = (depth: number, fn: () => void): void => {
       items.push([depth, fn]);
     };
     const lead = F.bots.find((b) => b.lead);
     if (lead) {
-      add(1.5 + lead.hy, () => {
+      add(lead.hy - 0.7, () => {
         const y = lead.hy - 1.5;
         this.box(0.5, y, 0, 1.5, 0.8, 0.55, '#C9A97A');
         this.box(0.6, y + 0.05, 0.55, 1.3, 0.12, 0.95, '#2B2F3D');
-        this.poly(faceL(0.6, y + 0.05, 0.55, 1.3, 0.12, 0.95, 0.06, 0.94, 0.1, 0.9), '#9FD8E3');
+        this.poly(this.front(0.6, y + 0.05, 0.55, 1.3, 0.12, 0.95, 0.06, 0.94, 0.1, 0.9), '#9FD8E3');
       });
     }
-    for (const station of F.stations) add(station.sx + ly + 0.8, () => this.machine(station, ly));
+    for (const station of F.stations) add(ly + 1.35, () => this.machine(station, ly));
     const rolling = !this.still && F.crates.some((c) => Math.abs((this.crates.get(c.id) ?? c.x) - c.x) > 0.01);
     for (let x = 0.2; x < F.shipX + 0.2; x += 1) {
-      add(x + 0.5 + by + 0.4, () => {
+      add(by + 0.8, () => {
         const w = Math.min(1, F.shipX + 0.2 - x);
         this.box(x, by, 0, w, 0.8, 0.34, '#565C6E');
         if (hi) {
           const off = rolling ? (t * 1.6) % 0.5 : 0.25;
-          for (let u = off; u < w; u += 0.5) this.line(P(x + u, by + 0.06, 0.34), P(x + u, by + 0.74, 0.34), 'rgba(26,19,32,.4)', 1.5);
+          for (let u = off; u < w; u += 0.5) this.line(this.at(x + u, by + 0.06, 0.34), this.at(x + u, by + 0.74, 0.34), 'rgba(26,19,32,.4)', 1.5);
         }
       });
     }
     for (const crate of F.crates) {
       const cx = this.crates.get(crate.id) ?? crate.x;
-      // After every belt piece it rests on (a piece starting at x sorts at x + by + 0.9), but
-      // before the gate's front post, which stands in front of a crate waiting there.
-      add(cx + by + 1.25, () => this.crate(crate, cx, by, z > 0.85));
+      // After the belt it rests on, before the gate's front post.
+      add(by + 0.85, () => this.crate(crate, cx, by, z > 0.85));
     }
     // Backlog: crates stacked beside the start of the belt, one per waiting task, eight at most.
-    add(0.9 + by - 0.4, () => {
+    add(by - 0.25, () => {
       this.box(0.25, by - 1.3, 0, 0.95, 1.05, 0.14, '#A98456');
       for (let k = 0; k < Math.min(F.backlog, 8); k += 1) {
         this.box(0.31 + (k % 2) * 0.42, by - 1.24 + (Math.floor(k / 2) % 2) * 0.48, 0.14 + Math.floor(k / 4) * 0.36, 0.38, 0.42, 0.34, '#D2A86A');
@@ -625,12 +712,12 @@ export class FloorView {
     });
     const gx = F.gateX + 0.3;
     const open = this.gateOpen > 0;
-    add(gx + by - 0.2, () => this.box(gx, by - 0.26, 0, 0.16, 0.16, 1, '#4A5062'));
-    add(gx + by + 1.2, () => {
+    add(by - 0.1, () => this.box(gx, by - 0.26, 0, 0.16, 0.16, 1, '#4A5062'));
+    add(by + 1.06, () => {
       this.box(gx, by + 0.9, 0, 0.16, 0.16, 1, '#4A5062');
       if (open) this.box(gx + 0.03, by - 0.26, 0.95, 0.1, 0.1, 0.9, '#E9B43C');
       else this.box(gx + 0.03, by - 0.26, 0.9, 0.1, 1.32, 0.1, '#E9B43C');
-      const p = P(gx + 0.08, by + 0.98, 1.14);
+      const p = this.at(gx + 0.08, by + 0.98, 1.14);
       const blink = this.still || t % 1 < 0.5;
       g.fillStyle = open ? '#5CC98A' : F.gateWaiting ? (blink ? '#FFC93C' : '#8A6A14') : '#4A4F60';
       g.beginPath();
@@ -648,7 +735,7 @@ export class FloorView {
         g.restore();
       }
     });
-    add(F.shipX + 0.6 + by + 0.5, () => {
+    add(by + 0.95, () => {
       this.box(F.shipX + 0.05, by - 0.15, 0, 0.95, 1.1, 0.14, '#A98456');
       for (let k = 0; k < Math.min(F.shipped, 8); k += 1) {
         this.box(F.shipX + 0.11 + (k % 2) * 0.42, by - 0.08 + (Math.floor(k / 2) % 2) * 0.48, 0.14 + Math.floor(k / 4) * 0.36, 0.38, 0.42, 0.34, '#D2A86A');
@@ -657,14 +744,14 @@ export class FloorView {
     this.heads.clear();
     for (const bot of F.bots) {
       const live = this.bots.get(bot.id);
-      if (live) add(live.x + live.y + 0.3 * bot.scale, () => this.heads.set(bot.id, this.robot(bot, live)));
+      if (live) add(live.y + 0.54 * bot.scale, () => this.heads.set(bot.id, this.robot(bot, live)));
     }
     items.sort((a, b) => a[0] - b[0]);
     for (const [, fn] of items) fn();
 
     // Overlays, always on top.
     for (const s of this.smoke) {
-      const p = P(s.x, s.y, 1.5 + s.t * 0.9);
+      const p = this.at(s.x, s.y, 1.5 + s.t * 0.9);
       g.fillStyle = `rgba(60,50,60,${0.4 * (1 - s.t / 1.6)})`;
       g.beginPath();
       g.arc(p[0], p[1], 5 + s.t * 7, 0, 7);
@@ -757,7 +844,7 @@ export class FloorView {
     for (const bot of this.scene.bots) {
       const live = this.bots.get(bot.id);
       if (!live) continue;
-      const p = P(live.x + 0.27 * bot.scale, live.y + 0.27 * bot.scale, 0.65 * bot.scale);
+      const p = this.at(live.x + 0.27 * bot.scale, live.y + 0.27 * bot.scale, 0.65 * bot.scale);
       const d = Math.hypot(p[0] - wx, (p[1] - wy) * 0.8);
       if (d < 30 * bot.scale && d < distance) {
         distance = d;
@@ -770,7 +857,7 @@ export class FloorView {
   private pickGate(sx: number, sy: number): boolean {
     if (!this.scene?.gateWaiting) return false;
     const [wx, wy] = this.toWorld(sx, sy);
-    const p = P(this.scene.gateX + 0.38, this.scene.by + 0.5, 0.7);
+    const p = this.at(this.scene.gateX + 0.38, this.scene.by + 0.5, 0.7);
     return Math.hypot(p[0] - wx, p[1] - wy) < 40;
   }
 

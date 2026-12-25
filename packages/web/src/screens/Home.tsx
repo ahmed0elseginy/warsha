@@ -35,7 +35,7 @@ export function Home() {
                 <Icon name="expand" />
               </Link>
             </header>
-            <Floor className="home" />
+            <Floor className="home" fitted />
           </div>
           <div className="pn">
             <header>

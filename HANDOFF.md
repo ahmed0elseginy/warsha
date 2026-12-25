@@ -6,7 +6,7 @@ designed. Anyone, or any assistant, can continue from it.
 ## 1. The product in one paragraph
 
 Warsha (ورشة, "workshop") runs a team of coding agents on the owner's own machines and shows
-them as an isometric pixel-art factory. A project is a factory. An agent is a robot at a
+them as a pixel-art factory. A project is a factory. An agent is a robot at a
 station. A task is a crate that passes through stations (plan, build, test, docs) to a review
 gate and then ships. The owner acts as the factory manager: watches the floor, answers
 questions, approves work. The formula given by the owner: T3 Code's architecture, Munder
@@ -40,6 +40,7 @@ Difflin's experience, Warsha's own identity. It must not read as a clone of Mund
 | 2026-12-17 | The stage 14 mock-ups (Files, Skills and tools, Add a tool server) are approved. Files is built first | Owner |
 | 2026-12-19 | Engine errors the owner can fix (signed out, a limit, no connection) show a card with the steps; Start over, Clear cached screens and Reset Warsha are added; agents' Markdown is rendered in full | Owner asked after trying Warsha on Windows |
 | 2026-12-19 | The Chat screen in the style of Claude's desktop app (`design/chat.html`) is approved and built: one reading column, tool calls folded per reply, Copy and Ask again, a larger message box. Adding a file to a message waits: the node does not take files yet | Owner |
+| 2026-12-25 | The factory floor is seen straight on instead of isometric: the line runs across the panel, and the wall and floor fill it to its edges. This replaces the 2:1 isometric look of 2026-12-11 | Owner |
 
 ## 3. Rules the owner set
 

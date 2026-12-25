@@ -88,7 +88,8 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .floor canvas.drag { cursor: grabbing; }
 .floor canvas.pick { cursor: pointer; }
 .floor .zoom { position: absolute; inset-inline-start: 12px; bottom: 12px; display: flex; gap: 4px; }
-.floor.home { height: clamp(300px, 46vh, 520px); }
+/* As tall as the line needs at this width (`floorAspect`), within reason. */
+.floor.home { width: 100%; min-height: 220px; max-height: 56vh; }
 
 /* ---------- chat and transcript ---------- */
 .msgs { display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; min-height: 0; overflow: auto; padding: 12px; }
@@ -222,7 +223,6 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
   .inp, .field { height: 44px; font-size: 16px; }
   .composer textarea { font-size: 16px; min-height: 44px; }
   .chip { height: 32px; }
-  .floor.home { height: 44vh; }
   /* Two columns become one long page on a phone, so it scrolls rather than squeezing. */
   .body.fill > .cols-side { height: auto; min-height: auto; grid-template-rows: none !important; align-self: start; }
   .body.fill > .cols-side > * { height: auto !important; min-height: auto !important; }
