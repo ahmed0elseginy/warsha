@@ -7,6 +7,7 @@ import { usageText } from '../format.js';
 import { useProject, useScope, useWarsha } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Av, Empty, Scr } from '../ui.js';
+import { AllowAllButton } from '../Waiting.js';
 
 const FILTERS: ('all' | AgentStatus)[] = ['all', 'working', 'waiting', 'idle', 'failed'];
 
@@ -28,9 +29,12 @@ export function Agents() {
       back={{ to: 'more', label: t('nav.more') }}
       actions={
         canOperate ? (
-          <Link className="btn sm primary" to="/p/$projectId/agents/new" params={{ projectId: id }}>
-            {t('agents.add')}
-          </Link>
+          <>
+            <AllowAllButton />
+            <Link className="btn sm primary" to="/p/$projectId/agents/new" params={{ projectId: id }}>
+              {t('agents.add')}
+            </Link>
+          </>
         ) : null
       }
     >

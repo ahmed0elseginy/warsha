@@ -1224,6 +1224,8 @@ export class ProjectRuntime {
     const command = typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : null;
     // The workshop's own tools carry their own checks; asking a person for each would only add noise.
     if (/^mcp__warsha__/.test(tool)) return { behavior: 'allow', updatedInput: input };
+    // Given full access while a turn that began with asking still runs: it stops asking now, not next turn.
+    if (agent.permissionMode === 'full-access') return { behavior: 'allow', updatedInput: input };
     // Claude Code calls it Bash, OpenCode bash.
     if (agent.permissionMode === 'auto' && /^bash$/i.test(tool) && command !== null && autoAllowed(command)) {
       return { behavior: 'allow', updatedInput: input };

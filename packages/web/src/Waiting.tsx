@@ -23,7 +23,7 @@ export function QuestionCard({ question }: { question: QuestionView }) {
     setBusy(false);
   };
   return (
-    <div className="card raised g" style={{ gap: 8 }}>
+    <div className="card raised g ask" style={{ gap: 8 }}>
       <div className="hd">
         <Scr status="waiting" />
         {agent ? <Av agent={agent} /> : null}
@@ -64,10 +64,38 @@ export function QuestionCard({ question }: { question: QuestionView }) {
   );
 }
 
+/**
+ * Gives every agent of the project full access, or puts them all back to asking. Only the
+ * owner may give full access, so only the owner sees it.
+ */
+export function AllowAllButton() {
+  const { t } = useTranslation();
+  const { id, state } = useProject();
+  const { canOperate, isOwner } = useScope();
+  const run = useRun();
+  const [busy, setBusy] = useState(false);
+  const agents = liveAgents(state);
+  if (!canOperate || !isOwner || agents.length === 0) return null;
+  const asking = agents.filter((a) => a.permissionMode !== 'full-access');
+  const allowed = asking.length === 0;
+  const change = async () => {
+    if (!allowed && !confirm(t('waiting.allow_all_confirm'))) return;
+    setBusy(true);
+    const permissionMode = allowed ? 'supervised' : 'full-access';
+    for (const agent of allowed ? agents : asking) await run({ type: 'agent.update', payload: { projectId: id, agentId: agent.id, patch: { permissionMode } } });
+    setBusy(false);
+  };
+  return (
+    <button className="btn sm" disabled={busy} onClick={() => void change()}>
+      {t(allowed ? 'waiting.ask_again' : 'waiting.allow_all')}
+    </button>
+  );
+}
+
 export function PermissionCard({ request }: { request: PermissionView }) {
   const { t } = useTranslation();
   const { id, state } = useProject();
-  const { canAnswer } = useScope();
+  const { canAnswer, canOperate, isOwner } = useScope();
   const run = useRun();
   const [busy, setBusy] = useState(false);
   const agent = state.agents.find((a) => a.id === request.agentId);
@@ -76,8 +104,14 @@ export function PermissionCard({ request }: { request: PermissionView }) {
     await run({ type: 'permission.resolve', payload: { projectId: id, requestId: request.id, decision } });
     setBusy(false);
   };
+  // Full access also allows what this agent is already waiting on, this request included.
+  const always = async () => {
+    setBusy(true);
+    await run({ type: 'agent.update', payload: { projectId: id, agentId: request.agentId, patch: { permissionMode: 'full-access' } } });
+    setBusy(false);
+  };
   return (
-    <div className="card raised g" style={{ gap: 8 }}>
+    <div className="card raised g ask" style={{ gap: 8 }}>
       <div className="hd">
         <Scr status="waiting" />
         {agent ? <Av agent={agent} /> : null}
@@ -93,6 +127,11 @@ export function PermissionCard({ request }: { request: PermissionView }) {
         <button className="btn accent" disabled={!canAnswer || busy} onClick={() => void decide('allow')}>
           {t('waiting.allow')}
         </button>
+        {canOperate && isOwner && agent ? (
+          <button className="btn" disabled={busy} title={t('mode_note.full-access')} onClick={() => void always()}>
+            {t('waiting.always', { name: agent.name })}
+          </button>
+        ) : null}
         <button className="btn" disabled={!canAnswer || busy} onClick={() => void decide('deny')}>
           {t('waiting.deny')}
         </button>
@@ -111,7 +150,7 @@ export function HeldAgentCard({ agent, link = true }: { agent: AgentView; link?:
   const [busy, setBusy] = useState(false);
   const tokens = agent.hold?.reason !== 'failures';
   return (
-    <div className="card raised g" style={{ gap: 8 }}>
+    <div className="card raised g ask" style={{ gap: 8 }}>
       <div className="hd">
         <Scr status="waiting" />
         <Av agent={agent} />
@@ -155,7 +194,7 @@ export function HeldTaskCard({ task }: { task: TaskView }) {
   const run = useRun();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="card raised g" style={{ gap: 8 }}>
+    <div className="card raised g ask" style={{ gap: 8 }}>
       <div className="hd">
         <Scr status="waiting" />
         <span className="tag ltr">{task.key}</span>
@@ -222,7 +261,7 @@ export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?:
         <HeldTaskCard key={task.id} task={task} />
       ))}
       {stranded.map((task) => (
-        <div key={task.id} className="card raised g" style={{ gap: 8 }}>
+        <div key={task.id} className="card raised g ask" style={{ gap: 8 }}>
           <div className="hd">
             <Scr status="waiting" />
             <span className="tag ltr">{task.key}</span>

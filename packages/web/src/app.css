@@ -421,3 +421,12 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
   .composer-card textarea { font-size: 16px; }
   .composer-card .send { width: 40px; height: 40px; }
 }
+
+/* A card that waits for the person. An agent writes its text and its answers, at any length:
+   they wrap inside the card and never widen it. */
+.ask { grid-template-columns: minmax(0, 1fr); }
+.ask .btn { height: auto; min-height: 32px; max-width: 100%; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.ask .hd > .clip { white-space: normal; overflow-wrap: anywhere; }
+.ask .hd > .num { flex: none; }
+.ask .hd > .btn { flex: none; }
+@media (max-width: 760px) { .ask .btn { min-height: 44px; } }

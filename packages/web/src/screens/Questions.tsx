@@ -5,7 +5,7 @@ import { timeOf } from '../format.js';
 import { useProject, useWho } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Empty } from '../ui.js';
-import { WaitingList } from '../Waiting.js';
+import { AllowAllButton, WaitingList } from '../Waiting.js';
 
 export function Questions() {
   const { t } = useTranslation();
@@ -42,7 +42,7 @@ export function Questions() {
     </div>
   );
   return (
-    <Page title={t('nav.questions')} back={{ to: 'more', label: t('nav.more') }}>
+    <Page title={t('nav.questions')} back={{ to: 'more', label: t('nav.more') }} actions={<AllowAllButton />}>
       <div className="row mob" style={{ flexWrap: 'nowrap' }}>
         <button className="chip" aria-pressed={tab === 'waiting'} onClick={() => setTab('waiting')}>
           {t('questions.waiting')} <b>{waiting}</b>

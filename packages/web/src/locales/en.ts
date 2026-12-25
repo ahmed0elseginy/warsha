@@ -33,7 +33,9 @@ export const en = {
   home: { floor: 'Factory floor', full: 'Open the floor full size', summary: '{{working}} working · {{waiting}} waiting for you', waiting: 'Waiting for you', working: '{{count}} working' },
   floor: { bench: 'No station', vacant: 'No agent here yet', fit: 'Fit', zoom_in: 'Zoom in', zoom_out: 'Zoom out', aria: 'Factory floor with {{count}} agents. The agents list reaches each one by keyboard.' },
   waiting: {
-    asks: '{{name}} asks', wants: '{{name}} wants to use {{tool}}', own_answer: 'Or write your own answer', answer: 'Answer', allow: 'Allow once', deny: 'Deny',
+    asks: '{{name}} asks', wants: '{{name}} wants to use {{tool}}', own_answer: 'Or write your own answer', answer: 'Answer', allow: 'Allow once', deny: 'Deny', always: 'Always allow {{name}}',
+    allow_all: 'Allow all agents', ask_again: 'Make agents ask again',
+    allow_all_confirm: 'Let every agent in this project work without asking? They will run commands, change files and call services without your approval. Anything waiting now is allowed too.',
     none: 'Nothing is waiting for you', none_note: 'Questions, commands to approve and finished tasks appear here.',
   },
   chat: {

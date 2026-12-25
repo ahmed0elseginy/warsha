@@ -499,6 +499,26 @@ describe('approvals (the permission modes)', () => {
     expect(w.state().permissions.every((p) => p.decision === 'deny')).toBe(true);
   });
 
+  it('allows what is waiting, and stops asking in the same turn, once the agent gets full access', async () => {
+    const { w, agentId, context } = await runningTurn('supervised');
+    const other = w.addAgent('Dabbour', 'tests', 'test');
+    const ask = (command: string) => w.runtime.callTool(context, 'approve', { tool_name: 'Bash', input: { command } });
+    const waiting = [ask('npm test'), ask('npm run build')];
+    await waitFor(() => w.state().permissions.length === 2, 'both requests');
+
+    // A change that is not about permissions leaves them waiting.
+    w.run({ type: 'agent.update', payload: { projectId: w.projectId, agentId, patch: { instructions: 'Be brief.' } } });
+    expect(w.state().permissions.every((p) => p.decision === null)).toBe(true);
+
+    w.run({ type: 'agent.update', payload: { projectId: w.projectId, agentId, patch: { permissionMode: 'full-access' } } });
+    for (const answer of await Promise.all(waiting)) expect(JSON.parse(answer.text)).toMatchObject({ behavior: 'allow' });
+    expect(JSON.parse((await ask('git push')).text)).toMatchObject({ behavior: 'allow' });
+    expect(w.state().permissions).toHaveLength(2);
+    expect(agent(w, 'Naml').status).toBe('working');
+    expect(w.state().agents.find((a) => a.id === other)?.permissionMode).toBe('supervised');
+    w.run({ type: 'turn.interrupt', payload: { projectId: w.projectId, agentId } });
+  });
+
   it('lets an Auto agent run listed commands only, and nothing chained onto them', async () => {
     const { w, agentId, context } = await runningTurn('auto');
 

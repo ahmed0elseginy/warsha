@@ -130,6 +130,12 @@ export const projectHandlers: ProjectHandlers = {
     checkAgentFields(tx.state, engines, next, agentId);
     if (patch.engine !== undefined && patch.engine !== current.engine) checkConfinable(engines, patch.engine, personId);
     tx.append('agent.updated', { agentId, patch: next }, { actor, commandId });
+    // Full access never asks, so what the agent is already waiting on is allowed with it.
+    if (patch.permissionMode === 'full-access') {
+      for (const request of tx.state.permissions.filter((r) => r.agentId === agentId && r.decision === null)) {
+        tx.append('permission.resolved', { requestId: request.id, decision: 'allow', reason: null, by: 'human', personId: personId ?? null }, { actor, commandId });
+      }
+    }
     return {};
   },
 
