@@ -34,6 +34,8 @@ export function autoAllowed(command: string): boolean {
   const text = command.trim();
   if (!PLAIN.test(text)) return false;
   const [program = '', ...rest] = text.split(/ +/);
+  // Only the programs listed: `constructor` and the like are on every object, and are not rules.
+  if (!Object.hasOwn(RULES, program)) return false;
   const rule = RULES[program];
   if (!rule) return false;
 

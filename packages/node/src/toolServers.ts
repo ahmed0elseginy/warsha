@@ -17,7 +17,9 @@ const REMOTE_TIMEOUT_MS = 20_000;
  * double quotes, backslash before a character), but nothing is expanded and no shell runs it:
  * `$HOME`, `*`, `;` and `|` stay as written.
  */
-export function splitCommand(line: string): { argv: string[] } | { problem: string } {
+export function splitCommand(line: string, windows = process.platform === 'win32'): { argv: string[] } | { problem: string } {
+  // On Windows a backslash is part of a path (C:\Users\me), so there it escapes only a quote.
+  const escapes = (next: string | undefined): boolean => next !== undefined && (!windows || next === '"' || next === "'");
   const argv: string[] = [];
   let word = '';
   let inWord = false;
@@ -26,14 +28,14 @@ export function splitCommand(line: string): { argv: string[] } | { problem: stri
     const c = line[i] ?? '';
     if (quote) {
       if (c === quote) quote = null;
-      else if (c === '\\' && quote === '"' && i + 1 < line.length) word += line[++i];
+      else if (c === '\\' && quote === '"' && (windows ? line[i + 1] === '"' : i + 1 < line.length)) word += line[++i];
       else word += c;
       continue;
     }
     if (c === '"' || c === "'") {
       quote = c;
       inWord = true;
-    } else if (c === '\\' && i + 1 < line.length) {
+    } else if (c === '\\' && escapes(line[i + 1])) {
       word += line[++i];
       inWord = true;
     } else if (/\s/.test(c)) {
@@ -76,7 +78,8 @@ export function maskCommand(argv: string[]): { shown: string[]; secrets: string[
   // The program, then its leading bare flags, then one name; everything after is masked.
   let stage: 'flags' | 'rest' = 'flags';
   const shown = argv.map((arg, index) => {
-    if (index === 0) return /^[A-Za-z0-9@._/\\:+-]+$/.test(arg) ? arg : hide(arg);
+    // A program's path may hold spaces and brackets, as in C:\Program Files (x86).
+    if (index === 0) return /^[A-Za-z0-9@._/\\:+ ()-]+$/.test(arg) ? arg : hide(arg);
     if (stage === 'flags' && BARE_FLAGS.has(arg)) return arg;
     if (stage === 'flags') {
       stage = 'rest';

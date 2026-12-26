@@ -190,8 +190,8 @@ export const projectHandlers: ProjectHandlers = {
     const task = findTask(tx.state, taskId);
     const assignee = task.assigneeId;
     moveTask(tx, task, to, reason, human(personId), actor, commandId);
-    // Whoever was working on it at the old stage stops.
-    if (assignee) after.push(() => runtime.interrupt(assignee));
+    // Whoever was working on it at the old stage stops. Their work on another task goes on.
+    if (assignee) after.push(() => runtime.interrupt(assignee, taskId));
     return {};
   },
 

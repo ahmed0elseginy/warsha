@@ -332,7 +332,7 @@ export class NodeCore {
 
     this.scheduler = new Scheduler(this.health, this.now, this.log);
     this.scheduler.add('triggers', (now) => {
-      for (const runtime of this.runtimes.values()) runtime.fireDueTriggers(now);
+      for (const runtime of this.runtimes.values()) runtime.tick(now);
     });
     this.scheduler.start();
   }
@@ -671,6 +671,10 @@ export class NodeCore {
           if (!payload.secret && !before.secret) throw new CommandRejected('bad_message', 'Give the secret the relay asks of computers.');
         }
         const url = payload.url === null ? null : new URL(payload.url).origin;
+        // The secret was given for one relay. Kept for another address, it would be sent there.
+        if (url !== null && before.url !== null && url !== before.url && !payload.secret) {
+          throw new CommandRejected('bad_message', 'A new relay address needs its secret again, so the secret is never sent somewhere it was not given for.');
+        }
         if (payload.secret !== undefined && payload.secret !== before.secret) tx.append('relay.secret_set', { secret: payload.secret }, { actor, commandId });
         if (url !== before.url) tx.append('relay.set', { url }, { actor, commandId });
         return {};
@@ -1200,6 +1204,12 @@ export class NodeCore {
         this.relayPreviews.revoke(event.payload.clientId);
         for (const listener of this.revokedListeners) listener(event.payload.clientId);
       }
+      if (event.type === 'project.archived') {
+        // An archived project takes no commands, so nothing could stop its agents later: they stop now.
+        const runtime = this.runtimes.get(event.payload.projectId);
+        this.runtimes.delete(event.payload.projectId);
+        void runtime?.close().catch((error: unknown) => this.log(`Could not stop an archived project: ${error instanceof Error ? error.message : String(error)}`));
+      }
       if (event.type === 'network.set') for (const listener of this.networkListeners) listener(event.payload.lan);
       if (event.type === 'relay.set' || event.type === 'relay.secret_set') this.applyRelay();
       if (event.type === 'person.changed') {
@@ -1488,10 +1498,15 @@ export class NodeCore {
       if (looking) return;
       if (Date.now() > until) return this.stopWatch(engineId);
       looking = true;
-      void this.engines.checkSignIn(engineId).then((signIn) => {
-        looking = false;
-        if (JSON.stringify(signIn) !== before && signIn?.state === 'signed-in') this.stopWatch(engineId);
-      });
+      void this.engines
+        .checkSignIn(engineId)
+        .then((signIn) => {
+          if (JSON.stringify(signIn) !== before && signIn?.state === 'signed-in') this.stopWatch(engineId);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          looking = false;
+        });
     }, SIGN_IN_STEP_MS);
     timer.unref();
     this.signInWatches.set(engineId, timer);

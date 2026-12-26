@@ -86,6 +86,10 @@ describe('tool servers (stage 14)', () => {
       shown: ['npx', '-y', '@modelcontextprotocol/server-postgres', '•••', '•••', '•••', '•••', '•••', '•••', '•••', '•••'],
       secrets: ['postgres://shop:p@ss:w0rd@localhost/shop', 'Authorization: Bearer abc123', '--api-key', 'k777', '--token=tok999', '--port', '5432'],
     });
+    // A Windows path keeps its backslashes, and a program under Program Files is still shown.
+    expect(splitCommand('C:\\tools\\srv.exe "C:\\Program Files\\x\\y.js" --name "a \\"b\\""', true)).toEqual({ argv: ['C:\\tools\\srv.exe', 'C:\\Program Files\\x\\y.js', '--name', 'a "b"'] });
+    expect(splitCommand('a\\ b "c\\"d"', false)).toEqual({ argv: ['a b', 'c"d'] });
+    expect(maskCommand(['C:\\Program Files (x86)\\nodejs\\node.exe', 'server.js', 'secret']).shown).toEqual(['C:\\Program Files (x86)\\nodejs\\node.exe', 'server.js', '•••']);
     expect(maskCommand(['uvx', 'mcp-server-git', '--repository', '/home/me/repo']).shown).toEqual(['uvx', 'mcp-server-git', '•••', '•••']);
     expect(maskCommand(['npx', '--token', 'abc123def', 'server']).shown).toEqual(['npx', '•••', '•••', '•••']);
     expect(maskCommand(['mysql-mcp', '-psecret1', '-p', 'secret2']).shown).toEqual(['mysql-mcp', '•••', '•••', '•••']);

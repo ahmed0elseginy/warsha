@@ -31,7 +31,8 @@ export function acquireLock(dataDir: string): () => void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const pid = Number(readFileSync(file, 'utf8'));
-      if (Number.isInteger(pid) && (pid === process.pid ? heldHere.has(file) : isRunning(pid))) {
+      // An empty file (a node that died while writing it) reads as 0, which is no process.
+      if (Number.isInteger(pid) && pid > 0 && (pid === process.pid ? heldHere.has(file) : isRunning(pid))) {
         throw new Error(`A Warsha node is already running on this data folder (process ${pid}).`, { cause: error });
       }
       // Left behind by a node that did not stop cleanly.

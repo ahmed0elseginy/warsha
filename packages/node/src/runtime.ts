@@ -485,6 +485,8 @@ export class ProjectRuntime {
   private reconcileQueued = false;
   private closed = false;
   private readonly prTimer: NodeJS.Timeout;
+  /** Pull requests being looked at right now. */
+  private readonly prChecks = new Set<string>();
   private readonly stopWatchingEngines: () => void;
 
   get projectId(): string {
@@ -532,7 +534,16 @@ export class ProjectRuntime {
     return this.store.state;
   }
 
-  /** Fires the schedules that are due. Called by the node's one scheduler. */
+  /**
+   * Called by the node's one scheduler. Besides the schedules, it looks at the project again:
+   * a hold for a daily limit ends with the day, and on a quiet project nothing else would see it.
+   */
+  tick(now: Date): number {
+    this.scheduleReconcile();
+    return this.fireDueTriggers(now);
+  }
+
+  /** Fires the schedules that are due. */
   fireDueTriggers(now: Date): number {
     if (this.closed) return 0;
     return fireDue(this.store, now);
@@ -791,32 +802,41 @@ export class ProjectRuntime {
     const token = randomBytes(24).toString('base64url');
     this.tokens.set(token, { agentId, threadId: thread.id, turnId, taskId: thread.taskId });
     const toolUrl = this.deps.toolUrl();
-    const servers = toolUrl ? this.turnServers(agent.id, toolUrl) : [];
-    const turn = adapter.startTurn({
-      cwd,
-      prompt: [...(task && !holds ? [this.notYours(task)] : []), ...(!task && agent.role !== 'lead' ? [CHAT_ONLY] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
-      systemPrompt: this.systemPrompt(agent, skills, servers),
-      resumeRef: thread.engineRef,
-      model: agent.model,
-      effort: agent.effort ?? null,
-      permissionMode: agent.permissionMode,
-      home,
-      // The stage is the agent's only while it holds the task there. Asked about a task that
-      // has moved on, it is told so, and does not report on a stage that is not its own.
-      context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: holds ? (task?.stage ?? null) : null },
-      tools: toolUrl ? { url: toolUrl, token } : null,
-      servers: servers.map((s) => s.server),
-      skillsDir: skills.length > 0 ? join(realDir(home), 'skills') : null,
-      sandbox,
-      // Read from the sealed store for this turn only; the adapter hands it to the engine alone.
-      signIn: adapter.signIn ? this.deps.engines.savedSignIn(agent.engine) : null,
-      // For an engine that asks through its adapter: the same path as Claude Code's approve tool.
-      ask: async (request) => {
-        const current = this.state.agents.find((a) => a.id === agentId) ?? agent;
-        const answer = await this.approve({ agentId, threadId: thread.id, turnId, taskId: thread.taskId }, current, request.tool, request.input);
-        return answer.behavior === 'allow' ? { allow: true, reason: null } : { allow: false, reason: answer.message ?? null };
-      },
-    });
+    let turn: EngineTurn;
+    try {
+      const servers = toolUrl ? this.turnServers(agent.id, toolUrl) : [];
+      turn = adapter.startTurn({
+        cwd,
+        prompt: [...(task && !holds ? [this.notYours(task)] : []), ...(!task && agent.role !== 'lead' ? [CHAT_ONLY] : []), ...messages.map((m) => `From ${describe(m.from, state)}:\n${m.body}`)].join('\n\n'),
+        // No program can be handed a NUL character, and a saved note may hold one.
+        systemPrompt: this.systemPrompt(agent, skills, servers).replaceAll('\0', ''),
+        resumeRef: thread.engineRef,
+        model: agent.model,
+        effort: agent.effort ?? null,
+        permissionMode: agent.permissionMode,
+        home,
+        // The stage is the agent's only while it holds the task there. Asked about a task that
+        // has moved on, it is told so, and does not report on a stage that is not its own.
+        context: { agentName: agent.name, role: agent.role, taskKey: task?.key ?? null, stageKey: holds ? (task?.stage ?? null) : null },
+        tools: toolUrl ? { url: toolUrl, token } : null,
+        servers: servers.map((s) => s.server),
+        skillsDir: skills.length > 0 ? join(realDir(home), 'skills') : null,
+        sandbox,
+        // Read from the sealed store for this turn only; the adapter hands it to the engine alone.
+        signIn: adapter.signIn ? this.deps.engines.savedSignIn(agent.engine) : null,
+        // For an engine that asks through its adapter: the same path as Claude Code's approve tool.
+        ask: async (request) => {
+          const current = this.state.agents.find((a) => a.id === agentId) ?? agent;
+          const answer = await this.approve({ agentId, threadId: thread.id, turnId, taskId: thread.taskId }, current, request.tool, request.input);
+          return answer.behavior === 'allow' ? { allow: true, reason: null } : { allow: false, reason: answer.message ?? null };
+        },
+      });
+    } catch (error) {
+      // Nothing is running, so the turn is closed here: left open, the agent would look busy for good.
+      this.tokens.delete(token);
+      this.endTurn(thread.id, turnId, sessionId, agentId, { outcome: 'failed', error: `${adapter.name} could not be started: ${errorMessage(error)}`, usage: null });
+      return;
+    }
     const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };
     this.running.set(thread.id, running);
 
@@ -863,9 +883,15 @@ export class ProjectRuntime {
     running.flushTimer = null;
     if (running.items.length === 0 || this.closed) return;
     const items = running.items.splice(0);
-    this.store.transact((tx) => {
-      for (const item of items) tx.append('thread.item', { threadId, turnId: running.turnId, item }, { actor: NODE });
-    });
+    try {
+      this.store.transact((tx) => {
+        for (const item of items) tx.append('thread.item', { threadId, turnId: running.turnId, item }, { actor: NODE });
+      });
+    } catch (error) {
+      // Called from a timer: a full disk must not take the node down with it.
+      this.deps.log(`Could not save what an agent said: ${errorMessage(error)}`);
+      this.deps.health.report('orchestration', { state: 'degraded', reason: errorMessage(error) });
+    }
   }
 
   private async finishTurn(threadId: string, running: RunningTurn, result: TurnResult): Promise<void> {
@@ -880,7 +906,8 @@ export class ProjectRuntime {
     const task = thread?.taskId ? this.state.tasks.find((t) => t.id === thread.taskId) : undefined;
     if (task?.workspace.branch && task.workspace.path && task.workspace.state === 'ready') {
       try {
-        const previous = task.checkpoints.at(-1)?.commit ?? 'HEAD';
+        // With no checkpoint yet, the turn is compared with what the task started from.
+        const previous = task.checkpoints.at(-1)?.commit ?? task.workspace.baseCommit ?? 'HEAD';
         const ref = `refs/warsha/checkpoints/${task.key}/${running.turnId}`;
         const saved = await git.saveCheckpoint(this.deps.projectPath, task.workspace.path, ref, `${task.key} after turn ${running.turnId}`);
         if (saved.tree === (await git.treeOf(this.deps.projectPath, previous))) {
@@ -916,11 +943,15 @@ export class ProjectRuntime {
     });
   }
 
-  /** Stops whatever the agent is running. Returns false when it is not running. */
-  interrupt(agentId: string): boolean {
+  /**
+   * Stops whatever the agent is running, or only its work on one task when `taskId` is given.
+   * Returns false when nothing was running.
+   */
+  interrupt(agentId: string, taskId?: string): boolean {
     let found = false;
-    for (const running of this.running.values()) {
+    for (const [threadId, running] of this.running) {
       if (running.agentId !== agentId) continue;
+      if (taskId !== undefined && this.state.threads.find((t) => t.id === threadId)?.taskId !== taskId) continue;
       running.turn.interrupt();
       found = true;
     }
@@ -1382,8 +1413,13 @@ export class ProjectRuntime {
     for (const task of this.state.tasks) {
       const url = task.publish.prUrl;
       if (task.stage !== gate || task.publish.state !== 'published' || !url || !task.workspace.path) continue;
-      git.pullRequestMerged(this.deps.projectPath, url).then(
-        (merged) => {
+      // One look at a time per pull request: a slow answer is not asked for again on top.
+      if (this.prChecks.has(url)) continue;
+      this.prChecks.add(url);
+      git
+        .pullRequestMerged(this.deps.projectPath, url)
+        .then((merged) => {
+          this.prChecks.delete(url);
           if (!merged || this.closed) return;
           this.store.transact((tx) => {
             if (tx.state.tasks.find((t) => t.id === task.id)?.stage === SHIPPED) return;
@@ -1391,11 +1427,11 @@ export class ProjectRuntime {
             tx.enqueue('task.cleanup', { taskId: task.id });
           });
           this.deps.health.report('pull-requests', { state: 'ok' });
-        },
-        (error: unknown) => {
-          this.deps.health.report('pull-requests', { state: 'degraded', reason: `Could not check ${url}: ${errorMessage(error)}` });
-        },
-      );
+        })
+        .catch((error: unknown) => {
+          this.prChecks.delete(url);
+          if (!this.closed) this.deps.health.report('pull-requests', { state: 'degraded', reason: `Could not check ${url}: ${errorMessage(error)}` });
+        });
     }
   }
 

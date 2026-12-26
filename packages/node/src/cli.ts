@@ -167,6 +167,8 @@ async function serve(dataDir: string, port: number | undefined, report: boolean)
       (error: unknown) => fail(`The node did not stop cleanly: ${errorMessage(error)}`),
     );
   };
+  // A promise nobody waited for is written down; it does not end the node and every agent's work with it.
+  process.on('unhandledRejection', (reason) => console.error(`Unhandled: ${errorMessage(reason)}`));
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   // Started by the desktop app: it asks over this channel, which works the same on every

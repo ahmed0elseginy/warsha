@@ -38,6 +38,10 @@ describe('what Auto mode runs without asking', () => {
     'tail -f log',
     'head -c 5 x',
     'rm -rf /',
+    // Names every object has are not rules.
+    'constructor -x foo',
+    'toString foo',
+    '__proto__ -x',
     '',
   ])('asks for %j', (command) => expect(autoAllowed(command)).toBe(false));
 });

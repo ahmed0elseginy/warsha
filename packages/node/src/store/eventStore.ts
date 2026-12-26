@@ -142,8 +142,8 @@ export class Tx<T extends EventType, S = null> {
     const at = this.now;
     const id = options.id ?? randomUUID();
     const commandId = options.commandId ?? null;
-    const info = this.db
-      .prepare(
+    const info = this.store
+      .prepared(
         `INSERT INTO events (id, project_id, owner_id, type, payload, actor_kind, actor_id, command_id, at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
@@ -255,6 +255,7 @@ export class EventStore<T extends EventType, S = null> {
   private readonly now: () => Date;
   private readonly commitListeners = new Set<(events: EventOf<T>[]) => void>();
   private readonly effectListeners = new Set<() => void>();
+  private readonly statements = new Map<string, Database.Statement>();
 
   constructor(
     file: string,
@@ -389,15 +390,26 @@ export class EventStore<T extends EventType, S = null> {
     return row.seq ?? 0;
   }
 
+  /** A statement compiled once and kept: the ones run for every line an agent says. */
+  prepared(sql: string): Database.Statement {
+    let statement = this.statements.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      this.statements.set(sql, statement);
+    }
+    return statement;
+  }
+
   /** Events of one type whose payload field `field` equals `value`, newest last. */
   eventsWhere<K extends T>(type: K, field: string, value: string, limit: number): EventEnvelope<K>[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM (
-           SELECT * FROM events WHERE type = ? AND json_extract(payload, '$.' || ?) = ? ORDER BY seq DESC LIMIT ?
-         ) ORDER BY seq`,
-      )
-      .all(type, field, value, limit) as EventRow[];
+    // The type and the field are written into the statement, not bound: SQLite uses an index on
+    // an expression only when the query spells that expression the same way. Both come from code.
+    if (!/^[a-z_.]+$/.test(type) || !/^[A-Za-z]+$/.test(field)) throw new Error(`Not a type or field to search by: ${type}, ${field}`);
+    const rows = this.prepared(
+      `SELECT * FROM (
+         SELECT * FROM events WHERE type = '${type}' AND json_extract(payload, '$.${field}') = ? ORDER BY seq DESC LIMIT ?
+       ) ORDER BY seq`,
+    ).all(value, limit) as EventRow[];
     return rows.map((row) => this.fromRow(row) as unknown as EventEnvelope<K>);
   }
 

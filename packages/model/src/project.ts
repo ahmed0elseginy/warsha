@@ -358,7 +358,11 @@ function reduce(state: ProjectState, event: ProjectEvent): ProjectState {
         deliveredInTurn: null,
         acked: false,
       };
-      return { ...state, messages: [...state.messages, message].slice(-MAX_MESSAGES) };
+      const messages = [...state.messages, message];
+      if (messages.length <= MAX_MESSAGES) return { ...state, messages };
+      // Old messages go, but never one an agent has yet to be given: it would be lost unseen.
+      let extra = messages.length - MAX_MESSAGES;
+      return { ...state, messages: messages.filter((m) => (m.to.kind === 'agent' && m.deliveredInTurn === null) || extra-- <= 0) };
     }
     case 'message.acked':
       return { ...state, messages: update(state.messages, event.payload.messageId, (m) => ({ ...m, acked: true })) };

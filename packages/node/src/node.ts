@@ -140,8 +140,11 @@ export async function startNode(options: StartOptions): Promise<RunningNode> {
       },
     };
   } catch (error) {
-    if (core) await core.close();
-    release();
+    try {
+      if (core) await core.close();
+    } finally {
+      release();
+    }
     throw error;
   }
 }

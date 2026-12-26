@@ -24,7 +24,12 @@ interface RunOptions {
   env?: Record<string, string>;
   /** Exit codes that are answers, not failures. */
   allow?: number[];
+  /** How long the command may take. Ten minutes unless said otherwise. */
+  timeoutMs?: number;
 }
+
+/** A command that hangs (no network, a helper waiting for a password) is ended, so the work queued behind it goes on. */
+const RUN_TIMEOUT_MS = 10 * 60_000;
 
 /** The environment a child gets: ours, minus anything that would point Git somewhere else. */
 function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -40,9 +45,10 @@ function run(command: string, args: string[], cwd: string, options: RunOptions =
     execFile(
       command,
       args,
-      { cwd, env: cleanEnv(options.env), maxBuffer: MAX_OUTPUT, windowsHide: true },
+      { cwd, env: cleanEnv(options.env), maxBuffer: MAX_OUTPUT, windowsHide: true, timeout: options.timeoutMs ?? RUN_TIMEOUT_MS },
       (error, stdout, stderr) => {
         if (!error) return resolve({ stdout, code: 0 });
+        if (error.killed) return reject(new GitError(`${command} ${args[0] ?? ''} did not finish in time and was stopped.`, null, stderr));
         const code = typeof error.code === 'number' ? error.code : null;
         if (code !== null && options.allow?.includes(code)) return resolve({ stdout, code });
         const detail = stderr.trim() || error.message;
@@ -281,7 +287,7 @@ export async function openPullRequest(
 }
 
 export async function pullRequestMerged(root: string, url: string): Promise<boolean> {
-  const { stdout } = await run('gh', ['pr', 'view', url, '--json', 'state', '--jq', '.state'], root);
+  const { stdout } = await run('gh', ['pr', 'view', url, '--json', 'state', '--jq', '.state'], root, { timeoutMs: 60_000 });
   return stdout.trim() === 'MERGED';
 }
 
