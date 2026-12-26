@@ -3,7 +3,7 @@ import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineModel, EngineSignIn, PermissionMode } from '@warsha/contracts';
-import { runLineProcess, versionOf } from './process.js';
+import { resolveCommand, runLineProcess, versionOf } from './process.js';
 import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type SignInSupport, type TurnOptions, type TurnResult } from './types.js';
 
 /** The versions this adapter was written and run against. */
@@ -48,11 +48,13 @@ export function readClaudeLine(raw: unknown, emit: (event: EngineEvent) => void)
     return;
   }
   if (line.type === 'assistant') {
+    // What a subagent says is for the agent that started it, not its reply to the owner.
+    const inner = typeof line.parent_tool_use_id === 'string';
     // Claude Code writes its own errors (signed out, a limit reached) as a made-up reply. That is
     // the workshop speaking, not the agent, so it is kept as a notice and never shown as a reply.
     const synthetic = line.isApiErrorMessage === true || (line.message as { model?: unknown } | undefined)?.model === '<synthetic>';
     for (const block of blocksOf(line)) {
-      if (block.type === 'text' && block.text) emit({ type: 'item', item: { kind: synthetic ? 'notice' : 'text', text: block.text } });
+      if (block.type === 'text' && block.text) emit({ type: 'item', item: inner && !synthetic ? { kind: 'thinking', text: clip(block.text, 4000) } : { kind: synthetic ? 'notice' : 'text', text: block.text } });
       else if (block.type === 'thinking' && block.thinking) {
         emit({ type: 'item', item: { kind: 'thinking', text: clip(block.thinking, 4000) } });
       } else if (block.type === 'tool_use') {
@@ -114,7 +116,7 @@ export function claudeArgs(options: TurnOptions, mcpConfigFile: string | null): 
     args.push('--permission-prompts', 'none');
   }
   // Its skills are read without asking: a `//` rule is an absolute path to Claude Code.
-  if (options.skillsDir && options.permissionMode !== 'full-access') args.push('--allowedTools', `Read(/${options.skillsDir}/**)`);
+  if (options.skillsDir && options.permissionMode !== 'full-access') args.push('--allowedTools', `Read(/${rulePath(options.skillsDir)}/**)`);
   if (options.model) args.push('--model', options.model);
   if (options.effort) args.push('--effort', options.effort);
   if (options.resumeRef) args.push('--resume', options.resumeRef);
@@ -200,6 +202,16 @@ export function readClaudeStatus(out: string): Omit<EngineSignIn, 'saved' | 'com
   return { state: json.loggedIn ? 'signed-in' : 'signed-out', method: json.loggedIn ? method : null, expiresAt: json.loggedIn ? expires : null };
 }
 
+/**
+ * A folder as Claude Code's permission rules write it: from the root, with forward slashes. On
+ * Windows `C:\\Users\\me` is `/c/Users/me` to it.
+ */
+export function rulePath(folder: string): string {
+  const drive = /^([A-Za-z]):[\\/]/.exec(folder);
+  if (!drive) return folder;
+  return `/${drive[1]!.toLowerCase()}/${folder.slice(3).replaceAll('\\', '/')}`;
+}
+
 function claudeSignIn(command: string): SignInSupport {
   return {
     kindOf: claudeKindOf,
@@ -207,7 +219,8 @@ function claudeSignIn(command: string): SignInSupport {
     status: (saved) =>
       new Promise((resolve) => {
         // Reads Claude Code's own files and the environment only: nothing is sent anywhere.
-        execFile(command, ['auth', 'status', '--json'], { timeout: 15_000, windowsHide: true, env: { ...process.env, ...claudeSignInEnv(saved) } }, (_error, stdout) => {
+        const launch = resolveCommand(command, ['auth', 'status', '--json']);
+        execFile(launch.command, launch.args, { timeout: 15_000, windowsHide: true, env: { ...process.env, ...claudeSignInEnv(saved) } }, (_error, stdout) => {
           // Signed out, it may exit non-zero but still print its answer.
           resolve(stdout ? readClaudeStatus(stdout) : { state: 'unknown', method: null, expiresAt: null });
         });

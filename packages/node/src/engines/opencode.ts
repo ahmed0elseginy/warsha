@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import type { EngineModel, EngineSignIn, PermissionMode } from '@warsha/contracts';
 import { TOOL_DEFINITIONS } from '../runtime.js';
-import { runLineProcess, versionOf } from './process.js';
+import { resolveCommand, runLineProcess, versionOf } from './process.js';
 import { runServerTurn } from './opencodeServer.js';
 import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type ExtraServer, type SignInSupport, type TurnOptions, type TurnResult } from './types.js';
 
@@ -104,8 +104,12 @@ export function openCodeReader(): (raw: unknown, emit: (event: EngineEvent) => v
         return { outcome: 'completed', error: null, usage: { inputTokens: input, outputTokens: output, costUsd: cost } };
       }
       case 'error': {
-        const error = line.error as { name?: string; data?: { message?: string } } | undefined;
-        const message = error?.data?.message ?? error?.name ?? 'OpenCode reported an error.';
+        const error = line.error as { name?: string; data?: { message?: string; statusCode?: number } } | undefined;
+        // The kind of error and the HTTP status say what the owner can do about it (sign in, wait), so they are kept.
+        const said = error?.data?.message ?? null;
+        const kind = error?.name && error.name !== 'UnknownError' && !said?.includes(error.name) ? error.name : null;
+        const status = typeof error?.data?.statusCode === 'number' ? ` (HTTP ${error.data.statusCode})` : '';
+        const message = said ? `${kind ? `${kind}: ` : ''}${said}${status}` : kind ? `${kind}${status}` : 'OpenCode reported an error.';
         return { outcome: 'failed', error: message, usage: input + output > 0 ? { inputTokens: input, outputTokens: output, costUsd: cost } : null };
       }
     }
@@ -423,7 +427,8 @@ export function openCodeAdapter(command = 'opencode'): EngineAdapter {
     // Listed with the owner's own settings, so their providers and models are in it.
     models: () =>
       new Promise((resolve) => {
-        execFile(command, ['models', '--verbose', '--pure'], { cwd: tmpdir(), timeout: 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true, env: { ...process.env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' } }, (_error, stdout) => {
+        const launch = resolveCommand(command, ['models', '--verbose', '--pure']);
+        execFile(launch.command, launch.args, { cwd: tmpdir(), timeout: 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true, env: { ...process.env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' } }, (_error, stdout) => {
           resolve(stdout ? readOpenCodeModels(stdout) : []);
         });
       }),

@@ -1,5 +1,9 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { claudeArgs, readClaudeLine } from '../src/engines/claude.js';
+import { claudeArgs, readClaudeLine, rulePath } from '../src/engines/claude.js';
+import { resolveCommand } from '../src/engines/process.js';
+import { tempDir } from './helpers.js';
 import { codexArgs, readCodexLine } from '../src/engines/codex.js';
 import { openCodeArgs, openCodeConfig, openCodeReader } from '../src/engines/opencode.js';
 import type { EngineEvent, TurnOptions } from '../src/engines/types.js';
@@ -90,6 +94,50 @@ describe('Claude Code adapter', () => {
     expect(mode('auto')).toEqual(['acceptEdits', true, 'abc']);
     expect(mode('full-access')).toEqual(['bypassPermissions', false, 'abc']);
     expect(claudeArgs({ ...options, tools: null }, null)).toContain('none');
+  });
+});
+
+describe('starting an engine', () => {
+  it('writes a Windows folder the way Claude Code’s rules read it', () => {
+    expect(rulePath('C:\\Users\\me\\skills')).toBe('/c/Users/me/skills');
+    expect(rulePath('/home/me/skills')).toBe('/home/me/skills');
+  });
+
+  it('shows what a subagent says as its thinking, not as the agent’s reply', () => {
+    const { events } = read(readClaudeLine, [
+      { type: 'assistant', parent_tool_use_id: 'toolu_1', message: { content: [{ type: 'text', text: 'Looking in src.' }] } },
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Found it.' }] } },
+    ]);
+    expect(events).toEqual([
+      { type: 'item', item: { kind: 'thinking', text: 'Looking in src.' } },
+      { type: 'item', item: { kind: 'text', text: 'Found it.' } },
+    ]);
+  });
+
+  it('leaves a command as it is where the system can start it by name', () => {
+    expect(resolveCommand('/usr/bin/claude', ['--version'])).toEqual({ command: '/usr/bin/claude', args: ['--version'] });
+    if (process.platform !== 'win32') expect(resolveCommand('claude', ['-p'])).toEqual({ command: 'claude', args: ['-p'] });
+  });
+
+  // npm installs a program on Windows as a .cmd file, which cannot be started without a shell.
+  it.runIf(process.platform === 'win32')('starts the program an npm .cmd file names, and a script with Node.js', () => {
+    const bin = tempDir();
+    mkdirSync(join(bin, 'node_modules', 'enginex', 'bin'), { recursive: true });
+    writeFileSync(join(bin, 'node_modules', 'enginex', 'bin', 'enginex.exe'), '');
+    writeFileSync(join(bin, 'node_modules', 'enginex', 'bin', 'enginey.js'), '');
+    writeFileSync(join(bin, 'enginex.cmd'), '@ECHO off\r\nSETLOCAL\r\nCALL :find_dp0\r\n"%dp0%\\node_modules\\enginex\\bin\\enginex.exe"   %*\r\n');
+    writeFileSync(join(bin, 'enginey.cmd'), '@ECHO off\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n)\r\n"%_prog%"  "%dp0%\\node_modules\\enginex\\bin\\enginey.js" %*\r\n');
+    const before = process.env.PATH;
+    process.env.PATH = `${bin};${before ?? ''}`;
+    try {
+      expect(resolveCommand('enginex', ['serve'])).toEqual({ command: join(bin, 'node_modules', 'enginex', 'bin', 'enginex.exe'), args: ['serve'] });
+      const script = resolveCommand('enginey', ['run']);
+      expect(script.command.toLowerCase()).toMatch(/node\.exe$|electron/);
+      expect(script.args).toEqual([join(bin, 'node_modules', 'enginex', 'bin', 'enginey.js'), 'run']);
+      expect(resolveCommand('no-such-engine-here', ['x'])).toEqual({ command: 'no-such-engine-here', args: ['x'] });
+    } finally {
+      process.env.PATH = before;
+    }
   });
 });
 

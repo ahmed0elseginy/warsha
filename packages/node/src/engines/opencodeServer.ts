@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { confine, confinedEnv, type SandboxPolicy } from '../sandbox.js';
-import type { EngineEvent, EngineTurn, PermissionAsk, TurnResult } from './types.js';
+import { resolveCommand, signalTree } from './process.js';
+import { clip, type EngineEvent, type EngineTurn, type PermissionAsk, type TurnResult } from './types.js';
 
 /** How long the server may take to say where it listens. */
 const START_MS = 60_000;
@@ -36,7 +37,9 @@ interface Part {
   type?: string;
   sessionID?: string;
   messageID?: string;
-  state?: { status?: string };
+  callID?: string;
+  tool?: string;
+  state?: { status?: string; input?: unknown; output?: string; error?: string };
 }
 
 /**
@@ -71,7 +74,7 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
   const piped = process.platform !== 'win32';
   const command = piped ? '/bin/sh' : spec.command;
   const args = piped ? ['-c', 'IFS= read -r OPENCODE_SERVER_PASSWORD && export OPENCODE_SERVER_PASSWORD && exec "$@"', 'opencode', spec.command, ...serve] : serve;
-  const target = spec.sandbox ? confine(command, args, spec.cwd, spec.sandbox) : { command, args };
+  const target = spec.sandbox ? confine(command, args, spec.cwd, spec.sandbox) : resolveCommand(command, args);
   const child = spawn(target.command, target.args, {
     cwd: spec.cwd,
     env: { ...(spec.sandbox ? confinedEnv(process.env) : process.env), ...spec.env, ...(piped ? {} : { OPENCODE_SERVER_PASSWORD: password }) },
@@ -83,17 +86,7 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(`${password}\n`);
   }
-  const signal = (name: NodeJS.Signals): void => {
-    if (GROUP && child.pid !== undefined) {
-      try {
-        process.kill(-child.pid, name);
-        return;
-      } catch {
-        // Not leading its group yet.
-      }
-    }
-    child.kill(name);
-  };
+  const signal = (name: NodeJS.Signals): void => signalTree(child, name);
 
   let base: string | null = null;
   let session: string | null = null;
@@ -132,6 +125,8 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
     growing.clear();
   };
   const toolsSent = new Set<string>();
+  /** Tools shown as started, so a long command is seen while it runs and not only once it is done. */
+  const toolsStarted = new Set<string>();
   // The person's own message comes back as parts too; only the assistant's are the agent's.
   const fromPerson = new Set<string>();
   /**
@@ -172,6 +167,8 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
       tool: typeof request.permission === 'string' ? request.permission : 'tool',
       input: { ...metadata, ...(typeof file === 'string' ? { file_path: file } : {}), ...(Array.isArray(request.patterns) && !metadata.command ? { patterns: request.patterns } : {}) },
     };
+    // What the agent said before asking is shown before the question, not after its answer.
+    flush();
     let decision: { allow: boolean; reason: string | null };
     if (touchesServer(ask, password, base!)) {
       decision = { allow: false, reason: 'Refused by Warsha: this would reach the server that runs this turn.' };
@@ -221,15 +218,23 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
       case 'message.part.updated': {
         const part = (props.part ?? {}) as Part;
         if (part.type === 'tool' && (part as { tool?: unknown }).tool === 'task' && part.id) taskCalls.add(part.id);
+        // What a subagent spent is the turn's too. Its steps never close the turn.
+        if (part.type === 'step-finish' && part.sessionID !== undefined && childSessions.has(part.sessionID)) feed({ type: 'step_finish', part: { ...part, reason: 'tool-calls' } });
         if (part.sessionID !== session || !part.id || (part.messageID !== undefined && fromPerson.has(part.messageID))) return;
         if (part.type === 'text' || part.type === 'reasoning') {
           growing.set(part.id, part);
         } else if (part.type === 'tool') {
           const status = part.state?.status;
-          if ((status === 'completed' || status === 'error') && !toolsSent.has(part.id)) {
+          const callId = part.callID ?? '';
+          if (status === 'running' && !toolsStarted.has(part.id) && !toolsSent.has(part.id)) {
+            toolsStarted.add(part.id);
+            flush();
+            emit({ type: 'item', item: { kind: 'tool_call', callId, tool: part.tool ?? 'tool', input: clip(JSON.stringify(part.state?.input ?? {}), 2000) } });
+          } else if ((status === 'completed' || status === 'error') && !toolsSent.has(part.id)) {
             toolsSent.add(part.id);
             flush();
-            feed({ type: 'tool_use', part });
+            if (!toolsStarted.has(part.id)) feed({ type: 'tool_use', part });
+            else emit({ type: 'item', item: { kind: 'tool_result', callId, ok: status !== 'error', output: clip((status === 'error' ? part.state?.error : part.state?.output) ?? '', 4000) } });
           }
         } else if (part.type === 'step-finish') {
           flush();
@@ -242,6 +247,8 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
         return;
       case 'permission.replied': {
         const id = props.requestID;
+        // Stopping a turn makes OpenCode close what it was asking: that answer is its own.
+        if (interrupted) return;
         if (typeof id === 'string' && !ours.has(id)) foreign('An answer to a permission request');
         return;
       }
