@@ -362,6 +362,7 @@ export class PortForwards {
 
     // Live reload and other WebSockets of the dev server.
     forward.server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+      socket.on('error', () => socket.destroy());
       const clientId = admitted(request);
       if (clientId === null) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');

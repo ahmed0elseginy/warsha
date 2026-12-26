@@ -219,7 +219,7 @@ export class RelayLink {
     });
     remote.on('message', (data: RawData, isBinary) => {
       if (isBinary) {
-        if (started) body.write(Buffer.isBuffer(data) ? data : Buffer.from(textOf(data)));
+        if (started && !body.writableEnded) body.write(Buffer.isBuffer(data) ? data : Buffer.from(textOf(data)));
         return;
       }
       let message: { method?: unknown; url?: unknown; headers?: unknown; end?: unknown };

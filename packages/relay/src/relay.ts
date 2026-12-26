@@ -35,7 +35,11 @@ const MAX_STREAMS_PER_NODE = 64;
 const MAX_WAITING_PER_NODE = 16;
 /** Connections from one address at once, signed in or not. */
 const MAX_PER_ADDRESS = 32;
-const MAX_WAITING_FRAMES = 32;
+/** Computers from one address at once, registered or not yet. */
+const MAX_NODES_PER_ADDRESS = 16;
+/** Before the node joins, a client has only its short greeting to say. */
+const MAX_WAITING_FRAMES = 4;
+const MAX_WAITING_FRAME = 4096;
 const HEARTBEAT_MS = 25_000;
 /** A preview's address: `p`, the node's route and the preview's id in hex, then the relay's own name. */
 const PREVIEW_HOST = /^p([0-9a-f]{32})[0-9a-f]{16}\./;
@@ -129,6 +133,10 @@ function textOf(data: RawData): string {
 }
 
 /** A frame with nothing in it: a sign of life, never anything to pass on. */
+function sizeOf(data: RawData): number {
+  return Array.isArray(data) ? data.reduce((sum, part) => sum + part.length, 0) : data.byteLength;
+}
+
 function isEmpty(data: RawData): boolean {
   if (Array.isArray(data)) return data.every((part) => part.length === 0);
   return data.byteLength === 0;
@@ -156,6 +164,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const streams = new Map<string, number>();
   const waitingFor = new Map<string, number>();
   const perAddress = new Map<string, number>();
+  const nodesPerAddress = new Map<string, number>();
   const bump = (map: Map<string, number>, key: string, by: number) => {
     const next = (map.get(key) ?? 0) + by;
     if (next <= 0) map.delete(key);
@@ -182,6 +191,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     } else serveFile(webDir, request, response, Boolean(options.tls));
   });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    // From here the socket is ours: a peer that resets it must not end the relay.
+    socket.on('error', () => socket.destroy());
     if (PREVIEW_HOST.test(request.headers.host ?? '')) {
       // Live reload and other WebSockets of a previewed site do not pass the relay yet.
       socket.end('HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n');
@@ -195,18 +206,21 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       return;
     }
     const address = addressOf(request);
-    if (route && (perAddress.get(address) ?? 0) >= MAX_PER_ADDRESS) {
+    // Computers are counted apart from phones: a home's phones do not use up its computers' share.
+    const counts = route ? perAddress : path === '/node' ? nodesPerAddress : null;
+    if (counts && (counts.get(address) ?? 0) >= (route ? MAX_PER_ADDRESS : MAX_NODES_PER_ADDRESS)) {
       socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
       return;
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
       watch(ws);
+      if (counts) {
+        bump(counts, address, 1);
+        ws.on('close', () => bump(counts, address, -1));
+      }
       if (path === '/node') nodeConnected(ws);
-      else if (route) {
-        bump(perAddress, address, 1);
-        ws.on('close', () => bump(perAddress, address, -1));
-        clientConnected(ws, route);
-      } else if (stream) nodeAccepted(ws, stream);
+      else if (route) clientConnected(ws, route);
+      else if (stream) nodeAccepted(ws, stream);
     });
   });
 
@@ -227,6 +241,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   // Sockets come from handleUpgrade, which never emits 'connection', so each is watched here.
   function watch(ws: WebSocket): void {
     alive.set(ws, true);
+    // A frame that breaks the protocol (too large, not masked) is an error on the socket. Unheard,
+    // it would end the whole relay, for everyone, at any stranger's wish.
+    ws.on('error', () => ws.terminate());
     ws.on('pong', () => alive.set(ws, true));
     ws.on('message', () => alive.set(ws, true));
   }
@@ -310,7 +327,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     // What the client says before the node joins is kept, a little of it.
     client.on('message', (data) => {
       if (!waiting.has(stream) || isEmpty(data)) return;
-      if (entry.frames.length >= MAX_WAITING_FRAMES) client.close(RELAY_CLOSE.busy, 'Too much before the computer answered.');
+      if (entry.frames.length >= MAX_WAITING_FRAMES || sizeOf(data) > MAX_WAITING_FRAME) client.close(RELAY_CLOSE.busy, 'Too much before the computer answered.');
       else entry.frames.push(data);
     });
     client.on('close', () => {
@@ -380,7 +397,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     request.on('end', () => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ end: true })));
     ws.on('message', (data, isBinary) => {
       if (isBinary) {
-        response.write(Buffer.isBuffer(data) ? data : Buffer.from(textOf(data)));
+        if (!response.writableEnded) response.write(Buffer.isBuffer(data) ? data : Buffer.from(textOf(data)));
         return;
       }
       let message: { status?: unknown; headers?: unknown; end?: unknown };

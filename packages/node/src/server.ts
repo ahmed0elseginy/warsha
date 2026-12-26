@@ -157,6 +157,8 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   }
 
   function handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+    // From here the socket is ours: a peer that resets it must not end the node.
+    socket.on('error', () => socket.destroy());
     const path = (request.url ?? '').split('?')[0];
     if (path !== WS_PATH || !allowed(request)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');

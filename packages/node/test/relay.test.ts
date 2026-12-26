@@ -10,7 +10,7 @@ import {
 } from '@warsha/client-runtime';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { createServer as createPlainServer, request as httpRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect as connectSocket, type AddressInfo } from 'node:net';
 import { PassThrough, Writable } from 'node:stream';
 import { RelayPreviews } from '../src/network/relayPreviews.js';
 import { describe, expect, it } from 'vitest';
@@ -108,6 +108,31 @@ describe('reaching a node through a relay', () => {
     // Revoking it ends the session through the relay too.
     await operator.command({ type: 'client.revoke', payload: { clientId: phone.clientId } });
     await waitFor(() => away.status === 'rejected', 'the revoked phone to be refused');
+  });
+
+  it('keeps running when a stranger sends a frame that breaks the protocol', async () => {
+    const r = await relay();
+    // A client must mask its frames; this one does not, which is an error on the relay's socket.
+    const socket = connectSocket(r.port, '127.0.0.1');
+    onCleanup(() => void socket.destroy());
+    await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
+    socket.write('GET /node HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+    await new Promise<void>((resolve) => socket.once('data', () => resolve()));
+    socket.write(Buffer.from([0x81, 0x01, 0x41]));
+    await new Promise<void>((resolve) => socket.once('close', () => resolve()));
+    // Still there for everyone else.
+    const { operator } = await node();
+    await operator.command({ type: 'relay.set', payload: { url: `http://127.0.0.1:${r.port}`, secret: SECRET } });
+    expect((await connected(operator)).state).toBe('connected');
+  });
+
+  it('asks for the secret again before using another relay address', async () => {
+    const r = await relay();
+    const { operator } = await node();
+    await operator.command({ type: 'relay.set', payload: { url: `http://127.0.0.1:${r.port}`, secret: SECRET } });
+    await connected(operator);
+    await expect(operator.command({ type: 'relay.set', payload: { url: 'https://elsewhere.example' } })).rejects.toThrow(/secret again/);
+    expect((await status(operator)).url).toBe(`http://127.0.0.1:${r.port}`);
   });
 
   it('a phone that expects another key never reaches anything', async () => {
