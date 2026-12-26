@@ -654,7 +654,7 @@ Warsha now installs like any desktop app. Nobody needs Node.js, the repository o
 | Part | What it does | Where |
 |---|---|---|
 | Staging | `scripts/stage.mjs` bundles the desktop app and the node with esbuild into `packages/desktop/app`: `main.js`, the node's `cli.js` and the demo engine's script, the web app where the node looks for it (`../../web/dist`), the desktop pages, and the database module. The bundles have no other dependencies | `desktop/scripts/stage.mjs` |
-| The node, installed | Runs on Electron's own Node.js (`ELECTRON_RUN_AS_NODE=1`) from `app/node/dist/cli.js`. electron-builder rebuilds `better-sqlite3` for Electron. The app is a plain folder, not an asar archive, because the node runs as its own process from those files. The demo engine is told it runs under Electron too | `desktop/src/main.ts`, `node/src/engines/demo.ts` |
+| The node, installed | Runs on Electron's own Node.js (`ELECTRON_RUN_AS_NODE=1`) from `app/node/dist/cli.js`. The database module `better-sqlite3` is copied as the lockfile pins it, with the binaries it ships for that system: they are Node-API, so Electron's Node.js loads them as they are and nothing is compiled (changed 2026-12-26, section 28). The app is a plain folder, not an asar archive, because the node runs as its own process from those files. The demo engine is told it runs under Electron too | `desktop/src/main.ts`, `node/src/engines/demo.ts` |
 | Installers | Windows NSIS (per user, one click), macOS dmg and zip for Apple silicon and Intel, Linux AppImage and deb. Draft releases on the repository's GitHub Releases | `desktop/electron-builder.yml` |
 | Signing | None yet: the owner cannot buy the accounts. macOS builds are signed ad hoc, which Apple silicon needs to run anything; that is not a developer signature. README says how to open the app the first time on each system | `electron-builder.yml`, `README.md` |
 | Updates | `electron-updater` checks the releases 30 seconds after start, then daily, and when asked. Windows and the AppImage download the update and install it when Warsha quits; "Restart now" asks first if agents are working, then installs and starts again. An unsigned Mac app and the deb cannot replace themselves, so they say a version is out and open its release page | `desktop/src/updates.ts` |
@@ -1076,3 +1076,61 @@ refused. Both sandboxed.
   nothing there.
 - The server route was tried on Linux only. On Windows and macOS OpenCode runs with the owner's own
   folders, as before, and the stand-in server tests are skipped on Windows.
+
+## 28. Review of the whole project (2026-12-26)
+
+The owner asked for a full review before going further: five read-throughs (node core, security,
+engines, web app, desktop and build), each finding checked against the code before it was fixed.
+Nothing here changes what the product does; it fixes what did not work as the product says.
+
+| Area | What was wrong | What changed | Where |
+|---|---|---|---|
+| Engines on Windows | An engine installed with npm is a `.cmd` file, which cannot be started without a shell: OpenCode was "not found" and had no models. Stop ended only the engine itself, not what it had started | The program the `.cmd` names is started instead (never a shell). Stop, the time limit and the end of a turn end the whole process tree with `taskkill` | `engines/process.ts` (`resolveCommand`, `signalTree`) |
+| OpenCode | A tool showed only once it was done; what the agent said before asking showed after the answer; a subagent's tokens were not counted; an error kept neither its kind nor its HTTP status; stopping while a question was open read as a foreign answer | A tool is shown when it starts and its result when it ends; text goes out before a question; subagent steps are added up; errors keep kind and status; a stop is a stop | `engines/opencodeServer.ts`, `opencode.ts` |
+| Claude Code | On Windows the rule that lets an agent read its skills was not a path Claude Code reads. A subagent's words were shown as the agent's reply | The folder is written as `/c/Users/...`; a subagent's text is thinking | `engines/claude.ts` |
+| A turn that cannot start | An error while starting an engine left the agent "working" until the node restarted | The turn is closed as failed, with the reason | `runtime.ts` (`startTurn`) |
+| Archiving | An archived project kept its agents running, and no command could reach it any more | Archiving stops the project | `core.ts` |
+| Git and gh | No time limit: a hung push or credential helper stopped the project's queue and the node's own stop | Ten minutes at most (one for a pull request check), and one check at a time per pull request | `git.ts`, `runtime.ts` |
+| Thread history | The query could not use its index, so opening a conversation scanned the whole log | The statement names the type and field as the index does. Measured: `SCAN events` became `SEARCH ... USING INDEX events_thread_items` | `store/eventStore.ts` |
+| Daily limits | A hold for a daily token limit was not lifted at the new day on a quiet project | The scheduler looks at each project again on its tick | `runtime.ts` (`tick`) |
+| Moving a task | Stopped the agent's turn on another task too | Only its turn on the moved task | `projectCommands.ts` |
+| Auto mode | `constructor` and other names every object has passed as allowed programs | Only listed programs | `autoAllow.ts` |
+| Messages | One not yet given to an agent could fall off the list of the last 1000 | Undelivered ones are never dropped | `model/src/project.ts` |
+| Tool servers on Windows | A path with backslashes lost them, and a program under `Program Files` was masked | A backslash is part of a path there; a program's path may hold spaces | `toolServers.ts` |
+| Smaller guards | A full disk in a timer, a rejected promise, an empty lock file, a failed start keeping the lock, the first checkpoint compared with the wrong commit | Each handled | `runtime.ts`, `cli.ts`, `lock.ts`, `node.ts`, `core.ts` |
+| Relay | Anyone who could reach it could end it with one frame that breaks the WebSocket protocol; a waiting stranger could hold 128 MB; computers were not counted per address | Socket errors are handled; a waiting client may say four short frames; computers have their own count | `relay/src/relay.ts` |
+| Relay secret | Changing the relay's address kept the secret and sent it to the new address | A new address needs the secret again | `core.ts` |
+| Chat | After a reconnect that missed many events, the lines of the gap never showed; history opened while offline never loaded; a reply that mentioned "rate limit" or "401" was hidden as an engine error | Open conversations are read again after a fresh picture and once the node is back; only lines that begin as the engine's own errors are hidden | `client-runtime/src/store.ts`, `Chat.tsx`, `engineErrors.ts` |
+| Tabs | Any other tab changing the theme or the project closed this tab's connection | Only the pairing keys count, and the same computer keeps its connection | `session.ts`, `main.tsx` |
+| Phones | Enter sent the message, so a second line could not be typed; a notifications switch could turn for good; the app waited out its pause after waking | Enter is a new line on a touch keyboard; failures end the wait; the connection is tried at once on waking | `Chat.tsx`, `Notify.tsx`, `phone.ts`, `connection.ts` |
+| Web, smaller | Projects menu without Escape, the floor ignoring a system theme change, an arrow not mirrored in Arabic, copy buttons throwing without a clipboard, a touch on Home's floor not scrolling the page | Each fixed. Unused styles, locale keys and exports removed | `Shell.tsx`, `Floor.tsx`, `app.css` |
+| Desktop app | A node that died behind an open window showed no failure page; a start that timed out could not be tried again; Reset could leave no node; "Restart now" stuck after closing the question; any page could be granted any permission | Each fixed; only Warsha's own pages get notices and the clipboard | `desktop/src/main.ts`, `nodeProcess.ts` |
+| Installers | `npm run dist` needed a C++ compiler to rebuild a module that ships its binaries; the module was installed outside the lockfile; a release published a second build, not the one it had started | No rebuild; the pinned module is copied with this system's binaries; the release uploads the files it tested | `electron-builder.yml`, `scripts/stage.mjs`, `release.yml` |
+| CI | The web bundle was first built on a release tag; the token stayed in the checkout | CI builds the bundle; checkouts keep no token | `ci.yml`, `release.yml` |
+
+**Tried.** OpenCode 1.19.0 on Windows 11 with a free model, through Warsha's own adapter: found,
+130 models read, a Supervised turn asked for a command, ran it once allowed, read a file and
+answered; the tool showed when it started; no OpenCode process was left afterwards. This is the
+first time the `opencode serve` route ran on Windows. The installer was built with
+`npm run dist` on a PC with no compiler and passed the smoke check.
+
+**Tests.** 284 before, 295 now. On the owner's Windows PC three fail for a reason of the PC's own:
+Windows refuses symbolic links without Developer Mode (files, skills, previews). They pass on CI.
+
+**Found and left, for the owner to decide**
+
+- Five wrong pairing codes from anyone on the Wi-Fi void every open code and invite. A long
+  token in links and QR codes, outside that count, would end it.
+- A same-Wi-Fi port forward does not look again at what listens on the port (the relay's does).
+- A paired device can ask for previews and probes without a count.
+- An engine left running by a node that was killed is not ended when the node comes back.
+- A conversation whose engine session is gone (the sandbox turned on or off on Linux) fails each
+  turn until it is cleared.
+- OpenCode's own compaction of a long session may read as a foreign message and stop the turn.
+  Not seen; to try with a long session.
+- English text from the node and the client runtime reaches the Arabic interface (error
+  messages, the reason an agent is held).
+- The floor draws every frame while Home is open, moving or not.
+- `Start at login` opens the window on macOS.
+- Replies are not shown as they are typed, for any engine; a turn's changes are not shown as a
+  diff in Chat; a message cannot carry a file.
