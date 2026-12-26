@@ -39,6 +39,7 @@ export const en = {
     none: 'Nothing is waiting for you', none_note: 'Questions, commands to approve and finished tasks appear here.',
   },
   chat: {
+    team: 'Team', team_sub: '{{n}} agents', team_working: '{{n}} of {{all}} working', team_empty: 'Nothing said yet', team_empty_note: 'Everything you and the agents say to each other shows here. Choose who you are writing to under the conversation.', to: 'To', key_to: 'and a name: who it is for',
     conversations: 'Conversations', placeholder: 'Message {{name}}', send: 'Send', open_agent: 'Open agent', workshop: 'Workshop',
     today: 'Today', working: 'Working', ask_again: 'Ask again', key_send: 'send', key_line: 'new line', shared: 'Everyone on this project sees this conversation',
     steps_read: 'Read {{n}}', steps_run: 'Commands {{n}}', steps_edit: 'Edits {{n}}', steps_tool: 'Tools {{n}}', steps_failed: 'One failed',

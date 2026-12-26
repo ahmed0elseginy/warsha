@@ -345,6 +345,11 @@ dialog.dlg::backdrop { background: rgba(26, 19, 32, .45); }
 .convo { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
 .convo-top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-width: 0; }
 .convo-top .grow { min-width: 0; flex: 1; }
+/* The team room: its mark where an agent's robot goes, and who a message is for above the box. */
+.team-mark { width: 28px; height: 28px; border-radius: 7px; background: var(--inset); color: var(--text-2); display: grid; place-items: center; flex: none; }
+.to-row { max-width: 760px; margin: 0 auto 8px; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; font-size: 12px; line-height: 16px; color: var(--muted); }
+.to-row .chip { flex: none; }
+.mate .who .to { color: var(--s-talking); }
 .convo-top .name { font-weight: 500; }
 .convo-top .doing { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; color: var(--muted); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--s-idle); flex: none; }

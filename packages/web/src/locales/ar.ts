@@ -41,6 +41,7 @@ export const ar: typeof en = {
     none: 'لا شيء بانتظارك', none_note: 'تظهر هنا الأسئلة والأوامر التي تحتاج موافقتك والمهام المنتهية.',
   },
   chat: {
+    team: 'الفريق', team_sub: '{{n}} عملاء', team_working: '{{n}} من {{all}} يعملون', team_empty: 'لم يُقل شيء بعد', team_empty_note: 'كل ما تقوله أنت والعملاء لبعضكم يظهر هنا. اختر تحت المحادثة لمن تكتب.', to: 'إلى', key_to: 'ثم الاسم: لمن الرسالة',
     conversations: 'المحادثات', placeholder: 'رسالة إلى {{name}}', send: 'إرسال', open_agent: 'فتح العميل', workshop: 'الورشة',
     today: 'اليوم', working: 'يعمل', ask_again: 'اسأل مرة أخرى', key_send: 'إرسال', key_line: 'سطر جديد', shared: 'كل من في هذا المشروع يرى هذه المحادثة',
     steps_read: 'قراءة {{n}}', steps_run: 'أوامر {{n}}', steps_edit: 'تعديلات {{n}}', steps_tool: 'أدوات {{n}}', steps_failed: 'فشل أحدها',
