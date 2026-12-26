@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { connect } from 'node:tls';
 import { describe, expect, it } from 'vitest';
-import { ensureTls, isPrivateIpv4 } from '../src/network/tls.js';
+import { ensureTls, isPrivateIpv4, lanAddresses } from '../src/network/tls.js';
 import { PortForwards } from '../src/network/ports.js';
 import { onCleanup, tempDir, waitFor } from './helpers.js';
 import { generateKeyPair, nodeUrl, NodeClient } from '@warsha/client-runtime';
@@ -26,6 +26,20 @@ function handshake(port: number, ca: string, host: string): Promise<{ authorized
     socket.on('error', (error: Error) => done({ authorized: false, error: error.message }));
   });
 }
+
+describe('the addresses a phone is given', () => {
+  it('puts the Wi-Fi or cable before adapters that software made', () => {
+    const entry = (address: string, internal = false) => ({ address, family: 'IPv4' as const, internal, netmask: '255.255.255.0', mac: '00:00:00:00:00:00', cidr: null });
+    expect(
+      lanAddresses({
+        'vEthernet (WSL (Hyper-V firewall))': [entry('172.31.160.1')],
+        'Loopback Pseudo-Interface 1': [entry('127.0.0.1', true)],
+        docker0: [entry('172.17.0.1')],
+        'Wi-Fi': [entry('192.168.1.20'), entry('8.8.8.8')],
+      }),
+    ).toEqual(['192.168.1.20', '172.17.0.1', '172.31.160.1']);
+  });
+});
 
 describe('the node certificate authority', () => {
   it('knows which addresses are private', () => {

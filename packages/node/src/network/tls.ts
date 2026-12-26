@@ -44,15 +44,23 @@ export interface NodeTls {
   addresses: string[];
 }
 
-/** Private IPv4 addresses of this machine that a phone on the same network could reach. */
-export function lanAddresses(): string[] {
-  const found = new Set<string>();
-  for (const list of Object.values(networkInterfaces())) {
+/** Adapters that software makes (WSL, Hyper-V, Docker, virtual machines, VPNs): a phone cannot reach those. */
+const VIRTUAL_ADAPTER = /^(vethernet|veth|docker|br-|virbr|vmnet|vboxnet|utun|tun|tap|tailscale|zt|wg)|wsl|hyper-v|virtualbox|vmware|loopback/i;
+
+/**
+ * Private IPv4 addresses of this machine that a phone on the same network could reach, the
+ * likely one first: the code a phone scans carries the first, and with WSL or Docker
+ * installed the address of a virtual adapter used to come before the Wi-Fi's.
+ */
+export function lanAddresses(interfaces: ReturnType<typeof networkInterfaces> = networkInterfaces()): string[] {
+  const real = new Set<string>();
+  const virtual = new Set<string>();
+  for (const [name, list] of Object.entries(interfaces)) {
     for (const entry of list ?? []) {
-      if (entry.family === 'IPv4' && !entry.internal && isPrivateIpv4(entry.address)) found.add(entry.address);
+      if (entry.family === 'IPv4' && !entry.internal && isPrivateIpv4(entry.address)) (VIRTUAL_ADAPTER.test(name) ? virtual : real).add(entry.address);
     }
   }
-  return [...found].sort();
+  return [...[...real].sort(), ...[...virtual].filter((address) => !real.has(address)).sort()];
 }
 
 export function isPrivateIpv4(address: string): boolean {

@@ -207,6 +207,9 @@ export function useNetwork(lan: boolean): Network | null {
   return network;
 }
 
+/** Where the Android app is downloaded: the latest release's page. */
+const APP_PAGE = 'https://github.com/ahmed0elseginy/warsha/releases/latest';
+
 export function Devices() {
   const { t } = useTranslation();
   const { identity, computer } = useSession();
@@ -228,6 +231,10 @@ export function Devices() {
   const [scope, setScope] = useState<ClientScope>('answer');
   const [code, setCode] = useState<{ code: string; expiresAt: string; scope: ClientScope } | null>(null);
   const [step, setStep] = useState<'trust' | 'pair'>('trust');
+  // On the same Wi-Fi the Android app is the short way: it checks the computer's certificate
+  // against the code it scans, so nothing is installed on the phone. A browser needs it installed.
+  const [using, setUsing] = useState<'app' | 'browser'>('app');
+  const [gettingApp, setGettingApp] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
   const live = clients.filter((c) => !c.revoked);
 
@@ -244,6 +251,8 @@ export function Devices() {
   const caPin = !viaRelay && lanHost && network?.caFingerprint ? `&ca=${network.caFingerprint.replace(/:/g, '')}` : '';
   const pairLink = code ? `${pairBase}/#pair=${code.code}${viaRelay ? `&node=${relay.nodeKey}` : caPin}` : null;
   const phone = viaRelay || lanHost !== null;
+  const onWifi = lanHost !== null && !viaRelay;
+  const withApp = onWifi && using === 'app';
 
   return (
     <Page title={t('nav.devices')} back={{ to: 'more', label: t('nav.more') }}>
@@ -334,7 +343,16 @@ export function Devices() {
               ))}
             </span>
           ) : null}
-          {lanHost && !viaRelay ? (
+          {onWifi ? (
+            <span className="scope" role="radiogroup" aria-label={t('devices.using')}>
+              {(['app', 'browser'] as const).map((key) => (
+                <button key={key} role="radio" aria-checked={using === key} className={using === key ? 'on' : ''} onClick={() => setUsing(key)}>
+                  {t(`devices.using_${key}`)}
+                </button>
+              ))}
+            </span>
+          ) : null}
+          {onWifi && !withApp ? (
             <span className="scope" role="radiogroup" aria-label={t('devices.steps')}>
               {(['trust', 'pair'] as const).map((key, index) => (
                 <button key={key} role="radio" aria-checked={step === key} className={step === key ? 'on' : ''} onClick={() => setStep(key)}>
@@ -353,7 +371,7 @@ export function Devices() {
             </select>
           ) : null}
 
-          {lanHost && !viaRelay && step === 'trust' ? (
+          {onWifi && !withApp && step === 'trust' ? (
             <>
               <Qr text={`http://${lanHost}/setup`} label={t('devices.trust_qr')} />
               <div className="note">{t('devices.trust_note')}</div>
@@ -371,13 +389,13 @@ export function Devices() {
                 <>
                   {phone ? <Qr text={pairLink} label={t('devices.pair_qr')} /> : null}
                   <div className="code">{code.code}</div>
-                  <div className="note">{t(phone ? 'devices.code_note_phone' : 'devices.code_note', { time: timeOf(code.expiresAt), scope: t(`scope.${code.scope}`) })}</div>
+                  <div className="note">{t(withApp ? 'devices.code_note_app' : phone ? 'devices.code_note_phone' : 'devices.code_note', { time: timeOf(code.expiresAt), scope: t(`scope.${code.scope}`) })}</div>
                   <div className="mono codebox ltr" style={{ width: '100%' }}>
                     {pairLink}
                   </div>
                 </>
               ) : (
-                <div className="note">{viaRelay ? t('devices.pair_note_relay') : lanHost ? t('devices.pair_note_phone') : t('devices.pair_note')}</div>
+                <div className="note">{viaRelay ? t('devices.pair_note_relay') : withApp ? t('devices.pair_note_app') : lanHost ? t('devices.pair_note_phone') : t('devices.pair_note')}</div>
               )}
               {isOwner ? (
                 <>
@@ -400,7 +418,29 @@ export function Devices() {
               >
                 {code ? t('devices.new_code') : t('devices.make_code')}
               </button>
-              {phone ? null : <div className="note">{t('devices.loopback')}</div>}
+              {withApp ? (
+                <>
+                  <button className="btn sm" aria-expanded={gettingApp} onClick={() => setGettingApp(!gettingApp)}>
+                    {t('devices.get_app')}
+                  </button>
+                  {gettingApp ? (
+                    <>
+                      <Qr text={APP_PAGE} label={t('devices.get_app_qr')} />
+                      <div className="note">{t('devices.get_app_note')}</div>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+              {phone ? null : (
+                <>
+                  <div className="note">{lan && !network?.problem ? t('devices.network_opening') : t('devices.loopback')}</div>
+                  {canOperate && !lan ? (
+                    <button className="btn" onClick={() => void run({ type: 'network.set', payload: { lan: true } })}>
+                      {t('devices.lan_on')}
+                    </button>
+                  ) : null}
+                </>
+              )}
             </>
           )}
         </div>
