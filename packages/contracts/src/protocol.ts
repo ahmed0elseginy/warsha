@@ -8,13 +8,26 @@ export const PROTOCOL_VERSION = 1;
 
 export const WS_PATH = '/ws';
 
-export const Topic = z.string().regex(/^(node|health|engines|project:[A-Za-z0-9_-]{1,100}|browser:[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,100})$/);
+export const Topic = z.string().regex(/^(node|health|engines|project:[A-Za-z0-9_-]{1,100}|live:[A-Za-z0-9_-]{1,100}|browser:[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,100})$/);
 /** `browser:<project>:<agent>` carries pictures of that agent's browser, each as a snapshot. */
-export type Topic = 'node' | 'health' | 'engines' | `project:${string}` | `browser:${string}:${string}`;
+export type Topic = 'node' | 'health' | 'engines' | `project:${string}` | `live:${string}` | `browser:${string}:${string}`;
 
 export function projectTopic(projectId: string): Topic {
   return `project:${projectId}`;
 }
+
+/** `live:<project>` carries what its agents are writing right now. Nothing on it is stored. */
+export function liveTopic(projectId: string): Topic {
+  return `live:${projectId}`;
+}
+
+/**
+ * Words of a reply while it is written: `text` goes at position `from` of what this turn has
+ * typed so far, and an empty text from zero means the block is over (it then arrives whole,
+ * as a thread item).
+ */
+export const Typing = z.object({ threadId: z.string().min(1), turnId: z.string().min(1), from: z.number().int().nonnegative(), text: z.string() });
+export type Typing = z.infer<typeof Typing>;
 
 export function browserTopic(projectId: string, agentId: string): Topic {
   return `browser:${projectId}:${agentId}`;

@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { liveTopic, type Typing } from '@warsha/contracts';
 import { describe, expect, it } from 'vitest';
+import type { EngineAdapter, EngineEvent, TurnResult } from '../src/engines/types.js';
 import type { ToolContext } from '../src/runtime.js';
 import { tempDir, waitFor } from './helpers.js';
 import { makeRepo, openWorkshop, sh, type Workshop } from './workshop.js';
@@ -539,3 +541,58 @@ describe('approvals (the permission modes)', () => {
 function agentName(w: Workshop, id: string): string {
   return w.state().agents.find((a) => a.id === id)?.name ?? '?';
 }
+
+describe('a reply while it is written', () => {
+  /** Writes "Hello there" in three pieces, waits to be let go, then says it whole. */
+  function typist(): { engine: EngineAdapter; finish: () => void } {
+    let finish = (): void => undefined;
+    const engine: EngineAdapter = {
+      id: 'typist',
+      name: 'Typist',
+      capabilities: { resume: false, usage: false, permissionRequests: false, sandbox: false, tools: false },
+      detect: () => Promise.resolve({ installed: true, version: '1.0', note: null }),
+      startTurn() {
+        let listener: (event: EngineEvent) => void = () => undefined;
+        const done = new Promise<TurnResult>((resolve) => {
+          finish = () => {
+            listener({ type: 'item', item: { kind: 'text', text: 'Hello there' } });
+            resolve({ outcome: 'completed', error: null, usage: null });
+          };
+        });
+        setTimeout(() => {
+          for (const add of ['Hel', 'lo ', 'there']) listener({ type: 'typing', add });
+        }, 20);
+        return { onEvent: (l) => void (listener = l), interrupt: () => finish(), done };
+      },
+    };
+    return { engine, finish: () => finish() };
+  }
+
+  it('reaches whoever watches, piece by piece, and is kept only once it is whole', async () => {
+    const { engine, finish } = typist();
+    const w = await openWorkshop({ engines: [engine] });
+    const naml = w.run({ type: 'agent.add', payload: { projectId: w.projectId, agent: { name: 'Katib', role: 'backend', engine: 'typist', stageKey: null } } }).agentId;
+    const watch = () => {
+      const seen: Typing[] = [];
+      const sub = w.node.core.subscribe(liveTopic(w.projectId), undefined, { snapshot: (_topic, _seq, state) => void seen.push(state as Typing), event: () => undefined });
+      if (!sub.ok) throw new Error(sub.message);
+      return seen;
+    };
+    const joined = (seen: Typing[]) => seen.reduce((text, piece) => text.slice(0, piece.from) + piece.text, '');
+    const early = watch();
+    w.run({ type: 'message.send', payload: { projectId: w.projectId, agentId: naml, body: 'Say hello' } });
+    await waitFor(() => joined(early) === 'Hello there', 'the words to arrive');
+    // Nothing of it is in the log yet, and someone who looks now gets all of it at once.
+    expect(w.node.core.runtime(w.projectId).store.eventsWhere('thread.item', 'threadId', w.state().threads.find((t) => t.agentId === naml)?.id ?? '', 10)).toHaveLength(0);
+    expect(watch()).toMatchObject([{ from: 0, text: 'Hello there' }]);
+    finish();
+    await w.settled();
+    // The block is over for watchers, and the reply is stored once, whole.
+    expect(early.at(-1)).toMatchObject({ from: 0, text: '' });
+    const thread = w.state().threads.find((t) => t.agentId === naml);
+    const kept = w.node.core.runtime(w.projectId).store.eventsWhere('thread.item', 'threadId', thread?.id ?? '', 10);
+    expect(kept.map((e) => (e.payload as { item: { text?: string } }).item.text)).toEqual(['Hello there']);
+    // A teammate's device outside the project, or a project that does not exist, watches nothing.
+    expect(w.node.core.subscribe(liveTopic('nope'), undefined, { snapshot: () => undefined, event: () => undefined }).ok).toBe(false);
+  });
+});

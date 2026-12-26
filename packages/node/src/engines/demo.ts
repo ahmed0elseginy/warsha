@@ -9,6 +9,7 @@ const script = fileURLToPath(new URL('./demoScript.js', import.meta.url));
 const Line = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session'), ref: z.string() }),
   z.object({ type: z.literal('item'), item: ThreadItem }),
+  z.object({ type: z.literal('typing'), add: z.string() }),
   z.object({ type: z.literal('result'), outcome: TurnOutcome, error: z.string().nullable(), usage: Usage.nullable() }),
 ]);
 

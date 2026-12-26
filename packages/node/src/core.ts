@@ -31,6 +31,7 @@ import {
   type Receipt,
   type Topic,
   type AgentRole,
+  liveTopic,
 } from '@warsha/contracts';
 import { z } from 'zod';
 import {
@@ -920,6 +921,10 @@ export class NodeCore {
           mine: (skillId) => getSkill(this.nodeStore.db, skillId),
         },
         browser: { available: () => this.browsers.available() !== null, tool: (p, a, name, args) => this.browsers.tool(p, a, name, args) },
+        typing: (typing) => {
+          const topic = liveTopic(projectId);
+          for (const sink of this.sinks.get(topic) ?? []) sink.snapshot(topic, 0, typing);
+        },
         log: this.log,
         minuteMs: this.minuteMs,
       });
@@ -1429,7 +1434,15 @@ export class NodeCore {
       const unsubscribe = this.browsers.watch(projectId, agentId, (view) => sink.snapshot(topic, 0, view));
       return { ok: true, unsubscribe };
     }
-    if (topic === 'health') {
+    if (topic.startsWith('live:')) {
+      // Words being written: whoever may follow the project may watch them. None is stored or replayed.
+      const projectId = topic.slice('live:'.length);
+      const project = getProject(this.nodeStore.db, projectId);
+      if (!project || project.status !== 'ready' || hidden(projectId)) {
+        return { ok: false, code: 'unknown_topic', message: 'There is no such project to follow.' };
+      }
+      for (const typing of this.runtime(projectId).typingNow()) sink.snapshot(topic, 0, typing);
+    } else if (topic === 'health') {
       sink.snapshot('health', 0, this.health.snapshot());
     } else if (topic === 'engines') {
       sink.snapshot('engines', 0, this.engines.snapshot());

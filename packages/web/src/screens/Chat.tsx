@@ -184,6 +184,8 @@ function Reply({ agent, thread, turn, last }: { agent: AgentView; thread: Thread
   const [copied, setCopied] = useState(false);
   const running = thread.runningTurnId === turn.turnId;
   // The part of the reply being written right now, until it arrives whole.
+  const typing = useWarsha((s) => s.typing[thread.id]);
+  const live = running && typing?.turnId === turn.turnId ? typing.text : '';
   const asked = state.messages.findLast((m) => m.deliveredInTurn === turn.turnId && m.from.kind === 'human');
   const task = state.tasks.find((x) => x.id === thread.taskId);
   const text = turn.texts.join('\n\n');
@@ -208,6 +210,7 @@ function Reply({ agent, thread, turn, last }: { agent: AgentView; thread: Thread
         </div>
         <Steps calls={turn.calls} />
         {text ? <Markdown text={text} /> : null}
+        {live ? <Markdown text={live} /> : null}
         {turn.notices.map((notice, k) => (
           <div key={k} className="note" dir="auto">
             {notice}
@@ -251,9 +254,11 @@ function Reply({ agent, thread, turn, last }: { agent: AgentView; thread: Thread
   );
 }
 
-/** An agent whose turn has started and has kept nothing yet: that it works. */
-function Starting({ agent }: { agent: AgentView; thread: ThreadView }) {
+/** An agent whose turn has started and has kept nothing yet: its first words as it writes them, or that it works. */
+function Starting({ agent, thread }: { agent: AgentView; thread: ThreadView }) {
   const { t } = useTranslation();
+  const typing = useWarsha((s) => s.typing[thread.id]);
+  const live = typing?.turnId === thread.runningTurnId ? typing.text : '';
   return (
     <div className="reply">
       <Bot agent={{ id: agent.id, role: agent.role, status: 'working' }} />
@@ -263,6 +268,7 @@ function Starting({ agent }: { agent: AgentView; thread: ThreadView }) {
             <bdi>{agent.name}</bdi>
           </b>
         </div>
+        {live ? <Markdown text={live} /> : null}
         <div className="working">
           <span className="scan" aria-hidden="true" />
           {t('chat.working')}
@@ -391,7 +397,8 @@ function Conversation({ agent }: { agent: AgentView }) {
   ]
     .filter((entry) => entry.seq > cleared)
     .sort((a, b) => a.seq - b.seq);
-  const stick = useStickToEnd(entries.length + items.length);
+  const typed = useWarsha((s) => (threadId ? (s.typing[threadId]?.text.length ?? 0) : 0));
+  const stick = useStickToEnd(entries.length + items.length + typed);
   const { isOwner, canOperate } = useScope();
   const run = useRun();
   const [clearing, setClearing] = useState(false);
@@ -488,7 +495,8 @@ function TeamRoom({ agents }: { agents: AgentView[] }) {
       turnsOf((all[thread.id] ?? NONE).filter((record) => record.seq > (thread.clearedSeq ?? 0))).map((turn): Entry => ({ kind: 'turn', seq: turn.seq, at: turn.at, turn, agent, thread })),
     ),
   ].sort((a, b) => a.seq - b.seq);
-  const stick = useStickToEnd(entries.length + rooms.reduce((sum, room) => sum + (all[room.thread.id]?.length ?? 0), 0));
+  const typing = useWarsha((s) => s.typing);
+  const stick = useStickToEnd(entries.length + rooms.reduce((sum, room) => sum + (all[room.thread.id]?.length ?? 0) + (typing[room.thread.id]?.text.length ?? 0), 0));
   const working = agents.filter((a) => a.status === 'working').length;
   // An agent whose turn has started but has not said anything yet.
   const starting = rooms.filter(({ thread }) => thread.runningTurnId && !entries.some((e) => e.kind === 'turn' && e.turn.turnId === thread.runningTurnId));

@@ -18,6 +18,7 @@ import {
   type ThreadItem,
   type ThreadView,
   type ServiceTemplate,
+  type Typing,
 } from '@warsha/contracts';
 import { dayOf, gateStage, nextStage, spentOn, stageIndex } from '@warsha/model';
 import { z } from 'zod';
@@ -46,6 +47,9 @@ const ITEM_FLUSH_MS = 40;
 const PR_CHECK_MS = 60_000;
 /** Plan 3.3: a cap on robots talking to each other without a person in the loop. */
 const AGENT_MESSAGES_PER_HOUR = 30;
+/** How often watchers get the words an agent is writing, and how long one block may grow while shown live. */
+const TYPING_MS = 60;
+const MAX_TYPED = 64 * 1024;
 export interface RuntimeDeps {
   projectId: string;
   projectPath: string;
@@ -69,6 +73,8 @@ export interface RuntimeDeps {
     granted(agentId: string): SkillRef[];
     mine(skillId: string): { name: string; description: string; body: string } | null;
   };
+  /** Words an agent is writing now, for whoever watches. They are never stored. */
+  typing?: (typing: Typing) => void;
   log: (message: string) => void;
   /** How long a minute of a turn's time limit lasts. */
   minuteMs?: number;
@@ -106,6 +112,10 @@ interface RunningTurn {
   clock: NodeJS.Timeout | null;
   /** Set when the node stopped the turn for running too long: what to tell the person. */
   stopped: string | null;
+  /** The block of the reply being written now, and how much of it watchers were sent. */
+  typed: string;
+  typedSent: number;
+  typeTimer: NodeJS.Timeout | null;
 }
 
 export interface ToolOutcome {
@@ -837,7 +847,7 @@ export class ProjectRuntime {
       this.endTurn(thread.id, turnId, sessionId, agentId, { outcome: 'failed', error: `${adapter.name} could not be started: ${errorMessage(error)}`, usage: null });
       return;
     }
-    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null };
+    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null, typed: '', typedSent: 0, typeTimer: null };
     this.running.set(thread.id, running);
 
     // The time limit of one turn. Time spent waiting for a person to allow something is not
@@ -865,8 +875,21 @@ export class ProjectRuntime {
         }
         return;
       }
-      // Items arrive in bursts; write each burst in one transaction.
+      if (event.type === 'typing') {
+        if (running.typed.length >= MAX_TYPED) return;
+        running.typed += event.add;
+        running.typeTimer ??= setTimeout(() => this.sendTyped(thread.id, running), TYPING_MS);
+        return;
+      }
       running.items.push(event.item);
+      if (running.typed !== '') {
+        // The block that was being written has arrived whole: it is stored now, so the words
+        // shown while it was written give way to it at once.
+        this.flushItems(thread.id, running);
+        this.clearTyped(thread.id, running);
+        return;
+      }
+      // Items arrive in bursts; write each burst in one transaction.
       running.flushTimer ??= setTimeout(() => this.flushItems(thread.id, running), ITEM_FLUSH_MS);
     });
 
@@ -876,6 +899,29 @@ export class ProjectRuntime {
         this.deps.log(`Could not close a turn: ${errorMessage(error)}`);
         this.deps.health.report('orchestration', { state: 'degraded', reason: errorMessage(error) });
       });
+  }
+
+  /** Sends watchers the words written since the last time. */
+  private sendTyped(threadId: string, running: RunningTurn): void {
+    if (running.typeTimer) clearTimeout(running.typeTimer);
+    running.typeTimer = null;
+    if (this.closed || running.typedSent >= running.typed.length) return;
+    this.deps.typing?.({ threadId, turnId: running.turnId, from: running.typedSent, text: running.typed.slice(running.typedSent) });
+    running.typedSent = running.typed.length;
+  }
+
+  private clearTyped(threadId: string, running: RunningTurn): void {
+    if (running.typeTimer) clearTimeout(running.typeTimer);
+    running.typeTimer = null;
+    if (running.typed === '') return;
+    running.typed = '';
+    running.typedSent = 0;
+    if (!this.closed) this.deps.typing?.({ threadId, turnId: running.turnId, from: 0, text: '' });
+  }
+
+  /** What is being written right now, whole, for someone who starts watching in the middle. */
+  typingNow(): Typing[] {
+    return [...this.running].filter(([, running]) => running.typed !== '').map(([threadId, running]) => ({ threadId, turnId: running.turnId, from: 0, text: running.typed }));
   }
 
   private flushItems(threadId: string, running: RunningTurn): void {
@@ -899,6 +945,7 @@ export class ProjectRuntime {
     running.clock = null;
     if (this.closed) return;
     this.flushItems(threadId, running);
+    this.clearTyped(threadId, running);
     let checkpoint: { taskId: string; ref: string; commit: string } | null = null;
     // A turn the node stopped for running too long counts as failed, so the breaker sees it.
     let final: TurnResult = running.stopped ? { outcome: 'failed', error: running.stopped, usage: result.usage } : result;

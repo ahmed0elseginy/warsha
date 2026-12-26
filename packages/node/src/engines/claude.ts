@@ -47,6 +47,14 @@ export function readClaudeLine(raw: unknown, emit: (event: EngineEvent) => void)
     emit({ type: 'session', ref: line.session_id });
     return;
   }
+  if (line.type === 'stream_event') {
+    // Words as they are written. A subagent's are not the agent's reply, and thinking is not shown live.
+    const event = line.event as { type?: unknown; delta?: { type?: unknown; text?: unknown } } | undefined;
+    if (typeof line.parent_tool_use_id !== 'string' && event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && typeof event.delta.text === 'string') {
+      emit({ type: 'typing', add: event.delta.text });
+    }
+    return;
+  }
   if (line.type === 'assistant') {
     // What a subagent says is for the agent that started it, not its reply to the owner.
     const inner = typeof line.parent_tool_use_id === 'string';
@@ -99,6 +107,8 @@ export function claudeArgs(options: TurnOptions, mcpConfigFile: string | null): 
     '--print',
     '--output-format', 'stream-json',
     '--verbose',
+    // Words as they are written, so a reply is read while it grows.
+    '--include-partial-messages',
     // The user's own hooks, plugins and MCP servers stay out of agent sessions, and nothing
     // is written to the user's Claude Code settings. Sign-in is still the user's.
     '--setting-sources', '',

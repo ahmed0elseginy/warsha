@@ -114,6 +114,24 @@ describe('starting an engine', () => {
     ]);
   });
 
+  it('passes on the words of a reply as they are written, but not a subagent’s', () => {
+    const delta = (text: string, parent: string | null = null) => ({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
+    const { events } = read(readClaudeLine, [
+      { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } },
+      delta('Found '),
+      delta('it.'),
+      delta('inner words', 'toolu_1'),
+      { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hm' } } },
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Found it.' }] } },
+    ]);
+    expect(events).toEqual([
+      { type: 'typing', add: 'Found ' },
+      { type: 'typing', add: 'it.' },
+      { type: 'item', item: { kind: 'text', text: 'Found it.' } },
+    ]);
+    expect(claudeArgs(options, null)).toContain('--include-partial-messages');
+  });
+
   it('leaves a command as it is where the system can start it by name', () => {
     expect(resolveCommand('/usr/bin/claude', ['--version'])).toEqual({ command: '/usr/bin/claude', args: ['--version'] });
     if (process.platform !== 'win32') expect(resolveCommand('claude', ['-p'])).toEqual({ command: 'claude', args: ['-p'] });

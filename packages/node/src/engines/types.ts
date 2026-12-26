@@ -30,7 +30,9 @@ export function realDir(path: string): string {
 /** What an engine reports while it works, in one shape for every engine (plan 3.4). */
 export type EngineEvent =
   | { type: 'session'; ref: string }
-  | { type: 'item'; item: ThreadItem };
+  | { type: 'item'; item: ThreadItem }
+  /** More words of the reply being written. Shown while it is written and never stored: the reply follows whole, as an item. */
+  | { type: 'typing'; add: string };
 
 export interface TurnResult {
   outcome: TurnOutcome;

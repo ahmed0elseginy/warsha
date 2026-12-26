@@ -3,6 +3,8 @@ import {
   HealthState,
   NodeState,
   ProjectState,
+  Typing,
+  liveTopic,
   projectTopic,
   type ProjectEvent,
   type PublicNodeEvent,
@@ -24,6 +26,8 @@ export interface WarshaState {
   projects: Record<string, ProjectState>;
   /** Thread history, by thread id, oldest first. Filled by `loadThread` and by live events. */
   items: Record<string, ThreadItemRecord[]>;
+  /** What an agent is writing right now, by thread id, until that part of its reply arrives whole. */
+  typing: Record<string, { turnId: string; text: string }>;
 }
 
 export interface WarshaStore {
@@ -56,13 +60,15 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
     engines: null,
     projects: {},
     items: {},
+    typing: {},
   }));
 
   const stops = new Set<() => void>();
 
   stops.add(
     client.onStatus((status) => {
-      store.setState(status === 'ready' ? { status, syncedAt: now() } : { status });
+      // Out of reach, nobody knows what is being written any more.
+      store.setState(status === 'ready' ? { status, syncedAt: now() } : { status, typing: {} });
     }),
   );
 
@@ -111,6 +117,13 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
             projects: { ...s.projects, [projectId]: applyProjectEvent(current, event) },
             syncedAt: now(),
           };
+          // The words shown while a reply was written give way to the reply itself.
+          const over = event.type === 'turn.ended' || (event.type === 'thread.item' && event.payload.item.kind === 'text') ? event.payload.threadId : null;
+          if (over !== null && s.typing[over]) {
+            const typing = { ...s.typing };
+            delete typing[over];
+            next.typing = typing;
+          }
           if (event.type === 'thread.item') {
             const { threadId, turnId, item } = event.payload;
             next.items = {
@@ -122,8 +135,28 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
         });
       },
     });
+    const stopLive = client.subscribe(liveTopic(projectId), {
+      onSnapshot: (state) => {
+        const parsed = Typing.safeParse(state);
+        if (!parsed.success) return;
+        const { threadId, turnId, from, text } = parsed.data;
+        store.setState((s) => {
+          const held = s.typing[threadId];
+          const before = held?.turnId === turnId ? held.text : '';
+          // A piece that does not join what is held: wait for the next block instead of guessing.
+          if (from > before.length) return s;
+          const typing = { ...s.typing };
+          const now = before.slice(0, from) + text;
+          if (now === '') delete typing[threadId];
+          else typing[threadId] = { turnId, text: now };
+          return { typing };
+        });
+      },
+      onEvent: () => undefined,
+    });
     const stopAndForget = (): void => {
       stop();
+      stopLive();
       stops.delete(stopAndForget);
       store.setState((s) => {
         const rest = { ...s.projects };

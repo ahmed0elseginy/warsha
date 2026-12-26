@@ -215,6 +215,12 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
         }
         return;
       }
+      case 'message.part.delta': {
+        // Words as they are written; the whole text follows in `message.part.updated`.
+        const part = typeof props.partID === 'string' ? growing.get(props.partID) : undefined;
+        if (part?.type === 'text' && props.sessionID === session && props.field === 'text' && typeof props.delta === 'string') emit({ type: 'typing', add: props.delta });
+        return;
+      }
       case 'message.part.updated': {
         const part = (props.part ?? {}) as Part;
         if (part.type === 'tool' && (part as { tool?: unknown }).tool === 'task' && part.id) taskCalls.add(part.id);

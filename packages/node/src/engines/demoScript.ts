@@ -25,7 +25,16 @@ const token = env.WARSHA_AGENT_TOKEN ?? '';
 function emit(line: unknown): void {
   process.stdout.write(`${JSON.stringify(line)}\n`);
 }
-const say = (text: string): void => emit({ type: 'item', item: { kind: 'text', text } });
+/** Says a line as an engine does: word by word while it is written, then whole. */
+async function say(text: string): Promise<void> {
+  if (!fast) {
+    for (const word of text.match(/\S+\s*/g) ?? []) {
+      emit({ type: 'typing', add: word });
+      await new Promise((resolve) => setTimeout(resolve, 45));
+    }
+  }
+  emit({ type: 'item', item: { kind: 'text', text } });
+}
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, fast ? 0 : ms));
 
 async function readStdin(): Promise<string> {
@@ -74,7 +83,7 @@ async function main(): Promise<void> {
   const usage = { inputTokens: prompt.length, outputTokens: 40, costUsd: 0 };
 
   if (has('fail')) {
-    say('Starting, but this will not end well.');
+    await say('Starting, but this will not end well.');
     emit({ type: 'result', outcome: 'failed', error: 'The demo engine was told to fail.', usage });
     return;
   }
@@ -87,7 +96,7 @@ async function main(): Promise<void> {
   }
   if (has('markdown')) {
     // A reply that uses the Markdown agents write, to see how the app shows it.
-    say(
+    await say(
       [
         '## Plan for the login page',
         'Three steps, **smallest first**. See [the guide](https://example.com/guide) and `src/auth.ts`.',
@@ -102,19 +111,19 @@ async function main(): Promise<void> {
     return;
   }
   if (has('hang')) {
-    say('Working on something long.');
+    await say('Working on something long.');
     await new Promise((resolve) => setTimeout(resolve, 120_000));
   }
   await pause(700);
 
   if (taskKey !== '' && stage === '') {
-    say(`${taskKey} has moved on from my station, so I can only talk about it. The file I wrote is warsha-demo/${taskKey}.md in its folder.`);
+    await say(`${taskKey} has moved on from my station, so I can only talk about it. The file I wrote is warsha-demo/${taskKey}.md in its folder.`);
   } else if (taskKey !== '') {
-    say(`Reading ${taskKey} at the ${stage} station.`);
+    await say(`Reading ${taskKey} at the ${stage} station.`);
     await pause(900);
     if (has('ask') && firstTurn) {
       await callTool('ask_human', { question: 'Which colour should the button be?', options: ['Green', 'Blue'] });
-      say('I asked the owner and will wait for the answer.');
+      await say('I asked the owner and will wait for the answer.');
       emit({ type: 'result', outcome: 'completed', error: null, usage });
       return;
     }
@@ -129,22 +138,22 @@ async function main(): Promise<void> {
     await pause(900);
     if (has('sendback') && firstTurn) {
       await callTool('update_task', { outcome: 'send_back', to_stage: argument('sendback'), note: 'The demo engine found a problem.' });
-      say('Sent the task back.');
+      await say('Sent the task back.');
     } else if (!has('noreport')) {
       await callTool('update_task', { outcome: 'done', note: `The ${stage} step is finished.` });
-      say('My part is done.');
+      await say('My part is done.');
     } else {
-      say('I worked, but did not report.');
+      await say('I worked, but did not report.');
     }
   } else if (role === 'lead') {
     const body = prompt.split(/\n?From [^\n]*:\n/).at(-1)?.trim() ?? prompt.trim();
     const title = (body.split('\n')[0] ?? 'New task').slice(0, 120);
-    say('Turning that into a task.');
+    await say('Turning that into a task.');
     await pause(600);
     const created = await callTool('create_task', { title, description: body, start: true });
-    say(created);
+    await say(created);
   } else {
-    say('Noted. Give me a task and I will work on it at my station.');
+    await say('Noted. Give me a task and I will work on it at my station.');
   }
   emit({ type: 'result', outcome: 'completed', error: null, usage });
 }
