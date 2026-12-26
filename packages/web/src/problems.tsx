@@ -7,7 +7,7 @@ import { Icon } from './ui.js';
 import { problemOf } from './engineErrors.js';
 import { onThisComputer, SignInButton, SignInState } from './signIn.js';
 
-export { isErrorLine, problemOf, type ProblemKind } from './engineErrors.js';
+export { isErrorLine, problemOf } from './engineErrors.js';
 
 /** How the owner signs an engine in again, by engine id. */
 const SIGN_IN: Record<string, string> = { 'claude-code': 'claude auth login', codex: 'codex login', opencode: 'opencode auth login' };

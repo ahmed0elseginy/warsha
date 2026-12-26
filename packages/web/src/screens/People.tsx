@@ -90,7 +90,7 @@ function InviteCard({ person, invite, onWithdraw }: { person: string; invite: In
           type="button"
           className="btn sm"
           onClick={() =>
-            void navigator.clipboard.writeText(link).then(
+            void (navigator.clipboard?.writeText(link) ?? Promise.reject(new Error('No clipboard here'))).then(
               () => push(t('people.copied')),
               () => push(t('people.copy_failed')),
             )

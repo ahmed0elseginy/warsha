@@ -94,7 +94,13 @@ export function createWarshaStore(client: NodeClient, now: () => number = Date.n
     const stop = client.subscribe(projectTopic(projectId), {
       onSnapshot: (state) => {
         const project = ProjectState.parse(state);
+        const before = store.getState();
         store.setState((s) => ({ projects: { ...s.projects, [projectId]: project }, syncedAt: now() }));
+        // A fresh picture in place of events means some were missed, lines of conversations among
+        // them. The conversations already read are read again; lines held twice are merged.
+        if (before.projects[projectId]) {
+          for (const thread of project.threads) if (before.items[thread.id]) void loadThread(projectId, thread.id).catch(() => undefined);
+        }
       },
       onEvent: (raw) => {
         const event = raw as ProjectEvent;

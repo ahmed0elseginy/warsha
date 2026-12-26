@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, memo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -8,13 +8,15 @@ import { useTranslation } from 'react-i18next';
  * goes only to the web or to mail; an image is shown as a link, so nothing is loaded from outside
  * without a click. Anything else is shown as the text it is.
  */
-export function Markdown({ text }: { text: string }) {
+// Kept between renders: a conversation is drawn again for every line that arrives, and reading
+// the same text again each time is the costly part.
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md" dir="auto">
       {blocks(text.replace(/\r\n?/g, '\n').split('\n'))}
     </div>
   );
-}
+});
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
 const LIST = /^(\s*)([-*+•]|\d{1,9}[.)])\s+(.*)$/;

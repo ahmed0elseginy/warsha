@@ -40,6 +40,11 @@ export function Floor({ className, fitted = false }: { className?: string; fitte
 
   useEffect(() => {
     view.current?.theme();
+    // With "as the system" chosen, the colours follow the system when it changes too.
+    const system = window.matchMedia('(prefers-color-scheme: dark)');
+    const changed = (): void => view.current?.theme();
+    system.addEventListener('change', changed);
+    return () => system.removeEventListener('change', changed);
   }, [theme]);
 
   useEffect(() => {

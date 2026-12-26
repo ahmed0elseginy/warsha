@@ -66,12 +66,21 @@ function changed(): void {
 }
 
 export function onComputersChanged(listener: () => void): () => void {
+  // Another tab writes other things too (the theme, the last project): only the pairing keys count.
+  const stored = (event: StorageEvent): void => {
+    if (event.key === null || event.key === IDENTITY_KEY || event.key === COMPUTERS_KEY || event.key === ACTIVE_KEY) listener();
+  };
   window.addEventListener(CHANGED, listener);
-  window.addEventListener('storage', listener);
+  window.addEventListener('storage', stored);
   return () => {
     window.removeEventListener(CHANGED, listener);
-    window.removeEventListener('storage', listener);
+    window.removeEventListener('storage', stored);
   };
+}
+
+/** The same computer, paired the same way: its open connection can stay. */
+export function sameComputer(a: Computer | null, b: Computer | null): boolean {
+  return a !== null && b !== null && a.id === b.id && a.identity.clientId === b.identity.clientId && JSON.stringify(a.address) === JSON.stringify(b.address);
 }
 
 export function switchComputer(id: string): void {
@@ -84,7 +93,7 @@ export function switchComputer(id: string): void {
 /** Keeps the name a computer gave, so the list can show it while it is away. */
 export function rememberName(id: string, name: string): void {
   if (id === HOME) {
-    localStorage.setItem('warsha.home_name', JSON.stringify(name));
+    if (read<string>('warsha.home_name', '') !== name) localStorage.setItem('warsha.home_name', JSON.stringify(name));
     return;
   }
   const all = relayComputers();

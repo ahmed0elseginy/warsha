@@ -24,7 +24,7 @@ export function turnsOf(items: ThreadItemRecord[]): Turn[] {
     turn.endAt = record.at;
     const { item } = record;
     if (item.kind === 'text') {
-      if (isErrorLine(item.text)) continue;
+      if (isErrorLine(item.text, 'text')) continue;
       turn.texts.push(item.text);
     } else if (item.kind === 'notice') {
       if (!isErrorLine(item.text)) turn.notices.push(item.text);

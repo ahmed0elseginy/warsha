@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gateTasks, liveAgents, waitingCount } from './derive.js';
 import { useProject, useScope, useWarsha } from './hooks.js';
@@ -38,6 +38,22 @@ export function Shell() {
   const agentPath = useRouterState({ select: (s) => s.location.pathname.split('/')[4] ?? '' });
   const projects = useWarsha((s) => s.node?.projects);
   const [menu, setMenu] = useState(false);
+  // The projects menu closes on Escape and on a press anywhere outside it, as menus do.
+  useEffect(() => {
+    if (!menu) return;
+    const key = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setMenu(false);
+    };
+    const press = (event: PointerEvent): void => {
+      if (!(event.target instanceof Element) || !event.target.closest('.menu, .proj')) setMenu(false);
+    };
+    document.addEventListener('keydown', key);
+    document.addEventListener('pointerdown', press);
+    return () => {
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('pointerdown', press);
+    };
+  }, [menu]);
   // Previews open ports of the whole computer, so they are the owner's.
   const { isOwner } = useScope();
   const agents = liveAgents(state);
@@ -53,7 +69,7 @@ export function Shell() {
     </Link>
   );
   const tab = (key: Section, icon: IconName, dot = 0) => (
-    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'files', 'memory', 'triggers', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
+    <Link to={PATHS[key]} params={{ projectId: id }} activeOptions={{ exact: true }} aria-current={section === key ? 'page' : undefined} className={section === key || (key === 'more' && ['agents', 'questions', 'previews', 'files', 'memory', 'triggers', 'devices', 'settings'].includes(section)) ? 'on' : ''}>
       <Icon name={icon} />
       {t(`nav.${key}`)}
       {dot > 0 ? <span className="dotn">{dot}</span> : null}
@@ -67,7 +83,7 @@ export function Shell() {
           <span className="mark" />
           Warsha
         </div>
-        <button className="proj" onClick={() => setMenu((open) => !open)} aria-expanded={menu}>
+        <button className="proj" onClick={() => setMenu((open) => !open)} aria-expanded={menu} aria-haspopup="menu">
           <Icon name="dev" />
           <div className="clip" style={{ flex: 1 }}>
             <div className="clip" style={{ fontWeight: 500 }}>

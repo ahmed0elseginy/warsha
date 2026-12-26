@@ -37,7 +37,7 @@ import { Settings } from './screens/Settings.js';
 import { ServiceForm } from './screens/Services.js';
 import { inPhoneApp } from './phone.js';
 import { Tasks } from './screens/Tasks.js';
-import { activeComputer, forgetComputer, onComputersChanged, openSession, rememberName, servedByRelay, type Computer } from './session.js';
+import { activeComputer, forgetComputer, onComputersChanged, openSession, rememberName, sameComputer, servedByRelay, type Computer } from './session.js';
 import { Shell } from './Shell.js';
 import { useToasts } from './toast.js';
 import { Scr } from './ui.js';
@@ -191,7 +191,12 @@ function Root() {
   useEffect(() => {
     if (onRelay === null) return;
     // Another computer chosen under Devices, or one forgotten.
-    return onComputersChanged(() => setComputer(activeComputer(onRelay)));
+    return onComputersChanged(() =>
+      setComputer((open) => {
+        const next = activeComputer(onRelay);
+        return sameComputer(open, next) ? open : next;
+      }),
+    );
   }, [onRelay]);
   const session = useMemo(() => (computer ? openSession(computer) : null), [computer]);
   useEffect(() => {
@@ -202,12 +207,20 @@ function Root() {
       setNotice(session.client.lastError);
       forgetComputer(session.computer.id);
     });
+    // A phone that wakes, or finds its network again, does not wait out the pause between tries.
+    const wake = (): void => {
+      if (document.visibilityState === 'visible') session.client.wake();
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
     const named = session.warsha.store.subscribe((state) => {
       if (state.node?.name) rememberName(session.computer.id, state.node.name);
     });
     return () => {
       stop();
       named();
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
       session.warsha.dispose();
       session.client.close();
     };

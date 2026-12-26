@@ -21,9 +21,10 @@ function Transcript({ agent, thread }: { agent: AgentView; thread: ThreadView })
   const { warsha } = useSession();
   const all = useWarsha((s) => s.items[thread.id]) ?? NONE;
   const items = thread.clearedSeq > 0 ? all.filter((record) => record.seq > thread.clearedSeq) : all;
+  const ready = useWarsha((s) => s.status === 'ready');
   useEffect(() => {
-    void warsha.loadThread(id, thread.id).catch(() => undefined);
-  }, [warsha, id, thread.id]);
+    if (ready) void warsha.loadThread(id, thread.id).catch(() => undefined);
+  }, [warsha, id, thread.id, ready]);
   const stick = useStickToEnd(items.length);
   let turn = '';
   return (
@@ -37,7 +38,7 @@ function Transcript({ agent, thread }: { agent: AgentView; thread: ThreadView })
         return (
           <div key={record.seq} style={{ display: 'contents' }}>
             {head}
-            {(item.kind === 'text' || item.kind === 'notice') && isErrorLine(item.text) ? (
+            {(item.kind === 'text' || item.kind === 'notice') && isErrorLine(item.text, item.kind) ? (
               <div className="bad">✕ {item.text}</div>
             ) : item.kind === 'text' ? (
               <div className="say">

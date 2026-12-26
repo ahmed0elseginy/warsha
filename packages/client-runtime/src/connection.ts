@@ -114,6 +114,15 @@ export class NodeClient {
   }
 
   /** Stops for good. Commands still waiting for a receipt fail. */
+  /** Tries again at once when the node was out of reach, instead of waiting out the pause between tries. */
+  wake(): void {
+    if (this.closedByUser || this.status !== 'offline' || this.ws) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retryDelay = this.minDelay;
+    this.open();
+  }
+
   close(): void {
     this.closedByUser = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);

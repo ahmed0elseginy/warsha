@@ -25,14 +25,27 @@ export function askPhone<T>(method: string, ...args: unknown[]): Promise<T> {
   const bridge = window.WarshaPhone;
   if (!bridge) return Promise.reject(new Error('Not inside the Android app'));
   bridge.onmessage ??= (event) => {
-    const message = JSON.parse(event.data) as { id: string; result: unknown };
+    let message: { id: string; result: unknown };
+    try {
+      message = JSON.parse(event.data) as { id: string; result: unknown };
+    } catch {
+      return;
+    }
     const done = waiting.get(message.id);
     waiting.delete(message.id);
     done?.(message.result);
   };
-  return new Promise<T>((resolve) => {
+  return new Promise<T>((resolve, reject) => {
     const id = String(++next);
-    waiting.set(id, resolve as (result: unknown) => void);
+    // An app that never answers must not leave a switch turning for good.
+    const timer = setTimeout(() => {
+      waiting.delete(id);
+      reject(new Error('The app did not answer.'));
+    }, 15_000);
+    waiting.set(id, (result) => {
+      clearTimeout(timer);
+      resolve(result as T);
+    });
     bridge.postMessage(JSON.stringify({ id, method, args }));
   });
 }

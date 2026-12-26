@@ -14,8 +14,13 @@ export function problemOf(text: string | null | undefined): ProblemKind | null {
   return PATTERNS.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
 }
 
+/** How Claude Code's own error lines begin. An agent's reply about rate limits or a 401 does not begin like this. */
+const ENGINE_SAYS = /^(API Error\b|Login expired|Invalid API key|Not logged in|Please run \/login|OAuth token (has )?expired|Credit balance is too low|Claude (AI )?usage limit reached|You['’]ve hit your (usage |session |weekly )?limit)/i;
+
 /**
  * A line that is nothing but an engine's own error, such as Claude Code's "Login expired". Older
- * threads kept these as replies; they are shown as a short error line instead.
+ * threads kept these as replies; they are shown as a short error line instead. A reply counts only
+ * when it begins as the engine's errors do: an agent may well write about a rate limit or a 401.
  */
-export const isErrorLine = (text: string): boolean => text.length <= 300 && problemOf(text) !== null && !text.includes('\n\n');
+export const isErrorLine = (text: string, kind: 'text' | 'notice' = 'notice'): boolean =>
+  text.length <= 300 && !text.includes('\n\n') && (kind === 'text' ? ENGINE_SAYS.test(text.trim()) : problemOf(text) !== null);

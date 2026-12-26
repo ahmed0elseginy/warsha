@@ -45,7 +45,3 @@ export const usePrefs = create<Prefs>((set, get) => ({
 
 apply(usePrefs.getState().theme, usePrefs.getState().language);
 
-/** True when the page is drawn dark, whichever way that was chosen. */
-export function isDark(theme: Theme): boolean {
-  return theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme:dark)').matches);
-}

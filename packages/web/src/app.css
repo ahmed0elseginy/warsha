@@ -66,7 +66,6 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .hd .end { margin-inline-start: auto; display: flex; gap: 8px; align-items: center; }
 .cols-side { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
 .cols-list { grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.scrolly { overflow: auto; min-height: 0; }
 .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .li .sub { display: block; }
 .li.static { cursor: default; }
@@ -90,17 +89,10 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .floor .zoom { position: absolute; inset-inline-start: 12px; bottom: 12px; display: flex; gap: 4px; }
 /* As tall as the line needs at this width (`floorAspect`), within reason. */
 .floor.home { width: 100%; min-height: 220px; max-height: 56vh; }
+/* On Home the floor is one panel of a page: a finger moving up or down scrolls the page. */
+.floor.home canvas { touch-action: pan-y; }
 
 /* ---------- chat and transcript ---------- */
-.msgs { display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; min-height: 0; overflow: auto; padding: 12px; }
-.msg { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; }
-.msg .who { font-weight: 500; }
-.msg .who small { font: 400 11px/16px var(--f-mono); color: var(--muted); margin-inline-start: 6px; }
-.msg .to { color: var(--s-talking); font-weight: 500; }
-.msg.me { grid-template-columns: minmax(0, 1fr); justify-items: end; }
-.msg.me p { background: var(--text); color: var(--bg); padding: 6px 10px; border-radius: var(--r); max-width: 78%; }
-.msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg.sys p { color: var(--muted); font-size: 13px; }
 .composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); align-items: end; }
 .composer textarea, .area { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); padding: 6px 10px; font-size: 13px; line-height: 18px; resize: none; outline: 0; width: 100%; min-height: 32px; max-height: 160px; }
 .composer textarea:focus, .area:focus { border-color: var(--line-strong); box-shadow: var(--shadow); }
@@ -141,7 +133,6 @@ a.atab:hover { background: var(--inset); }
 .tk.gate { border-color: var(--line-strong); box-shadow: var(--shadow); }
 .tk .who { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .tag.bad { color: var(--s-failed); border-color: var(--s-failed); }
-.tag.good { color: var(--s-done); border-color: var(--s-done); }
 
 /* ---------- review ---------- */
 .diff { font: 400 12px/20px var(--f-mono); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--panel); direction: ltr; text-align: left; }

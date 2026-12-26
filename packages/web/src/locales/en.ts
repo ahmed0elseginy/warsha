@@ -78,7 +78,7 @@ export const en = {
   form: {
     role: 'Role', name: 'Name', engine: 'Engine', model: 'Model', model_default: 'Engine default', effort: 'Effort', effort_none: 'Not for this model', model_list: 'Pick from the list', model_other: 'Another model…', model_free: 'free', model_context: '{{size}} context', model_no_tools_short: 'no tools', model_no_tools: 'The engine says this model cannot call tools, so the agent could read your message but not work: it cannot edit files, run commands or use Warsha’s tools.', station: 'Station', no_station: 'None', permission: 'How much it may do without asking', permission_short: 'Permission',
     permission_note: 'Supervised is the default. A wider mode is a choice you make for this agent.', instructions: 'Standing instructions', instructions_hint: 'Anything this agent should always know or do',
-    save: 'Save', cancel: 'Cancel', not_sandboxed: 'Agents are not sandboxed yet. An agent runs as you, and can reach whatever you can once a command is allowed.',
+    save: 'Save', cancel: 'Cancel',
     no_requests: '{{engine}} cannot ask before a command. In this mode it can only read.',
   },
   tasks: {
@@ -86,7 +86,7 @@ export const en = {
     sent_back: 'Sent back', blocked: 'Blocked', not_started: 'Not started', yours: 'Waiting for you', unassigned: 'Waiting for an agent', start: 'Start this task', open_review: 'Open in review',
     move_to: 'Move to', reason: 'Reason, for the agent who gets it', move: 'Move',
   },
-  task: { stage: 'Stage', agent: 'Agent', nobody: 'Nobody', branch: 'Branch', folder: 'Folder', sandbox: 'Sandbox', not_sandboxed: 'Not sandboxed', sent_back: 'Sent back from {{from}}:' },
+  task: { stage: 'Stage', agent: 'Agent', nobody: 'Nobody', branch: 'Branch', folder: 'Folder', sandbox: 'Sandbox', sent_back: 'Sent back from {{from}}:' },
   preview: {
     view: 'What to show',
     view_changes: 'Changes',
@@ -110,7 +110,7 @@ export const en = {
     check_pr: 'Check the pull request', merge: 'Merge into {{base}} here', mark: 'Mark as shipped',
     status_added: 'New file', status_modified: 'Changed', status_deleted: 'Deleted', status_renamed: 'Renamed',
   },
-  questions: { waiting: 'Waiting', answered: 'Answered', no_history: 'Nothing answered yet', asked: '{{name}} asked: {{text}}', you: 'You: {{answer}}', allowed: 'Allowed', denied: 'Denied', by: '{{who}}: {{answer}}', allowed_by: 'Allowed by {{who}}', denied_by: 'Denied by {{who}}' },
+  questions: { waiting: 'Waiting', answered: 'Answered', no_history: 'Nothing answered yet', asked: '{{name}} asked: {{text}}', allowed: 'Allowed', denied: 'Denied', by: '{{who}}: {{answer}}', allowed_by: 'Allowed by {{who}}', denied_by: 'Denied by {{who}}' },
   devices: {
     this_node: 'This node', local_only: 'this computer only', allowed: 'Browsers and tools allowed to connect', this_browser: 'this browser', command_line: 'command line',
     paired: 'Paired {{date}}', last_used: 'last used {{when}}', revoke: 'Revoke', revoke_confirm: 'Revoke {{name}}? It is disconnected at once and must pair again.',

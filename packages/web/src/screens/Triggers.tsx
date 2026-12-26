@@ -115,7 +115,7 @@ function HookDetail({ trigger, actions }: { trigger: TriggerView; actions: React
       push(error instanceof Error ? error.message : String(error), 'error');
     }
   };
-  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => push(t('triggers.hook.copied'), 'info'), () => undefined);
+  const copy = (text: string) => void navigator.clipboard?.writeText(text).then(() => push(t('triggers.hook.copied'), 'info'), () => undefined);
   const rules = (next: { members?: boolean; others?: boolean }) =>
     void run({ type: 'trigger.edit_hook', payload: { ...ref, name: trigger.name, agentId: trigger.agentId, message: trigger.message, members: hook.members, others: hook.others, ...next } });
   const decide = (deliveryId: string, decision: 'start' | 'ignore') => void run({ type: 'trigger.delivery', payload: { ...ref, deliveryId, decision } });

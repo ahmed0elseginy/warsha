@@ -80,7 +80,7 @@ export const ar: typeof en = {
   form: {
     role: 'الدور', name: 'الاسم', engine: 'المحرّك', model: 'النموذج', model_default: 'افتراضي المحرّك', effort: 'الجهد', effort_none: 'لا ينطبق على هذا النموذج', model_list: 'اختر من القائمة', model_other: 'نموذج آخر…', model_free: 'مجاني', model_context: 'سياق {{size}}', model_no_tools_short: 'بلا أدوات', model_no_tools: 'يقول المحرّك إن هذا النموذج لا يستدعي الأدوات، فيقرأ العميل رسالتك لكنه لا يعمل: لا يعدّل الملفات ولا يشغّل الأوامر ولا يستعمل أدوات ورشة.', station: 'المحطة', no_station: 'لا شيء', permission: 'ما يُسمح له بفعله دون سؤال', permission_short: 'الصلاحية',
     permission_note: 'الوضع الافتراضي تحت الإشراف. الوضع الأوسع اختيار تقرّره لهذا العميل.', instructions: 'تعليمات دائمة', instructions_hint: 'ما يجب أن يعرفه هذا العميل أو يفعله دائمًا',
-    save: 'حفظ', cancel: 'إلغاء', not_sandboxed: 'العملاء غير معزولين بعد. العميل يعمل بصلاحياتك، ويصل إلى كل ما تصل إليه متى سُمح بالأمر.',
+    save: 'حفظ', cancel: 'إلغاء',
     no_requests: '{{engine}} لا يستطيع السؤال قبل الأمر، وفي هذا الوضع يقرأ فقط.',
   },
   tasks: {
@@ -88,7 +88,7 @@ export const ar: typeof en = {
     sent_back: 'أُعيدت', blocked: 'متعطّلة', not_started: 'لم تبدأ', yours: 'بانتظارك', unassigned: 'بانتظار عميل', start: 'بدء المهمة', open_review: 'فتح في المراجعة',
     move_to: 'نقل إلى', reason: 'السبب، للعميل الذي يستلمها', move: 'نقل',
   },
-  task: { stage: 'المرحلة', agent: 'العميل', nobody: 'لا أحد', branch: 'الفرع', folder: 'المجلد', sandbox: 'العزل', not_sandboxed: 'غير معزول', sent_back: 'أُعيدت من {{from}}:' },
+  task: { stage: 'المرحلة', agent: 'العميل', nobody: 'لا أحد', branch: 'الفرع', folder: 'المجلد', sandbox: 'العزل', sent_back: 'أُعيدت من {{from}}:' },
   preview: {
     view: 'ما يُعرض',
     view_changes: 'التغييرات',
@@ -112,7 +112,7 @@ export const ar: typeof en = {
     check_pr: 'فحص طلب الدمج', merge: 'الدمج في {{base}} هنا', mark: 'تعليمها كمشحونة',
     status_added: 'ملف جديد', status_modified: 'معدَّل', status_deleted: 'محذوف', status_renamed: 'أُعيدت تسميته',
   },
-  questions: { waiting: 'بالانتظار', answered: 'أُجيب عنها', no_history: 'لم يُجَب عن شيء بعد', asked: '{{name}} سأل: {{text}}', you: 'أنت: {{answer}}', allowed: 'سُمح', denied: 'رُفض', by: '{{who}}: {{answer}}', allowed_by: 'سمح به {{who}}', denied_by: 'رفضه {{who}}' },
+  questions: { waiting: 'بالانتظار', answered: 'أُجيب عنها', no_history: 'لم يُجَب عن شيء بعد', asked: '{{name}} سأل: {{text}}', allowed: 'سُمح', denied: 'رُفض', by: '{{who}}: {{answer}}', allowed_by: 'سمح به {{who}}', denied_by: 'رفضه {{who}}' },
   devices: {
     this_node: 'هذه العقدة', local_only: 'هذا الحاسوب فقط', allowed: 'المتصفحات والأدوات المسموح لها بالاتصال', this_browser: 'هذا المتصفح', command_line: 'سطر الأوامر',
     paired: 'اقترن في {{date}}', last_used: 'آخر استعمال {{when}}', revoke: 'إلغاء', revoke_confirm: 'إلغاء {{name}}؟ ينقطع اتصاله فورًا ويلزمه الاقتران من جديد.',

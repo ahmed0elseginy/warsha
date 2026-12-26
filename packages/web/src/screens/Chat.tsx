@@ -68,7 +68,8 @@ export function Composer({ agent, taskId = null, large = false }: { agent: Agent
       aria-label={t('chat.placeholder', { name: agent.name })}
       onChange={(event) => setText(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        // On a touch keyboard Enter is the only way to a new line, so there the button sends.
+        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia('(pointer: coarse)').matches) {
           event.preventDefault();
           void send();
         }
@@ -230,9 +231,11 @@ function Conversation({ agent }: { agent: AgentView }) {
   const thread = state.threads.find((x) => x.agentId === agent.id && x.taskId === null);
   const items = useWarsha((s) => (thread ? s.items[thread.id] : undefined)) ?? NONE;
   const threadId = thread?.id;
+  // Read once the node can be asked: opened while it is out of reach, the history comes when it is back.
+  const ready = useWarsha((s) => s.status === 'ready');
   useEffect(() => {
-    if (threadId) void warsha.loadThread(id, threadId).catch(() => undefined);
-  }, [warsha, id, threadId]);
+    if (threadId && ready) void warsha.loadThread(id, threadId).catch(() => undefined);
+  }, [warsha, id, threadId, ready]);
   const cleared = thread?.clearedSeq ?? 0;
 
   const entries: Entry[] = [
@@ -312,7 +315,7 @@ function Conversation({ agent }: { agent: AgentView }) {
             <b>
               <bdi>{sender?.name ?? '?'}</bdi>
             </b>
-            {message.to.kind === 'agent' ? <span className="to">→ {nameOf(message.to.agentId)}</span> : null}
+            {message.to.kind === 'agent' ? <span className="to">{document.documentElement.dir === 'rtl' ? '←' : '→'} {nameOf(message.to.agentId)}</span> : null}
             <span className="mono">{timeOf(message.at)}</span>
           </div>
           <Markdown text={message.body} />

@@ -107,9 +107,13 @@ function useDevicePush() {
 
   const turnOff = async () => {
     setState("busy");
-    const registration = await navigator.serviceWorker.ready;
-    await (await registration.pushManager.getSubscription())?.unsubscribe();
-    await run({ type: "push.unsubscribe", payload: {} });
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      await (await registration.pushManager.getSubscription())?.unsubscribe();
+      await run({ type: "push.unsubscribe", payload: {} });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
     await refresh().catch(() => setState("unsupported"));
   };
 
@@ -190,8 +194,12 @@ function usePhonePush() {
 
   const turnOff = async () => {
     setState("busy");
-    await askPhone("noticesOff");
-    await run({ type: "push.unsubscribe", payload: {} });
+    try {
+      await askPhone("noticesOff");
+      await run({ type: "push.unsubscribe", payload: {} });
+    } catch {
+      setError("app_failed");
+    }
     await refresh().catch(() => setState("off"));
   };
 
