@@ -1132,5 +1132,29 @@ Windows refuses symbolic links without Developer Mode (files, skills, previews).
   messages, the reason an agent is held).
 - The floor draws every frame while Home is open, moving or not.
 - `Start at login` opens the window on macOS.
-- Replies are not shown as they are typed, for any engine; a turn's changes are not shown as a
-  diff in Chat; a message cannot carry a file.
+- A turn's changes are not shown as a diff in Chat; a message cannot carry a file.
+
+## 29. Team room, the Android app first, and replies as they are written (2026-12-26)
+
+Three things the owner asked for and approved, each from a choice of options.
+
+| What | How it works | Where |
+|---|---|---|
+| Team room | The first entry in Chat when a project has more than one agent, and what a desktop opens on. One stream of everything said: what people wrote and to whom, each agent's replies, what agents told each other. It is a view: built in the browser from the messages and the general conversations the node already keeps, with no new event or command. Writing still goes to one agent, chosen by the chips above the box or by starting the message with `@Name`. The per-agent conversations stay | `web/src/screens/Chat.tsx` (`TeamRoom`, `Rows`, `Composer`) |
+| Android app first | On the same Wi-Fi the pairing card now opens on "Android app": one code to scan with the app, no certificate (the app pins the computer's certificate from the code). "Phone browser" keeps the two steps with the certificate. "Get the Android app" shows a code to the latest release. With phone access off, the card has the button that turns it on | `web/src/screens/Devices.tsx` |
+| The address in the code | The code carried the first address by sort order, which with WSL, Hyper-V or Docker installed was a virtual adapter's, so a phone could not reach it. Real adapters now come first | `node/src/network/tls.ts` (`lanAddresses`) |
+| Replies as they are written | An engine reports the words of a reply while it writes (`typing`). The node sends them to whoever watches the project on a topic of their own, `live:<project>`, at most every 60 ms; nothing of it is stored, and when the block arrives whole it is stored as before and the live words give way to it. Someone who starts watching in the middle gets what is written so far | `contracts/src/protocol.ts` (`Typing`, `liveTopic`), `node/src/runtime.ts`, `core.ts`, `client-runtime/src/store.ts`, `Chat.tsx` |
+| Engines that report words | Claude Code (`--include-partial-messages`), OpenCode on the `opencode serve` route (`message.part.delta`), the demo engine. Not Codex, and not OpenCode with Full access, which runs `opencode run` and prints a block only when it is whole | `engines/claude.ts`, `opencodeServer.ts`, `demoScript.ts` |
+
+**Tried.** One real turn each on Claude Code 2 (32 pieces before the reply) and OpenCode 1.19.0
+(18 pieces): the pieces joined were the reply itself. In the app with the demo engine: the Team
+room on a desktop, at phone size and in Arabic; a message sent with `@naml`; a reply growing
+word by word and ending as one block; the pairing card with phone access off and on.
+
+**Known limits**
+
+- Outside a task agents answer one at a time, since they share the project folder.
+  In the Team room a message to a second agent waits for the first to finish.
+- The Team room shows what the browser holds: the last 1000 messages and 600 lines per
+  conversation.
+- An older node ignores `live:`; a newer web app on it shows replies whole, as before.
