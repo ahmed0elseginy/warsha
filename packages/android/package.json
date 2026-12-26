@@ -9,6 +9,6 @@
     "stage": "node scripts/stage.mjs",
     "apk": "node scripts/apk.mjs",
     "keystore": "node scripts/keystore.mjs",
-    "apk:debug": "node scripts/stage.mjs && ./gradlew assembleDebug"
+    "apk:debug": "node scripts/debug.mjs"
   }
 }

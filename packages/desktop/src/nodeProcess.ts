@@ -145,7 +145,12 @@ export class NodeProcess {
         clearTimeout(timer);
         resolve(outcome);
       };
-      const timer = setTimeout(() => settle({ kind: 'failed', message: `The node did not report within ${timeoutMs / 1000} seconds.`, code: 'TIMEOUT', port }), timeoutMs);
+      const timer = setTimeout(() => {
+        // A node that never reported is ended: left running, it would be in the way of the next try.
+        if (this.child === child) this.child = null;
+        child.kill();
+        settle({ kind: 'failed', message: `The node did not report within ${timeoutMs / 1000} seconds.`, code: 'TIMEOUT', port });
+      }, timeoutMs);
       let buffer = '';
       child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
         buffer += chunk;

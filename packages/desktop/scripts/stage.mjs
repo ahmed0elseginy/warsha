@@ -1,9 +1,10 @@
 // Puts everything the installed app needs into packages/desktop/app, which electron-builder
 // packs as it is: the desktop app and the node each bundled into a few files, the web app,
-// the desktop app's own pages, and the one native module, the database, which electron-builder
-// rebuilds for Electron. Run `npm run build` first.
+// the desktop app's own pages, and the one native module, the database, copied as installed
+// here with the binaries it ships. Run `npm run build` first.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -38,9 +39,21 @@ await build({
 });
 cpSync(join(packages, 'web', 'dist'), join(out, 'web', 'dist'), { recursive: true });
 
+// The database module, the one the lockfile pins and the tests ran with. Its binaries are
+// Node-API, so the same file serves Node.js and Electron and nothing is compiled: only the ones
+// for this system are taken, and none of the C sources.
+const fromNode = createRequire(join(packages, 'node', 'package.json'));
+const sqlite = dirname(fromNode.resolve('better-sqlite3/package.json'));
+const sqliteOut = join(out, 'node_modules', 'better-sqlite3');
+for (const part of ['package.json', 'LICENSE', 'lib']) cpSync(join(sqlite, part), join(sqliteOut, part), { recursive: true });
+const binaries = readdirSync(join(sqlite, 'prebuilds')).filter((file) => file.startsWith(process.platform));
+if (binaries.length === 0) throw new Error(`better-sqlite3 ships no binary for ${process.platform}.`);
+for (const file of binaries) cpSync(join(sqlite, 'prebuilds', file), join(sqliteOut, 'prebuilds', file));
+const addonApi = dirname(createRequire(join(sqlite, 'package.json')).resolve('node-addon-api/package.json'));
+cpSync(addonApi, join(out, 'node_modules', 'node-addon-api'), { recursive: true });
+
 // The app's own package: no dependencies but the database module, which is native.
 const desktopPackage = read(join(desktop, 'package.json'));
-const nodePackage = read(join(packages, 'node', 'package.json'));
 writeFileSync(
   join(out, 'package.json'),
   `${JSON.stringify(
@@ -54,12 +67,10 @@ writeFileSync(
       homepage: desktopPackage.homepage,
       type: 'module',
       main: 'main.js',
-      dependencies: { 'better-sqlite3': nodePackage.dependencies['better-sqlite3'] },
+      dependencies: { 'better-sqlite3': read(join(sqlite, 'package.json')).version },
     },
     null,
     2,
   )}\n`,
 );
-// Installed without its build step: electron-builder builds it for Electron, not this Node.js.
-execFileSync('npm', ['install', '--omit=dev', '--no-package-lock', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: out, stdio: 'inherit', shell: process.platform === 'win32' });
 console.log(`Staged the app in ${out}`);

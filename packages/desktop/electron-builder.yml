@@ -16,9 +16,9 @@ directories:
 
 # A plain folder, not an archive: the node runs as its own process from these files.
 asar: false
-# The database module is built for Electron's own Node.js.
-npmRebuild: true
-buildDependenciesFromSource: false
+# Nothing is compiled: the database module ships Node-API binaries, which Electron's own Node.js
+# loads as they are. A rebuild would only ask for a C++ compiler and then build nothing.
+npmRebuild: false
 
 publish:
   provider: github

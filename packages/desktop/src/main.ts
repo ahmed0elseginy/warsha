@@ -278,6 +278,8 @@ function openQuitWindow(): BrowserWindow {
   });
   quitWindow.on('closed', () => {
     quitWindow = null;
+    // Closed without an answer: a later Quit must not start Warsha again.
+    if (!quitting) restartIntoUpdate = false;
   });
   void quitWindow.loadFile(shellPage, { query: { view: 'quit' } });
   return quitWindow;
@@ -297,6 +299,9 @@ async function quitNow(): Promise<void> {
   if (updater.get().status.state === 'ready') {
     logs.write(restartIntoUpdate ? 'installing the update and starting again' : 'installing the update');
     updater.install(restartIntoUpdate);
+    // The updater quits Warsha once its installer has started. If it could not start one, quit
+    // all the same: the node is stopped and the tray is gone.
+    setTimeout(() => app.exit(0), 60_000);
     return;
   }
   app.exit(0);
@@ -380,13 +385,17 @@ async function resetData(event: IpcMainInvokeEvent): Promise<boolean> {
   warsha = null;
   client = null;
   await node.stop();
-  // Windows can hold a file for a moment after the node exits.
-  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-  // The window's pairing belonged to the old data, so its storage goes too.
-  await session.defaultSession.clearStorageData();
-  await clearWebCache();
-  if (window) await window.loadURL('about:blank');
-  await startNode();
+  try {
+    // Windows can hold a file for a moment after the node exits.
+    rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    // The window's pairing belonged to the old data, so its storage goes too.
+    await session.defaultSession.clearStorageData();
+    await clearWebCache();
+    if (window) await window.loadURL('about:blank');
+  } finally {
+    // Whatever could not be removed, Warsha is never left without its node.
+    await startNode();
+  }
   return true;
 }
 
@@ -569,9 +578,21 @@ if (!app.requestSingleInstanceLock()) {
       state = { kind: 'failed', title: 'stopped', message: t.exited, detail: `exit code ${code}`, port, portInUse: false };
       connectClient();
       refreshTray();
+      // A window already open still shows the web app of the node that ended.
+      if (window) void showContent(window);
       void showWindow();
     });
     registerCalls();
+    // Only Warsha's own pages may show notices or write to the clipboard. A preview is someone's
+    // dev server, and Electron grants whatever a page asks for unless told otherwise.
+    const granted = new Set(['notifications', 'clipboard-sanitized-write']);
+    const ownPage = (url: string | undefined): boolean => url !== undefined && (isWebApp(url) || isShellPage(url));
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, done, details) => {
+      done(granted.has(permission) && details.isMainFrame && ownPage(details.requestingUrl));
+    });
+    session.defaultSession.setPermissionCheckHandler((_contents, _permission, requestingOrigin, details) => {
+      return ownPage(details.requestingUrl ?? requestingOrigin);
+    });
     updater = new Updater({
       packaged: app.isPackaged,
       version: app.getVersion(),

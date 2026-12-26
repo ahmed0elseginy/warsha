@@ -54,7 +54,9 @@ if (!existsSync(built)) {
   stop('The build made no signed APK: no release key was given.\nMake one with `npm run keystore -w @warsha/android`, or give WARSHA_KEYSTORE_FILE, WARSHA_KEYSTORE_PASSWORD, WARSHA_KEY_ALIAS and WARSHA_KEY_PASSWORD.');
 }
 
-const checked = spawnSync(apksigner(), ['verify', '--print-certs', built], { encoding: 'utf8', shell: windows });
+// Through a shell on Windows (apksigner is a .bat there), so paths with a space are quoted.
+const quoted = (path) => (windows ? `"${path}"` : path);
+const checked = spawnSync(quoted(apksigner()), ['verify', '--print-certs', quoted(built)], { encoding: 'utf8', shell: windows });
 if (checked.status !== 0) stop(`The APK's signature does not verify:\n${checked.stdout}${checked.stderr}`);
 const signer = /Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})/.exec(checked.stdout)?.[1];
 if (!signer) stop('The signer of the APK could not be read.');
