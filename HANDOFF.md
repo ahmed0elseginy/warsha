@@ -1198,8 +1198,9 @@ approve, merge, the computer stopping mid-turn and coming back, dark, Arabic.
   servers, unlike Claude Code.
 - On Linux the agent's OpenCode settings folder is emptied every turn. OpenCode 1.19 installs its
   plugin support into that folder, so each turn may start slowly there. Not tried.
-- The fixes above were later installed on the owner's PC (still 0.1.4), except the last wording of the
-  limit message.
+- The fixes above, with ws 8.23.4 (a high advisory: crafted messages could block the node or the relay),
+  were installed on the owner's PC on 2027-01-01 as a build that still calls itself 0.1.4. They go out
+  in 0.1.5.
 - Full access with live text was tried with a stand-in model only: the free models had reached
   their limit.
 - The Android changes need a new APK, signed with the release key on the owner's laptop.
