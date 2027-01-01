@@ -47,7 +47,8 @@ const outputs = join(root, 'app', 'build', 'outputs', 'apk', 'release');
 rmSync(outputs, { recursive: true, force: true });
 
 run(process.execPath, [join(root, 'scripts', 'stage.mjs')]);
-run(windows ? 'gradlew.bat' : './gradlew', ['assembleRelease'], { shell: windows });
+// By its whole path: cmd does not look in the current folder when NoDefaultCurrentDirectoryInExePath is set.
+run(windows ? `"${join(root, 'gradlew.bat')}"` : './gradlew', ['assembleRelease'], { shell: windows });
 
 const built = join(outputs, 'app-release.apk');
 if (!existsSync(built)) {

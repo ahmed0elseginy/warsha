@@ -16,4 +16,5 @@ function run(command, args, options = {}) {
 }
 
 run(process.execPath, [join(root, 'scripts', 'stage.mjs')]);
-run(windows ? 'gradlew.bat' : './gradlew', ['assembleDebug'], { shell: windows });
+// By its whole path: cmd does not look in the current folder when NoDefaultCurrentDirectoryInExePath is set.
+run(windows ? `"${join(root, 'gradlew.bat')}"` : './gradlew', ['assembleDebug'], { shell: windows });
