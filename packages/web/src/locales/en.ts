@@ -64,6 +64,7 @@ export const en = {
     busy_title: 'The service is busy', busy_note: 'The AI service is overloaded right now. Nothing is wrong on this computer: try again in a minute.',
     network_title: 'No connection', network_note: 'This computer could not reach the AI service. Check the internet connection, a VPN or a proxy, then send again.',
     missing_title: 'Engine not found', missing_note: '{{engine}} is not installed on this computer, or is not on its PATH. Install it, restart Warsha, then send again.',
+    other_title: '{{name}} could not finish its turn',
     details: 'What the engine said', again: 'Send again', use_key: 'Use a key instead',
     saved_title: '{{engine}} refused the saved key', saved_note: 'The API key or sign-in token saved in Warsha did not work: it may be wrong, revoked or out of credit. Replace it in Settings, or forget it so {{engine}} uses its own sign-in again.', change_key: 'Change the saved key',
   },

@@ -26,8 +26,9 @@ export function ProblemCard({ agent, thread }: { agent: AgentView; thread: Threa
   const engine = info?.name ?? agent.engine;
   const navigate = useNavigate();
   if (thread.runningTurnId || thread.lastOutcome !== 'failed') return null;
-  const kind = problemOf(thread.lastError);
-  if (!kind) return null;
+  if (!thread.lastError) return null;
+  // Anything not known here is still said: a message with no answer under it looks lost.
+  const kind = problemOf(thread.lastError) ?? 'other';
   const last = state.messages.findLast((m) => m.threadId === thread.id && m.from.kind === 'human' && m.seq > thread.clearedSeq);
   const command = SIGN_IN[agent.engine];
   const again = async () => {
@@ -43,9 +44,9 @@ export function ProblemCard({ agent, thread }: { agent: AgentView; thread: Threa
     <div className="problem" role="alert" dir="auto">
       <div className="problem-hd">
         <Icon name={kind === 'signin' ? 'key' : kind === 'network' ? 'wifi' : 'bolt'} />
-        <b>{t(`problem.${text}_title`, { engine })}</b>
+        <b>{t(`problem.${text}_title`, { engine, name: agent.name })}</b>
       </div>
-      <p>{t(`problem.${text}_note`, { engine })}</p>
+      <p>{kind === 'other' ? thread.lastError : t(`problem.${text}_note`, { engine })}</p>
       {saved || (kind === 'signin' && info?.signIn && onThisComputer()) ? null : kind === 'signin' && command ? (
         <ol>
           <li>{t('problem.signin_step1')}</li>
@@ -55,10 +56,13 @@ export function ProblemCard({ agent, thread }: { agent: AgentView; thread: Threa
           <li>{t('problem.signin_step3')}</li>
         </ol>
       ) : null}
-      <details>
-        <summary>{t('problem.details')}</summary>
-        <div className="codebox">{thread.lastError}</div>
-      </details>
+      {kind === 'other' ? null : (
+        // Open for a limit: the engine may say there when to try again.
+        <details open={kind === 'limit'}>
+          <summary>{t('problem.details')}</summary>
+          <div className="codebox">{thread.lastError}</div>
+        </details>
+      )}
       {kind === 'signin' && info?.signIn ? (
         <div className="hd" style={{ flexWrap: 'wrap' }}>
           {saved ? null : (

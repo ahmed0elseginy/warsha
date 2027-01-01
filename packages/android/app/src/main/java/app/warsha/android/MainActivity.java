@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
 
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private FrameLayout root;
     private WebView web;
     private WebViewAssetLoader pages;
     private Computer computer;
@@ -84,8 +85,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundResource(R.color.paper);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.paper));
         // The app draws edge to edge; the page stays clear of the bars and the keyboard.
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
@@ -165,6 +166,14 @@ public final class MainActivity extends Activity {
     private void back() {
         if (web.canGoBack()) web.goBack();
         else finish();
+    }
+
+    /** The phone went dark or light while the app is open: the page follows by itself, the bars around it do not. */
+    @Override
+    public void onConfigurationChanged(Configuration next) {
+        super.onConfigurationChanged(next);
+        root.setBackgroundColor(getColor(R.color.paper));
+        lightBars();
     }
 
     private void lightBars() {

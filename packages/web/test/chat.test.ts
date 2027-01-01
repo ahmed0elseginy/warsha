@@ -40,6 +40,7 @@ describe('chat turns', () => {
     expect(problemOf('Login expired · Run /login to sign in again')).toBe('signin');
     expect(problemOf('Invalid API key · Please run /login')).toBe('signin');
     expect(problemOf("You've hit your usage limit")).toBe('limit');
+    expect(problemOf('Free usage exceeded, subscribe to Go. OpenCode would try again at about 18:57, but the limit may last longer.')).toBe('limit');
     expect(problemOf('getaddrinfo ENOTFOUND api.anthropic.com')).toBe('network');
     expect(problemOf('The demo engine was told to fail.')).toBeNull();
   });

@@ -3,7 +3,7 @@ export type ProblemKind = 'signin' | 'limit' | 'network' | 'missing' | 'busy';
 
 const PATTERNS: [ProblemKind, RegExp][] = [
   ['signin', /login expired|run \/login|please (run )?\/?login|not logged in|log ?in required|invalid (x-)?api[ -]key|authentication[_ ](error|failed)|oauth token (has )?expired|unauthori[sz]ed|\b401\b|not authenticated|sign in again/i],
-  ['limit', /usage limit|rate[ _-]?limit|limit reached|quota|credit balance|\b429\b|too many requests/i],
+  ['limit', /usage (limit|exceeded)|rate[ _-]?limit|limit reached|quota|credit balance|\b429\b|too many requests/i],
   ['busy', /overloaded|\b529\b|\b503\b|service unavailable/i],
   ['network', /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|getaddrinfo|fetch failed|network error|socket hang up|unable to connect/i],
   ['missing', /is not installed on this machine|was not found on this machine|\bENOENT\b|command not found|is not recognized as an internal or external command/i],

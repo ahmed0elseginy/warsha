@@ -411,7 +411,7 @@ function Conversation({ agent }: { agent: AgentView }) {
           <div className="name">
             <bdi>{agent.name}</bdi> <span className="tag">{t(`role.${agent.role}`)}</span>
           </div>
-          <div className="doing clip">
+          <div className="doing clip mix">
             <span className={`dot ${agent.status}`} />
             <bdi>{doingNow(agent, state, t)}</bdi>
           </div>

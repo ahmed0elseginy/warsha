@@ -208,8 +208,9 @@ export function AgentDetail() {
               <div style={{ font: '500 16px/22px var(--f-ui)' }}>
                 <bdi>{agent.name}</bdi> <span className="tag">{t(`role.${agent.role}`)}</span>
               </div>
-              <div className="note clip">
-                {engines?.find((e) => e.id === agent.engine)?.name ?? agent.engine} · <bdi>{doingNow(agent, state, t)}</bdi>
+              <div className="note clip mix">
+                <span>{engines?.find((e) => e.id === agent.engine)?.name ?? agent.engine} ·</span>
+                <bdi>{doingNow(agent, state, t)}</bdi>
               </div>
             </div>
             <span className="end">

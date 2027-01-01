@@ -18,6 +18,11 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   );
 });
 
+/** One line of it, for a button: inline code only, as a button cannot hold links. */
+export function InlineCode({ text }: { text: string }) {
+  return <>{text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part))}</>;
+}
+
 const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
 const LIST = /^(\s*)([-*+•]|\d{1,9}[.)])\s+(.*)$/;
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;

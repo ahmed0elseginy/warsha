@@ -3,7 +3,7 @@ import { gateStage } from '@warsha/model';
 import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { gateTasks } from '../derive.js';
+import { gateTasks, staffed } from '../derive.js';
 import { useProject, useRun, useScope, useSession } from '../hooks.js';
 import { Page } from '../Shell.js';
 import { Dialog, Empty, Icon, Scr } from '../ui.js';
@@ -108,7 +108,8 @@ function SendBack({ task, onClose }: { task: TaskView; onClose: () => void }) {
   const run = useRun();
   const gate = gateStage(state);
   const stages = state.stages.filter((s) => s.key !== gate);
-  const [to, setTo] = useState(stages.at(-1)?.key ?? '');
+  // The last station with an agent: at one without, nobody would read the reason.
+  const [to, setTo] = useState((stages.filter((s) => staffed(state, s.key)).at(-1) ?? stages.at(-1))?.key ?? '');
   const [reason, setReason] = useState('');
   return (
     <Dialog label={t('review.send_back')} onClose={onClose}>
@@ -127,6 +128,7 @@ function SendBack({ task, onClose }: { task: TaskView; onClose: () => void }) {
             {stages.map((stage) => (
               <option key={stage.key} value={stage.key}>
                 {stage.name}
+                {staffed(state, stage.key) ? '' : ` · ${t('floor.vacant')}`}
               </option>
             ))}
           </select>

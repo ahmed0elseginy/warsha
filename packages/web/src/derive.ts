@@ -53,11 +53,13 @@ export function suggestName(role: string, taken: string[]): string {
 export const heldAgents = (state: ProjectState): AgentView[] => liveAgents(state).filter((a) => a.hold !== null);
 export const heldTasks = (state: ProjectState): TaskView[] => state.tasks.filter((t) => t.hold !== null);
 
+/** Whether an agent works at the station. A task sent where none does waits there for the owner. */
+export const staffed = (state: ProjectState, stage: string): boolean => liveAgents(state).some((a) => a.stageKey === stage);
+
 /** Tasks waiting at a station where no agent works, so nothing will happen until the owner acts. */
 export function strandedTasks(state: ProjectState): TaskView[] {
   const gate = gateStage(state);
-  const staffed = new Set(liveAgents(state).map((a) => a.stageKey));
-  return state.tasks.filter((t) => t.stage !== BACKLOG && t.stage !== SHIPPED && t.stage !== gate && t.hold === null && t.assigneeId === null && !staffed.has(t.stage));
+  return state.tasks.filter((t) => t.stage !== BACKLOG && t.stage !== SHIPPED && t.stage !== gate && t.hold === null && t.assigneeId === null && !staffed(state, t.stage));
 }
 
 /** Everything that waits for a person, as one number for badges. */

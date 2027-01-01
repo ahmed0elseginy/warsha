@@ -131,12 +131,36 @@ export function Bot({ agent }: { agent: Pick<AgentView, 'id' | 'role' | 'status'
   );
 }
 
-/** A modal dialog. Closing it by Escape or by the backdrop calls `onClose`. */
+/**
+ * A modal dialog. Closing it by Escape, by the backdrop or by the phone's Back calls `onClose`.
+ * For Back, an open dialog is a step of its own in the history, taken out again when it closes
+ * another way. Not when the page has moved on by then: that step is the new page's.
+ */
 export function Dialog({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    const mark = crypto.randomUUID();
+    const isOurs = () => (history.state as { dialog?: string } | null)?.dialog === mark;
+    history.pushState({ ...(history.state as object | null), dialog: mark }, '');
+    const back = () => {
+      if (!isOurs()) close.current();
+    };
+    window.addEventListener('popstate', back);
+    return () => {
+      window.removeEventListener('popstate', back);
+      // After whatever closed it: a button may close the dialog and open another page.
+      setTimeout(() => {
+        if (isOurs()) history.back();
+      });
+    };
   }, []);
   return (
     <dialog

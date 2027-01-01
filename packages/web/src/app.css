@@ -67,6 +67,9 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .cols-side { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
 .cols-list { grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Text that runs the other way from the page is cut at its own end, not at its beginning. */
+.clip > bdi:only-child, .clip.mix > bdi, .li .sub:not(.wrap) > bdi:only-child { display: inline-block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.clip.mix { display: flex; align-items: center; gap: 6px; }
 .li .sub { display: block; }
 .li.static { cursor: default; }
 .li.static:hover { background: transparent; }

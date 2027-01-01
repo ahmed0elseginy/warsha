@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { gateTasks, heldAgents, heldTasks, holdText, liveAgents, openPermissions, openQuestions, stageName, strandedTasks } from './derive.js';
 import { ago } from './format.js';
 import { useProject, useRun, useScope } from './hooks.js';
+import { InlineCode, Markdown } from './markdown.js';
 import { Av, Empty, Icon, Scr } from './ui.js';
 
 export function QuestionCard({ question }: { question: QuestionView }) {
@@ -35,14 +36,14 @@ export function QuestionCard({ question }: { question: QuestionView }) {
           {ago(question.askedAt)}
         </span>
       </div>
-      <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-        <bdi>{question.text}</bdi>
-      </div>
+      <Markdown text={question.text} />
       {question.options.length > 0 ? (
         <div className="row">
           {question.options.map((option, index) => (
             <button key={option} className={index === 0 ? 'btn accent' : 'btn'} disabled={!canAnswer || busy} onClick={() => void answer(option)}>
-              <bdi>{option}</bdi>
+              <bdi>
+                <InlineCode text={option} />
+              </bdi>
             </button>
           ))}
         </div>
@@ -305,8 +306,9 @@ export function WaitingList({ agentId, gate = true }: { agentId?: string; gate?:
       {atGate.map((task) => (
         <Link key={task.id} className="card raised hd" to="/p/$projectId/review/$taskId" params={{ projectId: id, taskId: task.id }}>
           <Icon name="review" />
-          <span className="grow clip">
-            <span className="tag ltr">{task.key}</span> <bdi>{task.title}</bdi>
+          <span className="grow clip mix">
+            <span className="tag ltr">{task.key}</span>
+            <bdi>{task.title}</bdi>
           </span>
           <span className="num">{t(`publish.${task.publish.state}`)}</span>
         </Link>

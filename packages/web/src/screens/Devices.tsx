@@ -393,6 +393,13 @@ export function Devices() {
                   <div className="mono codebox ltr" style={{ width: '100%' }}>
                     {pairLink}
                   </div>
+                  {withApp ? (
+                    // Someone who types the address into the app is asked to compare this.
+                    <div className="g" style={{ gap: 4, width: '100%' }}>
+                      <span className="note">{t('devices.fingerprint')}</span>
+                      <span className="fp">{network?.caFingerprint}</span>
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <div className="note">{viaRelay ? t('devices.pair_note_relay') : withApp ? t('devices.pair_note_app') : lanHost ? t('devices.pair_note_phone') : t('devices.pair_note')}</div>

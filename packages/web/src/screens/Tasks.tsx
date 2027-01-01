@@ -3,9 +3,10 @@ import { gateStage } from '@warsha/model';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { stageName } from '../derive.js';
+import { stageName, staffed } from '../derive.js';
 import { ago } from '../format.js';
 import { useProject, useRun, useScope } from '../hooks.js';
+import { Markdown } from '../markdown.js';
 import { Page } from '../Shell.js';
 import { Dialog, Mini, Scr } from '../ui.js';
 import { HeldTaskCard } from '../Waiting.js';
@@ -79,8 +80,8 @@ function TaskDialog({ task, onClose }: { task: TaskView; onClose: () => void }) 
         </span>
       </div>
       {task.description ? (
-        <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 200, overflow: 'auto' }} dir="auto">
-          {task.description}
+        <div style={{ maxHeight: 200, overflow: 'auto' }}>
+          <Markdown text={task.description} />
         </div>
       ) : null}
       <div className="g" style={{ gap: 6 }}>
@@ -135,6 +136,7 @@ function TaskDialog({ task, onClose }: { task: TaskView; onClose: () => void }) 
                   {targets.map((key) => (
                     <option key={key} value={key}>
                       {stageName(state, key, t)}
+                      {key === BACKLOG || staffed(state, key) ? '' : ` · ${t('floor.vacant')}`}
                     </option>
                   ))}
                 </select>
