@@ -1,4 +1,5 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach } from 'vitest';
@@ -19,7 +20,9 @@ export function tempDir(): string {
   // The real path: on macOS the temp folder is behind a link (/var is /private/var), and the
   // node reports the resolved path of a project folder.
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'warsha-test-')));
-  onCleanup(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  // On Windows a program that was just stopped holds its folder a moment longer, and rmSync in
+  // Node.js 22 does not wait for it. This does.
+  onCleanup(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
 }
 
