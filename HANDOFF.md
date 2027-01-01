@@ -1126,8 +1126,6 @@ Windows refuses symbolic links without Developer Mode (files, skills, previews).
 - An engine left running by a node that was killed is not ended when the node comes back.
 - A conversation whose engine session is gone (the sandbox turned on or off on Linux) fails each
   turn until it is cleared.
-- OpenCode's own compaction of a long session may read as a foreign message and stop the turn.
-  Not seen; to try with a long session.
 - English text from the node and the client runtime reaches the Arabic interface (error
   messages, the reason an agent is held).
 - The floor draws every frame while Home is open, moving or not.
@@ -1158,3 +1156,50 @@ word by word and ending as one block; the pairing card with phone access off and
 - The Team room shows what the browser holds: the last 1000 messages and 600 lines per
   conversation.
 - An older node ignores `live:`; a newer web app on it shows replies whole, as before.
+
+## 30. OpenCode on Windows, for real (2027-01-01)
+
+The owner tried 0.1.4 with three OpenCode agents. The lead answered "Hello" and then stayed
+"working" for good; the next message waited behind it, and Stop did nothing.
+
+| What | Why | Now |
+|---|---|---|
+| A turn never closed | The guard plugin's file is read-only. The Node.js inside Electron 45 will not delete a read-only file on Windows (the ordinary one does), so tidying up threw before the turn was reported as done, and the error was swallowed. Every OpenCode turn except Full access was hit in the installed app | The turn is closed first; the folder is removed after, made writable, and a failure there is ignored. An error while reading an event ends the turn with its reason |
+| Long conversations | OpenCode shortens them with two messages of its own, which read as foreign and would have stopped the turn | Known by their parts (`compaction`, then one `compaction_continue`); one message to go on per compaction. The summary is not shown as a reply |
+| Silent waits | OpenCode retries a busy or limited model by itself, and its first start on a computer installs its plugin support (110 seconds here) | Each is said once in the chat |
+| A task left standing | A model did the work, said so, and never called `update_task` (big-pickle, twice out of two) | The node asks for the report once per hand-over, for every engine (`remind` in `runtime.ts`). Not when the agent waits for the owner |
+| Tests | The stand-in OpenCode server was skipped on Windows | It runs there too, behind a `.cmd` file |
+
+**Tried.** The owner's own two messages again, with three OpenCode agents on a copy of their
+folder, in the installed app's own runtime (Electron 45.7.0, Node 24.23.0): both turns closed, the
+lead made a task, Naml worked, was reminded, reported, and Saluqi went on with it. Test engines in
+Electron's runtime as well as in Node: they differ.
+
+**Then, after many real turns (installed app's runtime, free models, Android emulator).** None of
+this is in release 0.1.4.
+
+| What | Why | Now |
+|---|---|---|
+| Agents saw each other's talk | On Windows they ran with the owner's own OpenCode plugins and tool servers. The owner's memory plugin gave one agent what had been said to another | Each project has its own OpenCode settings folder, `<data>/agents/<project>/opencode-config`. The owner's providers, models and agents are carried over, plugins and tool servers are not. `node_modules` is borrowed from the owner's folder by a junction: never delete through it. The agent's commands get the owner's `XDG_CONFIG_HOME` back |
+| A used-up model looked like work | At a limit OpenCode waits by itself, over an hour for the free models | A wait longer than 5 minutes ends the turn and says when OpenCode would try again (`LONG_WAIT_MS`). That time is not the reset: at 19:29 the free models named 20:42, after naming 18:45 to 18:57 earlier. Shorter ones are still waited for |
+| Full access was silent | It used `opencode run`, which tells nothing until a part is whole | It goes through the server too, with every permission allowed |
+| Failed turns | The chat showed nothing under the message unless the error was a known kind | Every failed turn has a card with its reason and Send again |
+| Phone | Back with a dialog open left the page; the bars kept the old theme; the connect screen named a "step 2" that is gone; the computer did not show the fingerprint the app asks to compare | All four fixed |
+| Send back and Move | They proposed Docs, where no agent works, and the task stood still | They propose the last station with an agent, and mark the empty ones |
+| Arabic | A long English line was cut at its beginning | Cut at its end (`.clip`, `.clip.mix`) |
+
+**Tried on the phone** (emulator, Android 17, debug APK, over the computer's Wi-Fi address): pairing by
+typed address and fingerprint, chat, allow and deny, a question, the team room, review, send back,
+approve, merge, the computer stopping mid-turn and coming back, dark, Arabic.
+
+**Left.**
+- Not tried: scanning the code with a camera, push notices, rotation, the relay, a real phone.
+- On macOS an OpenCode agent still runs with the owner's own OpenCode settings, plugins and tool
+  servers, unlike Claude Code.
+- On Linux the agent's OpenCode settings folder is emptied every turn. OpenCode 1.19 installs its
+  plugin support into that folder, so each turn may start slowly there. Not tried.
+- The fixes above were later installed on the owner's PC (still 0.1.4), except the last wording of the
+  limit message.
+- Full access with live text was tried with a stand-in model only: the free models had reached
+  their limit.
+- The Android changes need a new APK, signed with the release key on the owner's laptop.
