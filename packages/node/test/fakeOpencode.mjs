@@ -30,6 +30,31 @@ async function play(prompt) {
     setTimeout(() => user('msg_shell', session), 20);
     return;
   }
+  if (script === 'compact' || script === 'compact-twice') {
+    // As OpenCode 1.19.0 does when a conversation outgrows the model: two messages of its own, and a summary.
+    const own = (id, p) => {
+      user(id, session);
+      send('message.part.updated', { sessionID: session, part: { id: `prt_${id}`, sessionID: session, messageID: id, ...p } });
+    };
+    const goOn = { type: 'text', synthetic: true, metadata: { compaction_continue: true }, text: 'Continue if you have next steps.' };
+    own('msg_c', { type: 'compaction', auto: true });
+    send('message.updated', { sessionID: session, info: { id: 'msg_s', role: 'assistant', sessionID: session, summary: true } });
+    part({ id: 'prt_sum', messageID: 'msg_s', type: 'text', text: 'SUMMARY of it all' });
+    part({ id: 'prt_sf', messageID: 'msg_s', type: 'step-finish', reason: 'stop', tokens: { input: 7, output: 1 }, cost: 0 });
+    own('msg_g', goOn);
+    // One compaction explains one message to go on, not two.
+    if (script === 'compact-twice') return own('msg_g2', goOn);
+    send('session.status', { sessionID: session, status: { type: 'retry', attempt: 1, message: 'Model is busy', next: 0 } });
+    send('session.status', { sessionID: session, status: { type: 'retry', attempt: 2, message: 'Model is busy', next: 0 } });
+    part({ id: 'prt_x', type: 'text', text: 'Carried on.' });
+    part({ id: 'prt_s2', type: 'step-finish', reason: 'stop', tokens: { input: 5, output: 3 }, cost: 0 });
+    return idle();
+  }
+  if (script === 'limit') {
+    // OpenCode 1.19.0 on a used-up free model: it means to try again over an hour later.
+    send('session.status', { sessionID: session, status: { type: 'retry', attempt: 1, message: 'Free usage exceeded, subscribe to Go', next: Date.now() + 75 * 60_000 } });
+    return;
+  }
   if (script === 'session') {
     setTimeout(() => send('session.created', { sessionID: 'ses_other', info: { id: 'ses_other' } }), 20);
     return;

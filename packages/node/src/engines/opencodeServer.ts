@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { confine, confinedEnv, type SandboxPolicy } from '../sandbox.js';
 import { resolveCommand, signalTree } from './process.js';
 import { clip, type EngineEvent, type EngineTurn, type PermissionAsk, type TurnResult } from './types.js';
@@ -10,6 +11,20 @@ const START_MS = 60_000;
 const KILL_AFTER_MS = 3000;
 const GROUP = process.platform !== 'win32';
 const STDERR_TAIL = 2000;
+/** How long a message in the session has to show what it is before it counts as not Warsha's. */
+const JUDGE_MS = 1500;
+/** After this, a start is slow enough to say why. */
+const SLOW_START_MS = 8000;
+/** A model that answers again sooner than this is waited for; a longer wait ends the turn. */
+const LONG_WAIT_MS = 5 * 60_000;
+
+/** "at about 18:57", with the day when it is not today. In this computer's time. */
+function when(at: number): string {
+  const date = new Date(at);
+  const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const today = date.toDateString() === new Date().toDateString();
+  return today ? `at about ${time}` : `on ${date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} at about ${time}`;
+}
 
 export interface ServerTurn {
   command: string;
@@ -40,6 +55,9 @@ interface Part {
   callID?: string;
   tool?: string;
   state?: { status?: string; input?: unknown; output?: string; error?: string };
+  text?: string;
+  synthetic?: boolean;
+  metadata?: { compaction_continue?: unknown };
 }
 
 /**
@@ -103,11 +121,12 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
     finish = (outcome) => {
       if (finished) return;
       finished = true;
+      // First, so nothing that goes wrong while tidying up can leave the agent working for good.
+      resolve(outcome);
       events.abort();
-      if (spec.guardDir) rmSync(spec.guardDir, { recursive: true, force: true });
       signal('SIGTERM');
       setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS).unref();
-      resolve(outcome);
+      if (spec.guardDir) removeGuard(spec.guardDir);
     };
   });
   const fail = (error: string): void => finish({ outcome: 'failed', error, usage: result?.usage ?? null });
@@ -140,12 +159,47 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
   const taskCalls = new Set<string>();
   const childSessions = new Set<string>();
   const childPrompts = new Set<string>();
+  /** Messages past the expected ones, already being judged. */
+  const ownLater = new Set<string>();
+  let childLater = 0;
   const foreign = (what: string): void => {
     if (finished) return;
     stopped = `${what} did not come from Warsha, so the turn was stopped. Check what this agent ran.`;
     if (session) void api('POST', `/session/${encodeURIComponent(session)}/abort`).catch(() => null);
     fail(stopped);
   };
+  /**
+   * When a conversation outgrows the model, OpenCode shortens it by itself: a message that holds
+   * only a `compaction` part, the summary, then one message to go on. Those are its own. A
+   * message is known by its first part, which follows it at once; one that shows no such part is
+   * not Warsha's. Each compaction explains one message to go on, no more.
+   */
+  const unknown = new Map<string, string>();
+  const summaries = new Set<string>();
+  let compactions = 0;
+  let resumed = 0;
+  const judge = (id: string, what: string): void => {
+    if (unknown.has(id)) return;
+    unknown.set(id, what);
+    setTimeout(() => {
+      if (unknown.has(id)) foreign(what);
+    }, JUDGE_MS).unref();
+  };
+  const identify = (part: Part): void => {
+    const what = part.messageID === undefined ? undefined : unknown.get(part.messageID);
+    if (what === undefined || part.messageID === undefined) return;
+    const goesOn = part.type === 'text' && ((part.synthetic === true && part.metadata?.compaction_continue === true) || part.text === spec.prompt);
+    if (part.type === 'compaction') {
+      compactions++;
+      if (part.sessionID === session) emit({ type: 'item', item: { kind: 'notice', text: 'The conversation grew long, so OpenCode is shortening what it remembers of it. It goes on by itself.' } });
+    } else if (goesOn && resumed < compactions) {
+      resumed++;
+    } else {
+      return foreign(what);
+    }
+    unknown.delete(part.messageID);
+  };
+  let waitingFor: string | null = null;
   const feed = (line: Record<string, unknown>): void => {
     try {
       // The session was announced when it was made, so lines carry no session id here.
@@ -201,17 +255,25 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
         return;
       }
       case 'message.updated': {
-        const info = (props.info ?? {}) as { id?: unknown; role?: unknown; sessionID?: unknown; time?: { created?: unknown } };
+        const info = (props.info ?? {}) as { id?: unknown; role?: unknown; sessionID?: unknown; summary?: unknown; time?: { created?: unknown } };
+        // The summary OpenCode writes for itself is not the agent's reply.
+        if (info.role === 'assistant' && info.summary === true && typeof info.id === 'string') summaries.add(info.id);
         if (info.role !== 'user' || typeof info.id !== 'string') return;
         fromPerson.add(info.id);
         const created = typeof info.time?.created === 'number' ? info.time.created : Date.now();
         if (created < promptedAt) return;
         if (info.sessionID === session) {
           if (ownPrompt === null) ownPrompt = info.id;
-          else if (info.id !== ownPrompt) foreign('A second message or shell command on the turn’s session');
+          else if (info.id !== ownPrompt && !ownLater.has(info.id)) {
+            ownLater.add(info.id);
+            judge(info.id, 'A second message or shell command on the turn’s session');
+          }
         } else if (!childPrompts.has(info.id)) {
           childPrompts.add(info.id);
-          if (childPrompts.size > taskCalls.size) foreign('A message to a subagent’s session');
+          if (childPrompts.size > taskCalls.size + childLater) {
+            childLater++;
+            judge(info.id, 'A message to a subagent’s session');
+          }
         }
         return;
       }
@@ -223,10 +285,16 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
       }
       case 'message.part.updated': {
         const part = (props.part ?? {}) as Part;
+        identify(part);
         if (part.type === 'tool' && (part as { tool?: unknown }).tool === 'task' && part.id) taskCalls.add(part.id);
         // What a subagent spent is the turn's too. Its steps never close the turn.
         if (part.type === 'step-finish' && part.sessionID !== undefined && childSessions.has(part.sessionID)) feed({ type: 'step_finish', part: { ...part, reason: 'tool-calls' } });
         if (part.sessionID !== session || !part.id || (part.messageID !== undefined && fromPerson.has(part.messageID))) return;
+        if (part.messageID !== undefined && summaries.has(part.messageID)) {
+          // Its tokens count; its words are not shown, and its end is not the turn's.
+          if (part.type === 'step-finish') feed({ type: 'step_finish', part: { ...part, reason: 'tool-calls' } });
+          return;
+        }
         if (part.type === 'text' || part.type === 'reasoning') {
           growing.set(part.id, part);
         } else if (part.type === 'tool') {
@@ -256,6 +324,24 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
         // Stopping a turn makes OpenCode close what it was asking: that answer is its own.
         if (interrupted) return;
         if (typeof id === 'string' && !ours.has(id)) foreign('An answer to a permission request');
+        return;
+      }
+      case 'session.status': {
+        // A busy model is tried again by OpenCode in a moment: said once, so it does not look stuck.
+        // At a limit it means to wait an hour or more: the turn ends and says so. `next` is only when OpenCode
+        // would try again: on the free models it stayed over an hour ahead, so it is not told as the reset.
+        const status = (props.status ?? {}) as { type?: unknown; message?: unknown; next?: unknown };
+        // A subagent that waits keeps the whole turn waiting.
+        if (status.type !== 'retry' || (props.sessionID !== session && !childSessions.has(String(props.sessionID)))) return;
+        const why = typeof status.message === 'string' && status.message !== '' ? status.message : 'the model did not answer';
+        if (typeof status.next === 'number' && status.next - Date.now() > LONG_WAIT_MS) {
+          flush();
+          finish({ outcome: 'failed', error: `${clip(why, 300)}. OpenCode would try again ${when(status.next)}, but the limit may last longer. Send again later, or give this agent a model from another provider.`, usage: result?.usage ?? null });
+          return;
+        }
+        if (why === waitingFor) return;
+        waitingFor = why;
+        emit({ type: 'item', item: { kind: 'notice', text: `OpenCode will try again by itself: ${clip(why, 300)}` } });
         return;
       }
       case 'session.error':
@@ -296,12 +382,18 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
               .map((l) => l.slice(5).trimStart())
               .join('\n');
             if (data) {
+              let parsed: Parameters<typeof onEvent>[0] | null = null;
               try {
-                const parsed = JSON.parse(data) as { type?: string; properties?: Record<string, unknown> };
-                if (parsed.type === 'server.connected') resolveOpen();
-                onEvent(parsed);
+                parsed = JSON.parse(data) as Parameters<typeof onEvent>[0];
               } catch {
                 // Not an event.
+              }
+              if (parsed?.type === 'server.connected') resolveOpen();
+              try {
+                if (parsed) onEvent(parsed);
+              } catch (error) {
+                // Kept quiet, this could be the event that ends the turn, and it would never end.
+                fail(`Warsha could not follow OpenCode: ${error instanceof Error ? error.message : String(error)}`);
               }
             }
             cut = buffer.indexOf('\n\n');
@@ -316,7 +408,15 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
   };
 
   const begin = async (): Promise<void> => {
-    await listen();
+    const slow = setTimeout(() => {
+      if (!finished) emit({ type: 'item', item: { kind: 'notice', text: 'OpenCode is still starting. The first time on a computer it sets itself up, which can take a few minutes.' } });
+    }, SLOW_START_MS);
+    slow.unref();
+    try {
+      await listen();
+    } finally {
+      clearTimeout(slow);
+    }
     if (spec.resumeRef) {
       session = spec.resumeRef;
     } else {
@@ -376,6 +476,20 @@ export function runServerTurn(spec: ServerTurn): EngineTurn {
     },
     done,
   };
+}
+
+/**
+ * Removes the guard plugin's folder. Its file is read-only, and the Node.js inside Electron will
+ * not delete a read-only file on Windows, so it is made writable first. Left behind, it is a
+ * small file with no secret in it, so a failure is not the turn's.
+ */
+function removeGuard(dir: string): void {
+  try {
+    for (const name of readdirSync(dir)) chmodSync(join(dir, name), 0o600);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  } catch {
+    // Left for the system to clear.
+  }
 }
 
 /**

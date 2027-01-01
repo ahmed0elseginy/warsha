@@ -438,7 +438,8 @@ describe('messaging and the line (stage 4)', () => {
   it('only lets the assigned agent report on a task', async () => {
     const w = await openWorkshop();
     w.addAgent('Nahl', 'planner', 'planning');
-    startTask(w, 'Add a greeting', '[demo:noreport]');
+    // It waits for the owner, so the task stays where it is.
+    startTask(w, 'Add a greeting', '[demo:ask]');
     await w.settled();
     const t = task(w);
     expect(t.stage).toBe('planning');
@@ -541,6 +542,36 @@ describe('approvals (the permission modes)', () => {
 function agentName(w: Workshop, id: string): string {
   return w.state().agents.find((a) => a.id === id)?.name ?? '?';
 }
+
+describe('an agent that ends its turn without reporting', () => {
+  it('is asked for the report once, and not again', async () => {
+    const prompts: string[] = [];
+    const silent: EngineAdapter = {
+      id: 'silent',
+      name: 'Silent',
+      capabilities: { resume: false, usage: false, permissionRequests: false, sandbox: false, tools: false },
+      detect: () => Promise.resolve({ installed: true, version: '1.0', note: null }),
+      startTurn(options) {
+        prompts.push(options.prompt);
+        return { onEvent: () => undefined, interrupt: () => undefined, done: Promise.resolve({ outcome: 'completed', error: null, usage: null }) };
+      },
+    };
+    const w = await openWorkshop({ engines: [silent] });
+    const agentId = w.run({ type: 'agent.add', payload: { projectId: w.projectId, agent: { name: 'Samit', role: 'backend', engine: 'silent', stageKey: 'build' } } }).agentId;
+    w.run({ type: 'task.create', payload: { projectId: w.projectId, title: 'Do it', start: true } });
+    await waitFor(() => prompts.length >= 2, 'the reminder');
+    await w.settled();
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain('Your turn ended without a report: T-1 is still at "Build"');
+    // An answer to the owner is not a hand-over, so it is not followed by a reminder.
+    const threadId = w.state().threads.find((t) => t.agentId === agentId)?.id;
+    expect(threadId).toBeDefined();
+    w.run({ type: 'message.send', payload: { projectId: w.projectId, agentId, body: 'How is it going?', taskId: w.state().tasks[0]?.id } });
+    await waitFor(() => prompts.length >= 3, 'the answer');
+    await w.settled();
+    expect(prompts).toHaveLength(3);
+  });
+});
 
 describe('a reply while it is written', () => {
   /** Writes "Hello there" in three pieces, waits to be let go, then says it whole. */

@@ -116,6 +116,8 @@ interface RunningTurn {
   typed: string;
   typedSent: number;
   typeTimer: NodeJS.Timeout | null;
+  /** The stage the node handed this turn its task at, when it did. Ending without a report is then asked about once. */
+  handedAt: string | null;
 }
 
 export interface ToolOutcome {
@@ -212,6 +214,9 @@ export function describeRequest(input: unknown, folder: string): string {
   }
   return JSON.stringify(input ?? {}, null, 1).slice(0, 1500);
 }
+
+/** How the node's reminder starts, which is how it knows one already went out. */
+const REMINDER = 'Your turn ended without a report:';
 
 /** Said to a worker before a message that is not about a task. */
 const CHAT_ONLY =
@@ -847,7 +852,8 @@ export class ProjectRuntime {
       this.endTurn(thread.id, turnId, sessionId, agentId, { outcome: 'failed', error: `${adapter.name} could not be started: ${errorMessage(error)}`, usage: null });
       return;
     }
-    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null, typed: '', typedSent: 0, typeTimer: null };
+    const handedAt = holds && messages.some((m) => m.from.kind === 'node' && !m.body.startsWith(REMINDER)) ? task.stage : null;
+    const running: RunningTurn = { turn, turnId, sessionId, agentId, token, items: [], flushTimer: null, clock: null, stopped: null, typed: '', typedSent: 0, typeTimer: null, handedAt };
     this.running.set(thread.id, running);
 
     // The time limit of one turn. Time spent waiting for a person to allow something is not
@@ -987,7 +993,34 @@ export class ProjectRuntime {
       if (checkpoint) tx.append('checkpoint.saved', { ...checkpoint, threadId, turnId }, { actor: NODE });
       this.closePermissions(tx, turnId);
       tx.append('turn.ended', { turnId, sessionId, threadId, agentId, ...result }, { actor: NODE });
+      if (result.outcome === 'completed' && running?.handedAt) this.remind(tx, threadId, agentId, running.handedAt);
     });
+  }
+
+  /**
+   * Some models do the work and say so, but never call update_task, and the task would stay where
+   * it is with nobody working. Such a turn is answered once, asking for the report. Not when the
+   * agent waits for the owner, or already has something else to read in this conversation.
+   */
+  private remind(tx: ProjectTx, threadId: string, agentId: string, stage: string): void {
+    const taskId = tx.state.threads.find((t) => t.id === threadId)?.taskId;
+    const task = taskId ? tx.state.tasks.find((t) => t.id === taskId) : undefined;
+    if (!task || task.hold || task.assigneeId !== agentId || task.stage !== stage) return;
+    if (tx.state.questions.some((q) => q.agentId === agentId && q.answer === null)) return;
+    if (tx.state.messages.some((m) => m.threadId === threadId && m.to.kind === 'agent' && m.to.agentId === agentId && m.deliveredInTurn === null)) return;
+    const name = tx.state.stages.find((s) => s.key === stage)?.name ?? stage;
+    tx.append(
+      'message.sent',
+      {
+        messageId: randomUUID(),
+        from: { kind: 'node' },
+        to: { kind: 'agent', agentId },
+        body: `${REMINDER} ${task.key} is still at "${name}", and nobody continues until you report. If your part is finished, call update_task with outcome "done" and a short note. If it must go back, call it with outcome "send_back", to_stage and the reason. If only the owner can decide, call ask_human. Otherwise, go on with the work.`,
+        taskId: task.id,
+        threadId,
+      },
+      { actor: NODE },
+    );
   }
 
   /**

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlink
 import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { EngineModel, EngineSignIn, PermissionMode } from '@warsha/contracts';
 import { TOOL_DEFINITIONS } from '../runtime.js';
 import { resolveCommand, runLineProcess, versionOf } from './process.js';
@@ -11,8 +11,10 @@ import { runServerTurn } from './opencodeServer.js';
 import { clip, realDir, workHome, type EngineAdapter, type EngineEvent, type ExtraServer, type SignInSupport, type TurnOptions, type TurnResult } from './types.js';
 
 /** The version this adapter was written and run against. */
-const TESTED_MAJOR_MINOR = '1.18';
+const TESTED_MAJOR_MINOR = '1.19';
 const TOKEN_ENV = 'WARSHA_AGENT_TOKEN';
+/** What XDG_CONFIG_HOME was before Warsha pointed OpenCode at a folder of its own; empty when unset. */
+const OWN_CONFIG_ENV = 'WARSHA_OWN_CONFIG_HOME';
 
 /**
  * `opencode run` cannot stop to ask a person: a tool set to "ask" is refused. So the modes
@@ -224,9 +226,9 @@ function ownerConfig(): Record<string, unknown> {
 }
 
 /** Copies the owner's Markdown agents into an agent's own OpenCode settings folder, without their rules. */
-function copyOwnerAgents(configDir: string): void {
+function copyOwnerAgents(configDir: string, owners = join(configHome(), 'opencode')): void {
   for (const folder of ['agent', 'agents']) {
-    const from = join(configHome(), 'opencode', folder);
+    const from = join(owners, folder);
     let names: string[];
     try {
       names = readdirSync(from).filter((n) => n.endsWith('.md') && !n.startsWith('.'));
@@ -356,6 +358,13 @@ export function openCodeConfig(options: TurnOptions, instructionsFile: string, o
 export const SERVER_GUARD = `const hide = () => {
   delete process.env.OPENCODE_SERVER_PASSWORD;
   delete process.env.OPENCODE_SERVER_USERNAME;
+  // OpenCode has read its settings by now; the agent's commands get the owner's own folder back.
+  const own = process.env.${OWN_CONFIG_ENV};
+  if (own !== undefined) {
+    if (own) process.env.XDG_CONFIG_HOME = own;
+    else delete process.env.XDG_CONFIG_HOME;
+    delete process.env.${OWN_CONFIG_ENV};
+  }
   if (process.platform !== 'linux') return;
   try {
     const { dlopen, FFIType } = require('bun:ffi');
@@ -370,9 +379,13 @@ export const WarshaGuard = async () => {
 };
 `;
 
-/** A turn goes through OpenCode's server when someone can be asked, and its mode means to ask. */
+/**
+ * A turn goes through OpenCode's server when someone can be asked. With Full access nothing is
+ * asked, but only the server tells what `opencode run` keeps to itself: the reply as it is
+ * written, and that a model's limit is reached.
+ */
 export function asksThroughServer(options: TurnOptions): boolean {
-  return options.ask !== undefined && options.permissionMode !== 'full-access';
+  return options.ask !== undefined;
 }
 
 function emptyDir(path: string): string {
@@ -381,17 +394,53 @@ function emptyDir(path: string): string {
 }
 
 /** Where the person's own OpenCode keeps its sign-in and settings. */
-const dataHome = (): string => process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share');
-const configHome = (): string => process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config');
+const dataHome = (): string => process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
+const configHome = (): string => process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
 const authOf = (): string => join(dataHome(), 'opencode', 'auth.json');
+
+/** What OpenCode itself puts in its settings folder for plugins. Made anew it takes minutes, so it stays. */
+const PLUGIN_SUPPORT = new Set(['node_modules', 'package.json', 'package-lock.json', 'bun.lock', '.gitignore']);
+
+/**
+ * The settings folder OpenCode gets on Windows: one for a project's agents, without the owner's
+ * plugins, tool servers and instructions. A memory plugin of the owner's told agents what had been
+ * said to other agents. Cleared of everything but OpenCode's plugin support before every turn.
+ * The support is borrowed from the owner's folder when it is there (a junction, which needs no
+ * rights); otherwise OpenCode sets it up once. Exported for its test.
+ */
+export function windowsConfig(home: string, owners: string): string {
+  const config = realDir(join(dirname(home), 'opencode-config'));
+  const dir = realDir(join(config, 'opencode'));
+  for (const name of readdirSync(dir)) {
+    if (PLUGIN_SUPPORT.has(name)) continue;
+    try {
+      rmSync(join(dir, name), { force: true, recursive: true });
+    } catch {
+      // Held open by another agent's turn that is starting; the next turn clears it.
+    }
+  }
+  const modules = join(dir, 'node_modules');
+  if (!existsSync(modules) && existsSync(join(owners, 'node_modules')) && existsSync(join(owners, 'package.json'))) {
+    try {
+      rmSync(modules, { force: true }); // a junction to a folder that is gone
+      symlinkSync(join(owners, 'node_modules'), modules, 'junction');
+      for (const name of ['package.json', 'package-lock.json']) if (existsSync(join(owners, name))) writeFileSync(join(dir, name), readFileSync(join(owners, name)));
+    } catch {
+      // OpenCode then sets its plugin support up by itself, once.
+    }
+  }
+  copyOwnerAgents(config, owners);
+  return config;
+}
 
 /**
  * Folders of the agent's own for OpenCode's data, settings, cache and state, with only the
  * person's sign-in linked in. The person's sessions, plugins and settings stay out of reach,
- * as with Claude Code. Linux only, like the Claude Code folder; elsewhere OpenCode runs with
- * the person's folders.
+ * as with Claude Code. Linux only, like the Claude Code folder. On Windows only the settings are
+ * the agent's own (see windowsConfig); on macOS OpenCode runs with the person's folders.
  */
 function agentDirs(home: string, confined: boolean): Record<string, string> {
+  if (process.platform === 'win32') return { XDG_CONFIG_HOME: windowsConfig(home, join(configHome(), 'opencode')), [OWN_CONFIG_ENV]: process.env.XDG_CONFIG_HOME ?? '' };
   if (process.platform !== 'linux') return {};
   const base = realDir(join(realDir(workHome(home, confined)), 'opencode'));
   const dirs = {
@@ -465,7 +514,7 @@ export function openCodeAdapter(command = 'opencode'): EngineAdapter {
         // The task's folder is the agent's to write, so an opencode.json or .opencode folder
         // there could loosen the rules below. OpenCode reads neither while this is set.
         OPENCODE_DISABLE_PROJECT_CONFIG: '1',
-        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions, process.platform === 'linux' ? ownerConfig() : {}, guard)),
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(options, instructions, process.platform === 'darwin' ? {} : ownerConfig(), guard)),
         ...(options.tools ? { [TOKEN_ENV]: options.tools.token } : {}),
       };
       if (asking) {
